@@ -142,6 +142,43 @@ class OperatorWorkloadTests(unittest.TestCase):
                 new['metadata']['labels']['app.kubernetes.io/version'] = '93.1.0'
                 self.assertEqual(self.changes([old], [new]), [])
 
+    def test_service_account_token_automount_is_capacity_neutral(self):
+        for kind in ('Alertmanager', 'Prometheus'):
+            old = copy.deepcopy(self.workload)
+            old['kind'] = kind
+            old['spec']['automountServiceAccountToken'] = True
+            for value in (False, None):
+                with self.subTest(kind=kind, value=value):
+                    new = copy.deepcopy(old)
+                    if value is None:
+                        new['spec'].pop('automountServiceAccountToken')
+                    else:
+                        new['spec']['automountServiceAccountToken'] = value
+                    self.assertEqual(self.changes([old], [new]), [])
+                    self.assertIs(old['spec']['automountServiceAccountToken'], True)
+            with self.subTest(kind=kind, change='with_cpu'):
+                new = copy.deepcopy(old)
+                new['spec']['automountServiceAccountToken'] = False
+                new['spec']['resources']['requests']['cpu'] = '200m'
+                with self.assertRaisesRegex(ValueError, 'changed operator-managed resources'):
+                    self.changes([old], [new])
+        with self.subTest(change='alertmanager_image_and_token'):
+            old = copy.deepcopy(self.workload)
+            old['spec'].update(image='quay.io/prometheus/alertmanager:v0.35.0', version='v0.35.0',
+                               automountServiceAccountToken=True)
+            new = copy.deepcopy(old)
+            new['spec'].update(image='quay.io/prometheus/alertmanager:v0.35.1', version='v0.35.1',
+                               automountServiceAccountToken=False)
+            self.assertEqual(self.changes([old], [new]), [])
+        with self.subTest(change='other_operator_kind'):
+            old = copy.deepcopy(self.workload)
+            old['kind'] = 'ThanosRuler'
+            old['spec']['automountServiceAccountToken'] = True
+            new = copy.deepcopy(old)
+            new['spec']['automountServiceAccountToken'] = False
+            with self.assertRaisesRegex(ValueError, 'changed operator-managed resources'):
+                self.changes([old], [new])
+
     def test_operator_spec_and_api_changes_still_fail_closed(self):
         mutations = {
             'cpu': lambda o: o['spec']['resources']['requests'].update(cpu='200m'),

@@ -162,11 +162,22 @@ def release_intent(release, objects):
     return spec, inputs, {k: source.get(k) for k in ('url', 'type', 'secretRef')}
 
 
+PROMETHEUS_OPERATOR_KINDS = {
+    ('monitoring.coreos.com/v1', 'Alertmanager'), ('monitoring.coreos.com/v1', 'Prometheus')}
+# Spec fields that only toggle pod wiring and cannot change CPU reservations.
+CAPACITY_NEUTRAL_OPERATOR_FIELDS = ('automountServiceAccountToken',)
+
+
 def operator_intent(obj):
     """Ignore object metadata; identity is checked by the rendered resource key."""
     if obj is None:
         return None
-    return {key: value for key, value in obj.items() if key != 'metadata'}
+    intent = {key: value for key, value in obj.items() if key != 'metadata'}
+    spec = intent.get('spec')
+    if (obj.get('apiVersion'), obj.get('kind')) in PROMETHEUS_OPERATOR_KINDS and isinstance(spec, dict):
+        intent['spec'] = {key: value for key, value in spec.items()
+                          if key not in CAPACITY_NEUTRAL_OPERATOR_FIELDS}
+    return intent
 
 
 def alertmanager_image_only_change(old, new):
@@ -195,8 +206,7 @@ def operator_container_cpu_limit_only_change(old, new):
     """
     intents = []
     for obj in (old, new):
-        if not obj or (obj.get('apiVersion'), obj.get('kind')) not in (
-                ('monitoring.coreos.com/v1', 'Alertmanager'), ('monitoring.coreos.com/v1', 'Prometheus')):
+        if not obj or (obj.get('apiVersion'), obj.get('kind')) not in PROMETHEUS_OPERATOR_KINDS:
             return False
         intent = copy.deepcopy(operator_intent(obj))
         containers = intent.get('spec', {}).get('containers') or []

@@ -51,7 +51,9 @@ spec field is unchanged. A `Prometheus` or `Alertmanager` may also change only
 the CPU limit of `spec.containers` override entries, such as the config
 reloader, when every container with a CPU limit declares an explicit CPU request
 in both revisions; a limit reserves no capacity, and the explicit request stops
-Kubernetes from defaulting it to the new limit. Chart-version label changes are
+Kubernetes from defaulting it to the new limit. In both kinds,
+`spec.automountServiceAccountToken` is ignored because it only toggles the
+token volume. Chart-version label changes are
 ignored; resource identity (kind, namespace, and name) is still compared. New, removed, or renamed
 operator objects and other API/spec changes, including replica, placement, or
 resource-field removal, fail validation; add explicit rendering support before
