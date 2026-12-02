@@ -33,7 +33,7 @@ spec:
           main:
             image:
               repository: lscr.io/linuxserver/speedtest-tracker
-              tag: v1.15.2-ls184
+              tag: v1.15.3-ls185
             env:
               - name: TZ
                 value: "${TIMEZONE}"
