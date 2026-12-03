@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.32.0-standalone-strict/all.json
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tracearr-timescaledb-update
+  namespace: default
+# Only the update Job mounts a token, and it opts in explicitly.
+automountServiceAccountToken: false
+---
+# The update Job can read and scale deploy/tracerr and nothing else.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tracearr-timescaledb-update
+  namespace: default
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [tracerr]
+    verbs: [get]
+  - apiGroups: [apps]
+    resources: [deployments/scale]
+    resourceNames: [tracerr]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tracearr-timescaledb-update
+  namespace: default
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: tracearr-timescaledb-update
+subjects:
+  - kind: ServiceAccount
+    name: tracearr-timescaledb-update
+    namespace: default

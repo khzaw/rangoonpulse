@@ -10,4 +10,7 @@ if [ -n "$problems" ]; then
   exit 1
 fi
 
-echo "tracearr TimescaleDB is healthy: $(psql -X -At -c "select format('extension %s, %s scheduled jobs', extversion, (select count(*) from timescaledb_information.jobs where scheduled)) from pg_extension where extname = 'timescaledb'")"
+echo "tracearr TimescaleDB is healthy: $(psql -X -At -c "select format('extension %s%s, %s scheduled jobs', e.extversion,
+  case when a.default_version <> e.extversion then format(' (update to %s pending)', a.default_version) else '' end,
+  (select count(*) from timescaledb_information.jobs where scheduled))
+  from pg_extension e join pg_available_extensions a on a.name = e.extname where e.extname = 'timescaledb'")"

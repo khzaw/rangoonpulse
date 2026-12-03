@@ -212,7 +212,7 @@
       "prPriority": 20
     },
     {
-      "description": "Remind the merger that TimescaleDB image bumps leave the tracearr extension version behind.",
+      "description": "Point the merger at the Job that updates the tracearr TimescaleDB extension after each image bump.",
       "matchDatasources": [
         "docker"
       ],
@@ -220,7 +220,7 @@
         "timescale/timescaledb"
       ],
       "prBodyNotes": [
-        "After rollout, update the TimescaleDB extension in the media-postgres `tracearr` database. Follow `docs/media-postgres.md#extension-updates`."
+        "Keep every `timescale/timescaledb` reference in this update. After rollout, the `tracearr-timescaledb-update` Job backs up the media-postgres `tracearr` database and updates its TimescaleDB extension. Confirm with `kubectl logs -n default job/tracearr-timescaledb-update`; see `docs/media-postgres.md#extension-updates`."
       ]
     },
     {

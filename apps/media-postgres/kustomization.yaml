@@ -7,4 +7,5 @@ resources:
   - helmrelease.yaml
   - power-ledger
   - timescaledb-health
+  - timescaledb-update
 

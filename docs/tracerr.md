@@ -3,7 +3,7 @@ title: Tracerr
 summary: Current Tracerr deployment, Tracearr upstream naming, shared database, Redis, and secrets.
 status: active
 owner: homelab
-last_reviewed: 2026-11-27
+last_reviewed: 2026-12-03
 ---
 
 # Tracerr
@@ -16,7 +16,7 @@ Repository objects, directory names, Flux wiring, and hostname use `tracerr`. Th
 
 - source: `apps/tracerr/`
 - application image: `ghcr.io/connorgallopo/tracearr`
-- database: shared `media-postgres`; TimescaleDB extension updates follow [Media PostgreSQL](./media-postgres.md#extension-updates)
+- database: shared `media-postgres`; after each TimescaleDB image update, the `tracearr-timescaledb-update` Job briefly scales Tracerr to zero while it updates the extension (see [Media PostgreSQL](./media-postgres.md#extension-updates))
 - Redis: persistent sidecar in the Tracerr release
 - hostname: `tracerr.khzaw.dev`
 - temporary share: none; private-only (see [exposure-control](./public-edge-and-exposure-control.md#temporary-shares))

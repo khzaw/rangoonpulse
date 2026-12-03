@@ -192,6 +192,8 @@ check-shell: ## Syntax-check shell scripts
 	bash -n scripts/storage-sunset-cleanup.sh
 	bash -n scripts/render-diagrams.sh
 	sh -n apps/media-postgres/power-ledger/collect.sh
+	sh -n apps/media-postgres/timescaledb-health/check.sh
+	sh -n apps/media-postgres/timescaledb-update/update.sh
 	bash -n apps/exposure-control/secret-commit-job.sh
 
 test-python: ## Run Python unit tests

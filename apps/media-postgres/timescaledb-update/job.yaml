@@ -1,0 +1,89 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.32.0-standalone-strict/all.json
+---
+# Updates the TimescaleDB extension in tracearr after each timescale/timescaledb rollout.
+# Renovate bumps this image with media-postgres. A Job template is immutable, so the force
+# annotation makes Flux delete and recreate the Job on any spec change, which reruns it.
+# The finished Job and its pod stay until then; with no changes it never reruns.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: tracearr-timescaledb-update
+  namespace: default
+  annotations:
+    kustomize.toolkit.fluxcd.io/force: enabled
+spec:
+  # A retry would find the extension updated and exit 0, hiding a failed verification.
+  backoffLimit: 0
+  # Backstop above the script's own timeouts (rollout 30m, drain 5m, verification 20m).
+  activeDeadlineSeconds: 4500
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tracearr-timescaledb-update
+    spec:
+      restartPolicy: Never
+      serviceAccountName: tracearr-timescaledb-update
+      automountServiceAccountToken: true
+      # Time for the exit trap to restore Tracerr after a deadline or eviction.
+      terminationGracePeriodSeconds: 60
+      nodeSelector:
+        kubernetes.io/hostname: ${PRIMARY_NODE_NAME}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: update
+          # Must match media-postgres: the image's library version is the update target.
+          image: timescale/timescaledb:2.32.2-pg16
+          command: [sh, /scripts/update.sh]
+          env:
+            - name: PGHOST
+              value: media-postgres.default.svc.cluster.local
+            - name: PGUSER
+              value: postgres
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: media-postgres-secret
+                  key: POSTGRES_PASSWORD
+            - name: PGAPPNAME
+              value: tracearr-timescaledb-update
+            - name: PGCONNECT_TIMEOUT
+              value: "10"
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: code
+              mountPath: /scripts
+              readOnly: true
+            - name: backup
+              mountPath: /backup
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: code
+          configMap:
+            name: tracearr-timescaledb-update
+        - name: backup
+          persistentVolumeClaim:
+            claimName: media-postgres-backup
+        - name: tmp
+          emptyDir:
+            sizeLimit: 32Mi

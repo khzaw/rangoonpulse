@@ -1,9 +1,9 @@
 ---
 title: Media PostgreSQL
-summary: Current shared TimescaleDB consumers, local storage, tuning rationale, secrets, and backup gap.
+summary: Current shared TimescaleDB consumers, local storage, tuning rationale, extension-update automation, secrets, and backup gap.
 status: active
 owner: homelab
-last_reviewed: 2026-11-22
+last_reviewed: 2026-12-03
 ---
 
 # Media PostgreSQL
@@ -46,23 +46,44 @@ Only `tracearr` has the TimescaleDB extension. The image installs it in `postgre
 
 ### Extension Updates
 
-Image upgrades replace the server library and can raise the PostgreSQL minor version, but `tracearr` keeps loading the library that matches its own extension version. An old extension can break on a newer PostgreSQL minor. For example, TimescaleDB versions without upstream fix [timescale/timescaledb#11015](https://github.com/timescale/timescaledb/pull/11015) fail every scheduler-run job on PostgreSQL 16.16 with SQLSTATE 24000 `cannot drop portal "" while it is being set up`. After every `timescale/timescaledb` image rollout, update the extension to the image's version:
+Image upgrades replace the server library and can raise the PostgreSQL minor version, but `tracearr` keeps loading the library that matches its own extension version. An old extension can break on a newer PostgreSQL minor. For example, TimescaleDB versions without upstream fix [timescale/timescaledb#11015](https://github.com/timescale/timescaledb/pull/11015) fail every scheduler-run job on PostgreSQL 16.16 with SQLSTATE 24000 `cannot drop portal "" while it is being set up`. The update has no downgrade path.
 
-1. Back up `tracearr` with `pg_dump -Fc` inside the pod. Verify the file with `pg_restore --list` and match its SHA-256 after download. The update has no downgrade path.
+The `tracearr-timescaledb-update` Job in `apps/media-postgres/timescaledb-update/` updates the extension after every `timescale/timescaledb` rollout:
+
+- Trigger: Renovate bumps the Job's image in the same change as media-postgres. A Job template is immutable, so the `kustomize.toolkit.fluxcd.io/force: enabled` annotation makes Flux delete and recreate the Job whenever its spec changes. A script change does the same through the ConfigMap hash. Otherwise the finished Job and its pod stay in place and never rerun.
+- Target: the library version shipped in the Job's own image. Flux applies the Job alongside the HelmRelease, so it waits up to 30 minutes for media-postgres to offer that version. If `tracearr` already has it, the Job exits 0 without touching anything.
+- Backup: `pg_dump -Fc` of `tracearr` into `tracearr/` on the `media-postgres-backup` PVC, verified with `pg_restore --list` and a SHA-256 file. The newest three dumps are kept. If the backup fails, the Job stops before changing anything.
+- Update: the Job scales `deploy/tracerr` to zero and waits up to five minutes until `tracearr` has no client backends. It then runs `ALTER EXTENSION timescaledb UPDATE` as the only command of a fresh `psql -X` session, and the loader restarts the database's job scheduler. The Job never restarts media-postgres. An exit trap restores Tracerr's original replica count on success, failure, deadline, or eviction.
+- Verification: failed jobs keep their retry backoff, so the Job sends them through the scheduler with `alter_job(<id>, next_start => now())`. It then waits up to 20 minutes until each of them, and at least one job that comes due in that time, succeeds under the new version. A `job_errors` row or failed run after the update, or Tracerr not becoming ready, fails the Job.
+
+The Job uses `backoffLimit: 0`, because a retry would find the extension already updated and exit 0. A failed Job stays visible, and its log names the problem and the backup. Its ServiceAccount can only get and scale `deploy/tracerr`, and it connects as `postgres`. vaultwarden-postgres has no TimescaleDB extension in any database, so it needs no update.
+
+To rerun the Job, for example after a failed rollout is fixed:
+
+```bash
+kubectl delete job -n default tracearr-timescaledb-update
+flux reconcile kustomization media-postgres -n flux-system
+kubectl logs -n default -f job/tracearr-timescaledb-update
+```
+
+Each dump's file name records the extension version it was taken from. Restoring it needs that TimescaleDB version and the `timescaledb_pre_restore()`/`timescaledb_post_restore()` procedure; follow the [restore rules](./data-protection.md#restore-rules).
+
+If the Job cannot run, do the same steps by hand:
+
+1. Back up `tracearr` with `pg_dump -Fc` inside the pod. Verify the file with `pg_restore --list` and match its SHA-256 after download.
 2. Scale `deploy/tracerr` to zero and wait until `tracearr` has no client backends.
-3. Run `ALTER EXTENSION timescaledb UPDATE` as the only command of a fresh `psql -X` session. The loader restarts the database's job scheduler. Do not restart media-postgres.
-4. Scale Tracerr back up.
-5. Failed jobs keep their retry backoff. Send them through the scheduler with `SELECT alter_job(<job_id>, next_start => now())`, then confirm that `timescaledb_information.job_stats` reports success and `job_errors` has no new rows. A foreground `CALL run_job` does not prove the fix because it can succeed while scheduled runs fail.
+3. Run `ALTER EXTENSION timescaledb UPDATE` as the only command of a fresh `psql -X` session. Do not restart media-postgres.
+4. Scale Tracerr back up, run `SELECT alter_job(<job_id>, next_start => now())` for each failed job, then confirm that `timescaledb_information.job_stats` reports success and `job_errors` has no new rows. A foreground `CALL run_job` does not prove the fix because it can succeed while scheduled runs fail.
 
 ### Job Health Alert
 
 The hourly `tracearr-timescaledb-health` CronJob in `apps/media-postgres/timescaledb-health/` runs `check.sql` in a read-only session as the `tracearr` role. That role owns the database and its jobs. The check fails in three cases:
 
-- The installed extension differs from the image's library.
+- The installed extension still differs from the image's library two hours after media-postgres started. Inside that window the update Job is expected to finish, so the check only logs the pending update. A server restart for any reason starts the window again.
 - A scheduled job has gone longer than three schedule intervals, and at least two hours, without a success.
 - A due job has not started for an hour.
 
-The telemetry reporter is ignored. A failed scheduled run raises `HomelabCronJobTracearrTimescaleUnhealthy` through Discord and Telegram; see [CronJob alerts](./cronjob-deadman-alerts.md). The failed pod's log names each problem. The extension check fires after every image rollout until the update above is done. To confirm a fix, run the check on demand with `kubectl create job -n default --from=cronjob/tracearr-timescaledb-health tracearr-timescaledb-health-manual-$(date +%s)`. The alert itself clears only after the next scheduled run succeeds.
+The telemetry reporter is ignored. A failed scheduled run raises `HomelabCronJobTracearrTimescaleUnhealthy` through Discord and Telegram; see [CronJob alerts](./cronjob-deadman-alerts.md). The failed pod's log names each problem. An extension mismatch alert means the update Job failed or never ran; read its log first. To confirm a fix, run the check on demand with `kubectl create job -n default --from=cronjob/tracearr-timescaledb-health tracearr-timescaledb-health-manual-$(date +%s)`. The alert itself clears only after the next scheduled run succeeds.
 
 ## Secrets
 
@@ -91,7 +112,7 @@ A 16-connection role limit bounds its ten concurrent endpoint evaluations and da
 
 ## Backup Status
 
-The repository defines no automated dump, physical backup, snapshot, or offsite copy for media-postgres. A shared database increases the blast radius of storage loss; do not treat local-path persistence as backup.
+The only repository-defined dumps are the update Job's pre-update `tracearr` dumps on `media-postgres-backup` (1Gi `truenas-nfs`, Flux pruning disabled). They are taken only before a TimescaleDB extension update and cover no other database. The repository defines no scheduled dump, physical backup, snapshot, or offsite copy for media-postgres. A shared database increases the blast radius of storage loss; do not treat local-path persistence as backup.
 
 ## Verification
 
@@ -99,6 +120,8 @@ The repository defines no automated dump, physical backup, snapshot, or offsite 
 flux get kustomization media-postgres -n flux-system
 kubectl get hr,pod,pvc -n default | grep media-postgres
 kubectl logs -n default deploy/media-postgres --since=30m
+kubectl get job -n default tracearr-timescaledb-update
+kubectl logs -n default job/tracearr-timescaledb-update --tail=20
 kubectl exec -n default deploy/media-postgres -- psql -X -U postgres -d tracearr \
   -c "select default_version, installed_version from pg_available_extensions where name = 'timescaledb'" \
   -c "select job_id, last_run_status, last_successful_finish from timescaledb_information.job_stats order by job_id"

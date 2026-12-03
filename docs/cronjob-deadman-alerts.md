@@ -3,7 +3,7 @@ title: CronJob Dead-Man's-Switch Alerts
 summary: PrometheusRule alerts that page on silent CronJob failure (staleness, failed runs, deletion, forgotten suspend) and the Alertmanager route that lets the warning-severity family reach Discord/Telegram.
 status: active
 owner: homelab
-last_reviewed: 2026-11-23
+last_reviewed: 2026-12-03
 ---
 
 # CronJob Dead-Man's-Switch Alerts
@@ -116,6 +116,9 @@ suspended in controlpanel and forgotten will not go stale, but will trip this af
 
 `tracearr-timescaledb-health` turns TimescaleDB problems in the media-postgres `tracearr`
 database into a failed run. See [Job Health Alert](./media-postgres.md#job-health-alert).
+An extension that only lags the image's library fails the check once media-postgres has run
+for two hours. The rollout and the automatic update Job finish inside that window without paging.
+Failed, stale, or unstarted TimescaleDB jobs fail it immediately.
 It is not in `HomelabCronJobRunFailed`, because that alert would stay firing until failed Jobs age out.
 This alert fires when the CronJob's latest scheduled run is newer than its last success, `for: 10m`.
 It clears when the next scheduled run succeeds. Before the first success, the CronJob creation

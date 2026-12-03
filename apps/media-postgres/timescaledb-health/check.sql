@@ -2,11 +2,16 @@
 -- The CronJob runs it read-only as the tracearr role, which owns the database and its jobs.
 
 -- The server library moves with the image, but the extension stays on its installed version.
-select format('extension %s differs from the server library %s; update it per docs/media-postgres.md#extension-updates',
-              coalesce(installed_version, 'missing'), default_version)
+-- The tracearr-timescaledb-update Job updates it after a rollout, so a mismatch is a problem only
+-- once the server has run for two hours. Any server restart starts that grace period again.
+select format('extension %s still differs from the server library %s %s after media-postgres started; '
+              'check job/tracearr-timescaledb-update and docs/media-postgres.md#extension-updates',
+              coalesce(installed_version, 'missing'), default_version,
+              date_trunc('minute', now() - pg_postmaster_start_time()))
 from pg_available_extensions
 where name = 'timescaledb'
   and installed_version is distinct from default_version
+  and (installed_version is null or pg_postmaster_start_time() < now() - interval '2 hours')
 
 union all
 

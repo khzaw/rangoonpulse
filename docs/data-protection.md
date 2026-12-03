@@ -3,7 +3,7 @@ title: Data Protection Status
 summary: Repository-defined backup coverage, current gaps, and restore rules for persistent workloads.
 status: active
 owner: homelab
-last_reviewed: 2026-10-25
+last_reviewed: 2026-12-03
 ---
 
 # Data Protection Status
@@ -21,17 +21,19 @@ Two SQLite applications currently have automated data replication defined in Git
 
 Both use Litestream (version pinned in the HelmRelease), five-second synchronization, daily snapshots, 90-day retention, restore-on-missing startup behavior, and Prometheus monitoring.
 
-These replicas protect against loss of the local node disk. They are still in the same homelab and are not offsite disaster recovery.
+The media-postgres `tracearr` database gets a verified `pg_dump -Fc` on `media-postgres-backup` (`truenas-nfs`) before each automatic TimescaleDB extension update. The newest three are kept. These dumps follow image updates, not a schedule; see [extension updates](./media-postgres.md#extension-updates).
+
+These copies protect against loss of the local node disk. They are still in the same homelab and are not offsite disaster recovery.
 
 ## Current Gaps
 
-The repository does not define centralized backup software, offsite replication, Kubernetes VolumeSnapshots, `pg_dump` jobs, or a general TrueNAS snapshot policy.
+The repository does not define centralized backup software, offsite replication, Kubernetes VolumeSnapshots, scheduled `pg_dump` jobs, or a general TrueNAS snapshot policy.
 
 Important persistent systems without repository-defined automated backups include:
 
 - Interview Prep SQLite
 - Vaultwarden application data and dedicated PostgreSQL
-- media-postgres and its application databases, including Gatus history
+- media-postgres and its application databases, including Gatus history; `tracearr` has only its pre-update dumps
 - Immich PostgreSQL and local machine-learning/cache state
 - Prometheus TSDB and Grafana state
 - exposure-control runtime state
