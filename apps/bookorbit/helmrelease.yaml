@@ -81,7 +81,7 @@ spec:
                     key: SETUP_BOOTSTRAP_TOKEN
               PUID: "1000"
               PGID: "1000"
-              LIBRARY_BROWSE_ROOT: /books
+              LIBRARY_BROWSE_ROOT: /
               BOOKORBIT_FIX_PERMISSIONS: "true"
               NODE_MAX_OLD_SPACE_SIZE: auto
             resources:
@@ -211,6 +211,20 @@ spec:
           main:
             main:
               - path: /books
+                readOnly: false
+
+      comics:
+        enabled: true
+        type: persistentVolumeClaim
+        existingClaim: comics
+        advancedMounts:
+          main:
+            main:
+              - path: /comics
+                subPath: comics
+                readOnly: false
+              - path: /manga
+                subPath: manga
                 readOnly: false
 
       downloads:

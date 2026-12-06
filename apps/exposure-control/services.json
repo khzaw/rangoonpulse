@@ -19,6 +19,12 @@
     "description": "Digital book library"
   },
   {
+    "id": "comicarr",
+    "name": "Comicarr",
+    "target": "http://comicarr.default.svc.cluster.local:8090",
+    "description": "Comic and manga library manager"
+  },
+  {
     "id": "miniflux",
     "name": "Miniflux",
     "target": "http://miniflux.default.svc.cluster.local:8080",

@@ -33,6 +33,7 @@ This is an Anki sync endpoint, not a web application. A browser request to `/` r
 - placement: primary node
 - application data: `truenas-nfs`
 - shared library: `books` mounted read-write at `/books`
+- shared comics library: `comics` mounted read-write at `/comics` (`subPath: comics`) and `/manga` (`subPath: manga`), with `LIBRARY_BROWSE_ROOT: /` so BookOrbit manages separate non-overlapping ebook and comic libraries
 - downloads: shared `downloads` claim mounted read-write at `/downloads`
 - database: shared `media-postgres`
 - canonical hostname: `bookorbit.khzaw.dev`
@@ -56,7 +57,7 @@ Non-browser sync and reading clients cannot generally complete Cloudflare Access
 
 ## Shared Library Ownership
 
-`books` is shared by BookOrbit and Shelfmark. `audiobooks` contains Audiobookshelf and Shelfmark content; application state uses separate claims. See [book library storage](./book-library-storage.md) for ownership and retained-volume safety.
+`books` is shared by BookOrbit and Shelfmark. `comics` is shared by BookOrbit and Comicarr. `audiobooks` contains Audiobookshelf and Shelfmark content; application state uses separate claims. See [book library storage](./book-library-storage.md) for ownership and retained-volume safety.
 
 Do not rename, recreate, or delete the claim as cleanup without proving every current consumer and the underlying dataset mapping.
 

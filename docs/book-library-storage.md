@@ -14,6 +14,7 @@ Content storage uses generic names that remain useful when the managing applicat
 
 - `books`: ebook files and the shared `bookdrop` intake directory.
 - `audiobooks`: audiobook files.
+- `comics`: comic (`comics/`) and manga (`manga/`) library files shared between Comicarr and BookOrbit.
 - App-specific state uses an application prefix, such as `bookorbit` or `audiobookshelf-data`.
 
 BookOrbit manages the ebook catalogue and library files. Audiobookshelf manages the audiobook catalogue and playback
@@ -25,6 +26,7 @@ All claims below are in namespace `default` and use expandable TrueNAS-backed `t
 |---|---|---|---|
 | `books` | `20Gi` / `ReadWriteMany` | Ebook library and `bookdrop/` | BookOrbit `/books`; Shelfmark `/books` and `/bookdrop` (`subPath: bookdrop`) |
 | `audiobooks` | `20Gi` / `ReadWriteMany` | Audiobook library files | Audiobookshelf and Shelfmark `/audiobooks`, both from the volume root |
+| `comics` | `50Gi` / `ReadWriteMany` | Comic (`comics/`) and manga (`manga/`) libraries | Comicarr and BookOrbit `/comics` (`subPath: comics`) and `/manga` (`subPath: manga`) |
 | `bookorbit` | `5Gi` / `ReadWriteOnce` | Covers, author images, user assets, import staging, migration backups | BookOrbit `/data` |
 | `audiobookshelf-data` | `1Gi` / `ReadWriteOnce` | `config/` for SQLite and migrations; `metadata/` for covers, cache, logs, backups, and other app assets | Audiobookshelf `/config` (`subPath: config`) and `/metadata` (`subPath: metadata`) |
 
@@ -38,7 +40,8 @@ There is no configured podcast library, so Audiobookshelf does not mount a `/pod
 - BookOrbit app-data claim and mounts: `apps/bookorbit/helmrelease.yaml`.
 - Audiobookshelf app-data claim: `apps/audiobookshelf/pvc.yaml`; mounts: `apps/audiobookshelf/helmrelease.yaml`.
 - Shelfmark mounts: `apps/shelfmark/helmrelease.yaml`.
-- App Flux dependencies: `flux/kustomizations/bookorbit.yaml`, `audiobookshelf.yaml`, and `shelfmark.yaml`.
+- Comicarr mounts: `apps/comicarr/helmrelease.yaml`.
+- App Flux dependencies: `flux/kustomizations/bookorbit.yaml`, `audiobookshelf.yaml`, `shelfmark.yaml`, and `comicarr.yaml`.
 
 Content claim lifecycles belong to shared storage infrastructure, independent of an application's chart release.
 
@@ -72,4 +75,5 @@ Readiness alone does not prove content access. Check catalogue references, an ex
 
 - [BookOrbit runtime and integration](./study-services-livesync-anki-bookorbit.md)
 - [Shelfmark mounts and handoff](./shelfmark.md)
+- [Comicarr runtime and integration](./comicarr.md)
 - [NFS connectivity recovery](./truenas-networking-and-csi.md)

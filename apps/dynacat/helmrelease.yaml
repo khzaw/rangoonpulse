@@ -317,6 +317,9 @@ spec:
                               - title: Subarr
                                 url: https://subarr.${BASE_DOMAIN}
                                 icon: mdi:subtitles
+                              - title: Comicarr
+                                url: https://comicarr.${BASE_DOMAIN}
+                                icon: mdi:book-multiple-outline
                               - title: Tunarr
                                 url: https://tunarr.${BASE_DOMAIN}
                                 icon: di:tunarr
@@ -670,6 +673,7 @@ spec:
                           - Jackett/Jackett
                           - morpheus65535/bazarr
                           - coaxk/subarr
+                          - frankieramirez/comicarr
                           - transmission/transmission
                           - sabnzbd/sabnzbd
                           - alexfozor/flaresolverr
@@ -873,6 +877,10 @@ spec:
                             url: https://subarr.${BASE_DOMAIN}
                             check-url: http://subarr.default.svc.cluster.local:9922/api/health
                             icon: mdi:subtitles
+                          - title: Comicarr
+                            url: https://comicarr.${BASE_DOMAIN}
+                            check-url: http://comicarr.default.svc.cluster.local:8090/api/health
+                            icon: mdi:book-multiple-outline
                           - title: autobrr
                             url: https://autobrr.${BASE_DOMAIN}
                             check-url: http://autobrr.default.svc.cluster.local:7474
@@ -928,6 +936,10 @@ spec:
                             url: https://shelfmark.${BASE_DOMAIN}
                             check-url: http://shelfmark.default.svc.cluster.local:8084/api/health
                             icon: mdi:bookshelf
+                          - title: Comicarr
+                            url: https://comicarr.${BASE_DOMAIN}
+                            check-url: http://comicarr.default.svc.cluster.local:8090/api/health
+                            icon: mdi:book-multiple-outline
                           - title: Anki
                             url: https://anki.${BASE_DOMAIN}
                             check-url: http://anki-server.default.svc.cluster.local:8080
@@ -1021,6 +1033,10 @@ spec:
                             url: https://subarr.${BASE_DOMAIN}
                             check-url: http://subarr.default.svc.cluster.local:9922/api/health
                             icon: mdi:subtitles
+                          - title: Comicarr
+                            url: https://comicarr.${BASE_DOMAIN}
+                            check-url: http://comicarr.default.svc.cluster.local:8090/api/health
+                            icon: mdi:book-multiple-outline
                           - title: Seerr
                             url: https://seerr.${BASE_DOMAIN}
                             check-url: http://jellyseerr.default.svc.cluster.local:5055

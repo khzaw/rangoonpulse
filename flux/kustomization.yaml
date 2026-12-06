@@ -49,6 +49,7 @@ resources:
   - ./kustomizations/gatus.yaml
   - ./kustomizations/audiobookshelf.yaml
   - ./kustomizations/shelfmark.yaml
+  - ./kustomizations/comicarr.yaml
   - ./kustomizations/chartsdb.yaml
   - ./kustomizations/bentopdf.yaml
   - ./kustomizations/speedtest.yaml

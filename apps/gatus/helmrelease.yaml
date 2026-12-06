@@ -503,6 +503,15 @@ spec:
                 conditions:
                   - '[STATUS] >= 200'
                   - '[STATUS] < 300'
+              - name: Comicarr
+                group: Media automation
+                url: https://comicarr.${BASE_DOMAIN}/api/health
+                interval: 5m
+                client:
+                  timeout: 10s
+                conditions:
+                  - '[STATUS] == 200'
+                  - '[BODY].status == ok'
               - name: Jackett
                 group: Media automation
                 url: https://jackett.${BASE_DOMAIN}/health

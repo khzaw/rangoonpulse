@@ -180,7 +180,7 @@ Every service below is declared in [the Flux reconciliation tree](flux/kustomiza
 
 | Area | Services |
 |---|---|
-| Library management | Sonarr, Radarr, Profilarr |
+| Library management | Sonarr, Radarr, Profilarr, [Comicarr](docs/comicarr.md) |
 | Indexers and discovery | Prowlarr, Jackett, autobrr, Flaresolverr |
 | Downloads | Transmission, SABnzbd |
 | Subtitles | Bazarr, Subarr |
