@@ -36,7 +36,7 @@ Comicarr tags imported archives with `ComicInfo.xml` and writes them into `/comi
 
 ## Credentials And TLS
 
-- application credentials: none in Kubernetes Secrets — Comicarr persists its admin account, session/encryption keys, and provider API keys (ComicVine, Prowlarr, SABnzbd, optional Metron) inside `/config/comicarr/` via its setup wizard and configuration API.
+- `default/comicarr-admin-secret`: SOPS-encrypted operator record of the initial Comicarr administrator login (`USERNAME`, `PASSWORD`) configured during first-run setup; Comicarr persists its hashed admin account, encryption keys, and provider API keys (ComicVine, Prowlarr, SABnzbd, optional Metron) inside `/config/comicarr/`.
 - managed TLS: cert-manager `Certificate` and Secret `default/comicarr-tls` issued by `letsencrypt-prod` for `comicarr.khzaw.dev`.
 
 ## Integration

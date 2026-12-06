@@ -20,6 +20,7 @@ All listed manifests are SOPS-encrypted under `infrastructure/secrets/` and incl
 
 - `anki-server-secret`: Anki sync server credentials
 - `bookorbit-secret`: BookOrbit application, saved client/indexer credential encryption key, and `media-postgres` database bootstrap
+- `comicarr-admin-secret`: Comicarr initial administrator login (`USERNAME`, `PASSWORD`) persisted in `/config/comicarr/` during first-run setup
 - `dynacat-github`: authenticated GitHub release-widget reads
 - `exposure-control-cloudflare`: control-panel `token` for the Overview DNS record-usage chip; a Cloudflare API token limited to Zone Read and DNS Read on the base-domain zone
 - `exposure-control-github`: control-panel GitHub reads and actions
