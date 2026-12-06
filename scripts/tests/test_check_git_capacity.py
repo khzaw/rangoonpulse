@@ -68,13 +68,13 @@ class ChartInputsTests(unittest.TestCase):
             check_git_capacity.chart_inputs(self.release, self.objects)
 
 
-class CsiCredentialTests(unittest.TestCase):
+class SecretValuesFromTests(unittest.TestCase):
     def setUp(self):
         self.release = {
             'metadata': {'name': 'democratic-csi-hdd', 'namespace': 'democratic-csi'},
             'spec': {
                 'chart': {'spec': {
-                    'chart': 'democratic-csi', 'version': '0.15.1',
+                    'chart': 'democratic-csi', 'version': '0.16.0',
                     'sourceRef': {'kind': 'HelmRepository', 'name': 'democratic-csi', 'namespace': 'flux-system'},
                 }},
                 'valuesFrom': [
@@ -88,25 +88,107 @@ class CsiCredentialTests(unittest.TestCase):
             'spec': {'url': 'https://democratic-csi.github.io/charts/'},
         }}
 
-    def test_audited_credentials_need_no_secret_read_and_retain_resources(self):
+    def test_secret_target_paths_omit_credentials_and_retain_resources(self):
         _, _, values = check_git_capacity.chart_inputs(self.release, self.objects)
         self.assertEqual(values['node']['driverRegistrar']['resources']['requests']['cpu'], '20m')
         self.assertNotIn('driver', values)
 
-    def test_unknown_secret_path_or_chart_fails_closed(self):
+    def test_whole_secret_or_malformed_target_path_fails_closed(self):
         mutations = [
-            lambda r, o: r['spec']['valuesFrom'][0].update(targetPath='node.driver.resources.requests.cpu'),
-            lambda r, o: r['spec']['valuesFrom'][0].pop('targetPath'),
-            lambda r, o: r['spec']['chart']['spec'].update(version='0.15.2'),
-            lambda r, o: r['spec']['chart']['spec'].update(chart='another-chart'),
-            lambda r, o: o[('HelmRepository', 'flux-system', 'democratic-csi')]['spec'].update(url='https://example.test/charts'),
+            lambda r: r['spec']['valuesFrom'][0].pop('targetPath'),
+            lambda r: r['spec']['valuesFrom'][0].update(targetPath=''),
+            lambda r: r['spec']['valuesFrom'][0].update(targetPath='driver..username'),
+            lambda r: r['spec']['valuesFrom'][0].update(targetPath='driver.items[0].username'),
         ]
         for mutate in mutations:
             with self.subTest(mutation=mutate):
-                release, objects = copy.deepcopy(self.release), copy.deepcopy(self.objects)
-                mutate(release, objects)
+                release = copy.deepcopy(self.release)
+                mutate(release)
                 with self.assertRaisesRegex(ValueError, 'Secret valuesFrom'):
-                    check_git_capacity.chart_inputs(release, objects)
+                    check_git_capacity.chart_inputs(release, self.objects)
+
+    def test_sentinel_perturbation_allows_secret_and_checksum_only_usage_on_any_version(self):
+        def fake_helm(*args, input=None, **kwargs):
+            vals = json.loads(input.decode())
+            http = vals.get('driver', {}).get('config', {}).get('httpConnection', {})
+            secret = {'apiVersion': 'v1', 'kind': 'Secret', 'metadata': {'name': 'driver-cfg'},
+                      'stringData': {'username': http.get('username', ''), 'password': http.get('password', '')}}
+            workload = {
+                'apiVersion': 'apps/v1', 'kind': 'Deployment',
+                'metadata': {'name': 'controller', 'namespace': 'democratic-csi'},
+                'spec': {'replicas': 1, 'template': {
+                    'metadata': {'annotations': {'checksum/config': json.dumps(http, sort_keys=True)}},
+                    'spec': {'containers': [{'name': 'csi', 'resources': {'requests': {'cpu': '20m'}}}]},
+                }},
+            }
+            return json.dumps(secret) + '\n---\n' + json.dumps(workload)
+
+        with patch.object(check_git_capacity, 'run', side_effect=fake_helm):
+            rendered = check_git_capacity.render_release(self.release, self.objects)
+        self.assertEqual(len(rendered), 1)
+        self.assertEqual(rendered[0]['metadata']['name'], 'controller')
+
+    def test_sentinel_perturbation_allows_helm_required_secret_when_nonempty_values_are_invariant(self):
+        def fake_helm(*args, input=None, **kwargs):
+            vals = json.loads(input.decode())
+            http = vals.get('driver', {}).get('config', {}).get('httpConnection', {})
+            if not http.get('username') or not http.get('password'):
+                raise check_git_capacity.subprocess.CalledProcessError(1, args, stderr=b'required value missing')
+            return json.dumps({
+                'apiVersion': 'apps/v1', 'kind': 'Deployment',
+                'metadata': {'name': 'controller', 'namespace': 'democratic-csi'},
+                'spec': {'replicas': 1, 'template': {
+                    'metadata': {'annotations': {'checksum/config': http['username']}},
+                    'spec': {'containers': [{'name': 'csi', 'resources': {'requests': {'cpu': '20m'}}}]},
+                }},
+            })
+
+        with patch.object(check_git_capacity, 'run', side_effect=fake_helm):
+            rendered = check_git_capacity.render_release(self.release, self.objects)
+        self.assertEqual(len(rendered), 1)
+
+    def test_sentinel_perturbation_fails_closed_when_secret_affects_workload_or_operator(self):
+        scenarios = {
+            'cpu': lambda http: {
+                'apiVersion': 'apps/v1', 'kind': 'Deployment',
+                'metadata': {'name': 'controller', 'namespace': 'democratic-csi'},
+                'spec': {'replicas': 1, 'template': {'spec': {'containers': [
+                    {'name': 'csi', 'resources': {'requests': {'cpu': '50m' if http.get('username') else '20m'}}},
+                ]}}},
+            },
+            'conditional_sidecar': lambda http: {
+                'apiVersion': 'apps/v1', 'kind': 'Deployment',
+                'metadata': {'name': 'controller', 'namespace': 'democratic-csi'},
+                'spec': {'replicas': 1, 'template': {'spec': {'containers': [
+                    {'name': 'csi', 'resources': {'requests': {'cpu': '20m'}}},
+                    *([{'name': 'extra', 'resources': {'requests': {'cpu': '10m'}}}] if http.get('username') else []),
+                ]}}},
+            },
+            'pod_env_leak': lambda http: {
+                'apiVersion': 'apps/v1', 'kind': 'Deployment',
+                'metadata': {'name': 'controller', 'namespace': 'democratic-csi'},
+                'spec': {'replicas': 1, 'template': {'spec': {'containers': [
+                    {'name': 'csi', 'env': [{'name': 'USER', 'value': http.get('username', '')}],
+                     'resources': {'requests': {'cpu': '20m'}}},
+                ]}}},
+            },
+            'operator_cr': lambda http: {
+                'apiVersion': 'monitoring.coreos.com/v1', 'kind': 'Alertmanager',
+                'metadata': {'name': 'am', 'namespace': 'monitoring'},
+                'spec': {'replicas': 1, 'externalUrl': 'https://' + http.get('username', 'default'),
+                         'resources': {'requests': {'cpu': '20m'}}},
+            },
+        }
+        for name, build in scenarios.items():
+            with self.subTest(scenario=name):
+                def fake_helm(*args, input=None, _build=build, **kwargs):
+                    vals = json.loads(input.decode())
+                    http = vals.get('driver', {}).get('config', {}).get('httpConnection', {})
+                    return json.dumps(_build(http))
+
+                with patch.object(check_git_capacity, 'run', side_effect=fake_helm):
+                    with self.assertRaisesRegex(ValueError, 'Secret valuesFrom targetPath'):
+                        check_git_capacity.render_release(self.release, self.objects)
 
 
 class OperatorWorkloadTests(unittest.TestCase):
@@ -195,36 +277,39 @@ class OperatorWorkloadTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'changed operator-managed resources'):
                     self.changes([self.workload], [new])
 
-    def test_alertmanager_image_update_preserves_explicit_capacity(self):
-        old = copy.deepcopy(self.workload)
-        old['spec'].update(image='quay.io/prometheus/alertmanager:v0.34.2', version='v0.34.2')
-        new = copy.deepcopy(old)
-        new['spec'].update(image='quay.io/prometheus/alertmanager:v0.35.0', version='v0.35.0')
-        self.assertEqual(self.changes([old], [new]), [])
-        self.assertEqual(old['spec']['version'], 'v0.34.2')
+    def test_operator_image_update_preserves_explicit_capacity(self):
+        for kind in ('Alertmanager', 'Prometheus'):
+            with self.subTest(kind=kind):
+                old = copy.deepcopy(self.workload)
+                old['kind'] = kind
+                old['spec'].update(image='quay.io/prometheus/example:v1.0.0', version='v1.0.0')
+                new = copy.deepcopy(old)
+                new['spec'].update(image='quay.io/prometheus/example:v1.1.0', version='v1.1.0')
+                self.assertEqual(self.changes([old], [new]), [])
+                self.assertEqual(old['spec']['version'], 'v1.0.0')
 
-        mutations = {
-            'cpu': lambda o: o['spec']['resources']['requests'].update(cpu='200m'),
-            'implicit_cpu': lambda o: o['spec']['resources']['requests'].pop('cpu'),
-            'replicas': lambda o: o['spec'].update(replicas=2),
-            'placement': lambda o: o['spec'].update(nodeSelector={}),
-            'sidecar': lambda o: o['spec'].update(containers=[{'name': 'extra', 'image': 'example:v1'}]),
-            'storage': lambda o: o['spec'].update(storage={'emptyDir': {}}),
-            'api': lambda o: o.update(apiVersion='monitoring.coreos.com/v2'),
-            'unknown_operator': lambda o: o.update(kind='UnknownOperator'),
-        }
-        for name, mutate in mutations.items():
-            with self.subTest(change=name):
-                changed = copy.deepcopy(new)
-                mutate(changed)
+                mutations = {
+                    'cpu': lambda o: o['spec']['resources']['requests'].update(cpu='200m'),
+                    'implicit_cpu': lambda o: o['spec']['resources']['requests'].pop('cpu'),
+                    'replicas': lambda o: o['spec'].update(replicas=2),
+                    'placement': lambda o: o['spec'].update(nodeSelector={}),
+                    'sidecar': lambda o: o['spec'].update(containers=[{'name': 'extra', 'image': 'example:v1'}]),
+                    'storage': lambda o: o['spec'].update(storage={'emptyDir': {}}),
+                    'api': lambda o: o.update(apiVersion='monitoring.coreos.com/v2'),
+                    'unknown_operator': lambda o: o.update(kind='UnknownOperator'),
+                }
+                for name, mutate in mutations.items():
+                    with self.subTest(kind=kind, change=name):
+                        changed = copy.deepcopy(new)
+                        mutate(changed)
+                        with self.assertRaisesRegex(ValueError, 'changed operator-managed resources'):
+                            self.changes([old], [changed])
+                implicit = copy.deepcopy(old)
+                implicit['spec']['resources']['requests'].pop('cpu')
+                next_implicit = copy.deepcopy(new)
+                next_implicit['spec']['resources']['requests'].pop('cpu')
                 with self.assertRaisesRegex(ValueError, 'changed operator-managed resources'):
-                    self.changes([old], [changed])
-        implicit = copy.deepcopy(old)
-        implicit['spec']['resources']['requests'].pop('cpu')
-        next_implicit = copy.deepcopy(new)
-        next_implicit['spec']['resources']['requests'].pop('cpu')
-        with self.assertRaisesRegex(ValueError, 'changed operator-managed resources'):
-            self.changes([implicit], [next_implicit])
+                    self.changes([implicit], [next_implicit])
 
     def test_operator_container_cpu_limit_change_preserves_explicit_capacity(self):
         for kind in ('Alertmanager', 'Prometheus'):

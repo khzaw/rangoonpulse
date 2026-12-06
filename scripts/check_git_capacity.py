@@ -6,6 +6,7 @@ import copy
 import io
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tarfile
@@ -20,6 +21,8 @@ import tailscale_capacity
 
 capacity = check_capacity.capacity
 WORKLOADS = capacity.CONTROLLERS | {'Pod', 'CronJob'}
+SECRET_TARGET_PATH_RE = re.compile(r'^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$')
+SECRET_SENTINELS = ('capacity-sentinel-a', 'capacity-sentinel-b')
 
 
 def load_yaml(raw):
@@ -64,6 +67,35 @@ def merge(a, b):
     return result
 
 
+def secret_target_paths(release):
+    """Return validated dotted Secret targetPaths for sentinel invariance checks."""
+    paths = []
+    for ref in release.get('spec', {}).get('valuesFrom', []):
+        if ref.get('kind', 'Secret') != 'Secret':
+            continue
+        path = ref.get('targetPath')
+        if not isinstance(path, str) or not SECRET_TARGET_PATH_RE.fullmatch(path):
+            raise ValueError('Capacity rendering cannot resolve Secret valuesFrom without a simple dotted targetPath; use Git-managed ConfigMap values')
+        paths.append(path)
+    return paths
+
+
+def set_dotted_path(values, path, value):
+    result = copy.deepcopy(values)
+    cursor = result
+    parts = path.split('.')
+    for part in parts[:-1]:
+        nxt = cursor.get(part)
+        if nxt is None:
+            nxt = {}
+            cursor[part] = nxt
+        elif not isinstance(nxt, dict):
+            raise ValueError(f'Secret targetPath {path!r} collides with non-mapping value at {part!r}')
+        cursor = nxt
+    cursor[parts[-1]] = value
+    return result
+
+
 def chart_inputs(release, objects):
     spec = release['spec']
     if spec.get('chartRef'):
@@ -71,21 +103,13 @@ def chart_inputs(release, objects):
     chart = spec['chart']['spec']
     ref = chart['sourceRef']
     source = objects[(ref['kind'], ref.get('namespace', release['metadata'].get('namespace', 'default')), ref['name'])]
+    secret_target_paths(release)
     values = {}
     for ref in spec.get('valuesFrom', []):
-        if ref.get('kind', 'Secret') != 'ConfigMap' or ref.get('targetPath'):
-            # In this audited chart version, these two scalar credentials only
-            # populate the driver Secret and its checksum. They cannot control
-            # workload capacity. Never generalize this to arbitrary Secret values.
-            if (ref.get('kind', 'Secret') == 'Secret'
-                    and chart['chart'] == 'democratic-csi'
-                    and chart.get('version') == '0.15.1'
-                    and source['spec'].get('url', '').rstrip('/') == 'https://democratic-csi.github.io/charts'
-                    and ref.get('targetPath') in {
-                        'driver.config.httpConnection.username',
-                        'driver.config.httpConnection.password',
-                    }):
-                continue
+        kind = ref.get('kind', 'Secret')
+        if kind == 'Secret':
+            continue
+        if kind != 'ConfigMap' or ref.get('targetPath'):
             raise ValueError('Capacity rendering cannot resolve Secret valuesFrom or targetPath; use Git-managed ConfigMap values')
         key = ('ConfigMap', release['metadata'].get('namespace', 'default'), ref['name'])
         obj = objects.get(key)
@@ -126,8 +150,26 @@ def post_render(raw, renderers):
     return raw
 
 
+def _secret_invariance_fingerprint(candidates):
+    """Capture every workload/operator capacity field that must ignore Secrets."""
+    fingerprint = {}
+    for obj in candidates:
+        key = capacity.key(obj)
+        if obj['kind'] in WORKLOADS:
+            fingerprint[key] = (
+                capacity.signature(obj),
+                capacity.replicas(obj),
+                capacity.surge(obj),
+                capacity.pod_spec(obj),
+            )
+        else:
+            fingerprint[key] = operator_intent(obj)
+    return fingerprint
+
+
 def render_release(release, objects):
     chart, source, values = chart_inputs(release, objects)
+    secret_paths = secret_target_paths(release)
     meta, spec = release['metadata'], release['spec']
     namespace = spec.get('targetNamespace', meta.get('namespace', 'default'))
     name = spec.get('releaseName', meta['name'] if namespace == meta.get('namespace', 'default') else namespace+'-'+meta['name'])
@@ -138,19 +180,53 @@ def render_release(release, objects):
     else:
         args.extend([chart_name, '--repo', source['url']])
     args.extend(['--namespace', namespace, '--version', chart['version'], '--kube-version', '1.37.1', '--values', '-'])
+
+    def render_once(helm_args, rendered_values):
+        raw = run(*helm_args, input=json.dumps(rendered_values).encode())
+        rendered = load_yaml(post_render(raw, spec.get('postRenderers', [])))
+        candidates = [obj for obj in rendered if obj['kind'] in WORKLOADS or (
+            obj['kind'] not in {'PersistentVolumeClaim', 'HorizontalPodAutoscaler', 'VerticalPodAutoscaler'}
+            and obj.get('spec', {}).get('resources')
+        )]
+        for obj in candidates:
+            obj.setdefault('metadata', {}).setdefault('namespace', namespace)
+        return candidates
+
     with tempfile.TemporaryDirectory() as folder:
         config = Path(folder) / 'repositories.yaml'
         config.write_text('repositories: []\n')
-        args.extend(['--repository-config', str(config), '--repository-cache', folder])
-        raw = run(*args, input=json.dumps(values).encode())
-        objects = load_yaml(post_render(raw, spec.get('postRenderers', [])))
-    candidates = [obj for obj in objects if obj['kind'] in WORKLOADS or (
-        obj['kind'] not in {'PersistentVolumeClaim', 'HorizontalPodAutoscaler', 'VerticalPodAutoscaler'}
-        and obj.get('spec', {}).get('resources')
-    )]
-    for obj in candidates:
-        obj.setdefault('metadata', {}).setdefault('namespace', namespace)
-    return candidates
+        helm_args = [*args, '--repository-config', str(config), '--repository-cache', folder]
+        if not secret_paths:
+            return render_once(helm_args, values)
+
+        def with_sentinel(sentinel):
+            current = values
+            for idx, path in enumerate(secret_paths):
+                value = f'{sentinel}-{idx}' if sentinel else ''
+                current = set_dotted_path(current, path, value)
+            return current
+
+        baseline = render_once(helm_args, with_sentinel(SECRET_SENTINELS[0]))
+        expected = _secret_invariance_fingerprint(baseline)
+        variants = [with_sentinel(SECRET_SENTINELS[1])]
+        optional_variants = [values, with_sentinel('')]
+
+        for variant in variants:
+            if _secret_invariance_fingerprint(render_once(helm_args, variant)) != expected:
+                raise ValueError(
+                    f'Secret valuesFrom targetPath(s) {sorted(secret_paths)} affect rendered workload or operator capacity'
+                )
+        for variant in optional_variants:
+            try:
+                candidates = render_once(helm_args, variant)
+            except subprocess.CalledProcessError:
+                # Charts may enforce Helm `required` on unset/empty Secret values.
+                continue
+            if _secret_invariance_fingerprint(candidates) != expected:
+                raise ValueError(
+                    f'Secret valuesFrom targetPath(s) {sorted(secret_paths)} affect rendered workload or operator capacity'
+                )
+        return baseline
 
 
 def release_intent(release, objects):
@@ -180,11 +256,11 @@ def operator_intent(obj):
     return intent
 
 
-def alertmanager_image_only_change(old, new):
-    """Recognize version updates with an unchanged, explicit CPU reservation."""
+def operator_image_only_change(old, new):
+    """Recognize Prometheus/Alertmanager image/version updates with unchanged explicit CPU."""
     intents = []
     for obj in (old, new):
-        if not obj or (obj.get('apiVersion'), obj.get('kind')) != ('monitoring.coreos.com/v1', 'Alertmanager'):
+        if not obj or (obj.get('apiVersion'), obj.get('kind')) not in PROMETHEUS_OPERATOR_KINDS:
             return False
         spec = obj.get('spec', {})
         if not spec.get('resources', {}).get('requests', {}).get('cpu'):
@@ -228,11 +304,29 @@ def operator_container_cpu_limit_only_change(old, new):
     return intents[0] == intents[1]
 
 
+def tailscale_inputs(objects):
+    """Slice of Git inventory that can affect Tailscale Connector capacity."""
+    relevant = {
+        k: o for k, o in objects.items()
+        if k == ('HelmRelease', 'tailscale', 'tailscale-operator')
+        or o.get('kind') in {'Connector', 'ProxyClass'}
+    }
+    operator = relevant.get(('HelmRelease', 'tailscale', 'tailscale-operator'))
+    if operator:
+        ref = operator.get('spec', {}).get('chart', {}).get('spec', {}).get('sourceRef', {})
+        if ref.get('kind') and ref.get('name'):
+            src_key = (ref['kind'], ref.get('namespace', 'tailscale'), ref['name'])
+            if src_key in objects:
+                relevant[src_key] = objects[src_key]
+    return relevant
+
+
 def changed_workloads(before, after):
     old_workloads = {k: o for k, o in before.items() if o['kind'] in WORKLOADS}
     new_workloads = {k: o for k, o in after.items() if o['kind'] in WORKLOADS}
-    old_workloads.update({capacity.key(o): o for o in tailscale_capacity.render(before)})
-    new_workloads.update({capacity.key(o): o for o in tailscale_capacity.render(after)})
+    if tailscale_inputs(before) != tailscale_inputs(after):
+        old_workloads.update({capacity.key(o): o for o in tailscale_capacity.render(before)})
+        new_workloads.update({capacity.key(o): o for o in tailscale_capacity.render(after)})
     for key, obj in after.items():
         if obj['kind'] != 'HelmRelease' or obj.get('spec', {}).get('suspend'):
             continue
@@ -245,12 +339,12 @@ def changed_workloads(before, after):
         for rendered_key in old_rendered.keys() | new_rendered.keys():
             if rendered_key[0] not in WORKLOADS:
                 # Chart-version labels do not change the generated workload.
-                # Alertmanager image/version updates retain its explicit CPU, and
+                # Prometheus/Alertmanager image/version updates retain explicit CPU, and
                 # override-container CPU limits reserve none.
                 # Other spec/API changes and additions/removals fail closed.
                 old_operator, new_operator = old_rendered.get(rendered_key), new_rendered.get(rendered_key)
                 if (operator_intent(old_operator) != operator_intent(new_operator)
-                        and not alertmanager_image_only_change(old_operator, new_operator)
+                        and not operator_image_only_change(old_operator, new_operator)
                         and not operator_container_cpu_limit_only_change(old_operator, new_operator)):
                     raise ValueError(f'{rendered_key[0]} changed operator-managed resources; render its generated workload explicitly before changing CPU')
                 continue

@@ -3,7 +3,7 @@ title: CPU Headroom Validation
 summary: Git and CI capacity checks for resource edits, new workloads, and replica scaling without live admission enforcement.
 status: active
 owner: homelab
-last_reviewed: 2026-11-23
+last_reviewed: 2026-12-06
 ---
 
 # CPU Headroom Validation
@@ -37,14 +37,17 @@ workloads are checked together, so two services cannot independently spend the
 same snapshot headroom. Unmerged or unfinished downsizes cannot pay for growth.
 Inline Kustomize post-renderer patches and image substitutions are applied in order
 before comparing workloads; Helm hooks remain unpatched, matching Flux. Other
-post-renderers and chartRef fail validation. Secret-backed values also fail except
-for the audited `democratic-csi` chart `0.15.1` from its official chart repository:
-`driver.config.httpConnection.username` and `.password` only populate the driver
-Secret and its checksum, so the capacity render omits those credentials. Other
-paths, chart versions, and sources still fail closed. Re-audit the chart templates
-before extending that exception.
+post-renderers and chartRef fail validation. Whole-Secret `valuesFrom` entries
+fail closed. Secret-backed `valuesFrom` entries with a simple dotted `targetPath`
+are verified mechanically without reading Secrets by rendering the chart across
+distinct sentinel values (plus unset and empty values where the chart allows them)
+and requiring every rendered workload's capacity signature, replicas, surge, and
+full pod spec (as well as any operator CR intent) to stay identical. Only
+non-workload objects (such as Secrets) and pod metadata annotations (such as
+config checksums) may vary; any Secret `targetPath` that influences workload or
+operator capacity fails closed.
 Operator CRs with resource fields may pass when their rendered objects are
-identical apart from top-level metadata. An `Alertmanager` in
+identical apart from top-level metadata. A `Prometheus` or `Alertmanager` in
 `monitoring.coreos.com/v1` may also change only its explicit `image` and `version`
 when both revisions declare the main container's CPU request and every other
 spec field is unchanged. A `Prometheus` or `Alertmanager` may also change only
@@ -62,10 +65,17 @@ CPU-limit updates without bypassing checks on Prometheus or Alertmanager CPU
 reservations. Check the
 operator-generated StatefulSets and live capacity before rollout.
 
-Tailscale default-tailnet subnet-router Connectors have an audited CPU and
-scheduling projection for operator `1.104.7`, including their Git-managed
-ProxyClasses, init-container peak, replicas, and default resources. Operator
-version changes require re-auditing that projection. Before delivery, compare a
+Tailscale default-tailnet subnet-router Connectors are projected from the
+official `tailscale-operator` chart's upstream release tag (`v<version>` in
+`tailscale/tailscale`) whenever the operator `HelmRelease`, a `Connector`, or a
+`ProxyClass` changes. The validator parses that release's embedded
+`deploy/manifests/proxy.yaml` skeleton (capturing default containers, init
+containers, resources, and pod-level scheduling/overhead) and verifies that
+`cmd/k8s-operator/sts.go` still applies `ProxyClass` scheduling and resource
+overlays without mutating container lists or capacity fields elsewhere. Unrelated
+operator updates pass automatically; upstream changes to Connector container
+construction or resource semantics, non-official chart repositories, or operator
+image tag/digest overrides fail closed until re-audited. Before delivery, compare a
 full generated StatefulSet render with the projection and run the live preflight;
 after delivery, verify the actual generated resources and node placement.
 Snapshot Connector parent labels map projected workloads to existing StatefulSets
