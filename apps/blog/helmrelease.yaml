@@ -35,7 +35,7 @@ spec:
           main:
             image:
               repository: ghcr.io/khzaw/blog
-              tag: 1796558392-c35884dea27045cd57fbd9e50267f6236857eb26 # {"$imagepolicy": "flux-system:blog:tag"}
+              tag: 1796606487-ca1b84f370a070a0bd1f5435da8d8b4e386ed215 # {"$imagepolicy": "flux-system:blog:tag"}
             probes:
               liveness:
                 enabled: true
