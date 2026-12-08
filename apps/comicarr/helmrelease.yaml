@@ -40,7 +40,7 @@ spec:
           main:
             image:
               repository: ghcr.io/frankieramirez/comicarr
-              tag: "0.65.5"
+              tag: "0.66.1"
             env:
               TZ: "${TIMEZONE}"
               PUID: "1000"
