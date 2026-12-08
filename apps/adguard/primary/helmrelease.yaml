@@ -62,7 +62,7 @@ spec:
                     '  upstream_dns:' \
                     '    - https://1.1.1.1/dns-query' \
                     '    - https://1.0.0.1/dns-query' \
-                    '  upstream_mode: fastest_addr' \
+                    '  upstream_mode: parallel' \
                     '  fastest_timeout: 1s' \
                     '  cache_size: 16777216' \
                     '  cache_ttl_min: 60' \
@@ -86,7 +86,7 @@ spec:
                 # Keep key DNS performance settings in GitOps so runtime changes do not drift.
                 if [ -f "$CFG" ]; then
                   sed -i -E 's/^  address:.*/  address: 0.0.0.0:80/' "$CFG"
-                  sed -i -E 's/^  upstream_mode:.*/  upstream_mode: fastest_addr/' "$CFG"
+                  sed -i -E 's/^  upstream_mode:.*/  upstream_mode: parallel/' "$CFG"
                   sed -i -E 's/^  fastest_timeout:.*/  fastest_timeout: 1s/' "$CFG"
                   sed -i -E 's/^  cache_size:.*/  cache_size: 16777216/' "$CFG"
                   sed -i -E 's/^  cache_ttl_min:.*/  cache_ttl_min: 60/' "$CFG"

@@ -102,6 +102,7 @@ drift away from intended GitOps behavior.
 
 Startup enforces runtime keys in
 `apps/adguard/primary/helmrelease.yaml` and `apps/adguard/secondary/helmrelease.yaml` before launching AdGuard:
+- `dns.upstream_mode: parallel` (queries configured DoH upstreams concurrently without per-IP probing; `fastest_addr` probes returned IPs and stalls `AAAA` lookups on this IPv4-only cluster)
 - `dns.fastest_timeout: 1s`
 - `dns.cache_size: 16777216`
 - `dns.cache_ttl_min: 60`

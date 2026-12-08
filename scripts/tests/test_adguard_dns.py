@@ -187,7 +187,27 @@ clients:
                 self.assertEqual(seeded["statistics"]["interval"], "30d")
                 dns = seeded["dns"]
                 self.assertEqual(dns["upstream_dns"], upstreams)
+                self.assertEqual(dns["upstream_mode"], "parallel")
                 self.assertEqual(dns["ratelimit"], 0)
+
+    def test_performance_settings_enforce_parallel_upstream_mode(self):
+        config = "http:\n  address: 0.0.0.0:3000\ndns:\n  upstream_mode: fastest_addr\n  fastest_timeout: 2s\n"
+        for instance in ("primary", "secondary"):
+            with self.subTest(instance=instance), tempfile.TemporaryDirectory() as directory:
+                script = startup(instance)
+                perf = script.split("# Keep key DNS performance settings", 1)[1]
+                perf = perf.split("\n", 1)[1].split("# Rotate query logs weekly", 1)[0]
+                path = Path(directory) / "AdGuardHome.yaml"
+                path.write_text(config)
+                subprocess.run(
+                    ["sh", "-eu", "-c", perf],
+                    env=dict(os.environ, CFG=str(path)),
+                    check=True,
+                )
+                updated = yaml.safe_load(path.read_text())
+                self.assertEqual(updated["http"]["address"], "0.0.0.0:80")
+                self.assertEqual(updated["dns"]["upstream_mode"], "parallel")
+                self.assertEqual(updated["dns"]["fastest_timeout"], "1s")
 
 
 if __name__ == "__main__":
