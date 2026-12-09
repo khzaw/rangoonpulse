@@ -246,11 +246,8 @@ spec:
                               - title: Immich
                                 url: https://photos.${BASE_DOMAIN}
                                 icon: di:immich
-                              - title: Seerr
-                                url: https://seerr.${BASE_DOMAIN}
-                                icon: di:jellyseerr
                               - title: SeerrNG
-                                url: https://seerrng.${BASE_DOMAIN}
+                                url: https://seerr.${BASE_DOMAIN}
                                 icon: di:seerr
                               - title: Audiobookshelf
                                 url: https://audiobookshelf.${BASE_DOMAIN}
@@ -657,7 +654,6 @@ spec:
                           - calibrain/shelfmark
                           - rommapp/romm
                           - miniflux/v2
-                          - seerr-team/seerr
                           - snapetech-org/seerrng
                           - chrisbenincasa/tunarr
                           - actualbudget/actual
@@ -924,12 +920,8 @@ spec:
                             url: https://jellyfin.${BASE_DOMAIN}
                             check-url: http://jellyfin.default.svc.cluster.local:8096
                             icon: di:jellyfin
-                          - title: Seerr
-                            url: https://seerr.${BASE_DOMAIN}
-                            check-url: http://jellyseerr.default.svc.cluster.local:5055
-                            icon: di:jellyseerr
                           - title: SeerrNG
-                            url: https://seerrng.${BASE_DOMAIN}
+                            url: https://seerr.${BASE_DOMAIN}
                             check-url: http://seerrng.default.svc.cluster.local:5055/api/v1/status
                             icon: di:seerr
                           - title: BookOrbit
@@ -1045,12 +1037,8 @@ spec:
                             url: https://comicarr.${BASE_DOMAIN}
                             check-url: http://comicarr.default.svc.cluster.local:8090/api/health
                             icon: mdi:book-multiple-outline
-                          - title: Seerr
-                            url: https://seerr.${BASE_DOMAIN}
-                            check-url: http://jellyseerr.default.svc.cluster.local:5055
-                            icon: di:jellyseerr
                           - title: SeerrNG
-                            url: https://seerrng.${BASE_DOMAIN}
+                            url: https://seerr.${BASE_DOMAIN}
                             check-url: http://seerrng.default.svc.cluster.local:5055/api/v1/status
                             icon: di:seerr
                           - title: Transmission
@@ -1407,12 +1395,8 @@ spec:
                         update-interval: 1m
                         style: detailed
                         sites:
-                          - title: Seerr
-                            url: https://seerr.${BASE_DOMAIN}
-                            check-url: http://jellyseerr.default.svc.cluster.local:5055
-                            icon: di:jellyseerr
                           - title: SeerrNG
-                            url: https://seerrng.${BASE_DOMAIN}
+                            url: https://seerr.${BASE_DOMAIN}
                             check-url: http://seerrng.default.svc.cluster.local:5055/api/v1/status
                             icon: di:seerr
                           - title: Jellyfin

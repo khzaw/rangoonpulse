@@ -171,18 +171,6 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: share-seerrng-cname
-  namespace: public-edge
-  annotations:
-    external-dns.alpha.kubernetes.io/hostname: ${SHARE_HOST_PREFIX}seerrng.${BASE_DOMAIN}
-    external-dns.alpha.kubernetes.io/cloudflare-proxied: "true"
-spec:
-  type: ExternalName
-  externalName: a0a36100-5576-4d6c-b8c8-6c1441b03774.cfargotunnel.com
----
-apiVersion: v1
-kind: Service
-metadata:
   name: share-itvp-cname
   namespace: public-edge
   annotations:

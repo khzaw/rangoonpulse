@@ -39,12 +39,6 @@
   },
   {
     "id": "seerr",
-    "name": "Jellyseerr",
-    "target": "http://jellyseerr.default.svc.cluster.local:5055",
-    "description": "Seerr"
-  },
-  {
-    "id": "seerrng",
     "name": "SeerrNG",
     "target": "http://seerrng.default.svc.cluster.local:5055",
     "description": "Cross-media request and discovery manager"

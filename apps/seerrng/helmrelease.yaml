@@ -111,12 +111,19 @@ spec:
         enabled: true
         className: nginx
         annotations:
-          external-dns.alpha.kubernetes.io/hostname: seerrng.${BASE_DOMAIN}
+          external-dns.alpha.kubernetes.io/hostname: seerr.${BASE_DOMAIN}
           nginx.ingress.kubernetes.io/ssl-redirect: "true"
           nginx.ingress.kubernetes.io/proxy-body-size: "0"
           cert-manager.io/cluster-issuer: letsencrypt-prod
         hosts:
-          - host: seerrng.${BASE_DOMAIN}
+          - host: seerr.${BASE_DOMAIN}
+            paths:
+              - path: /
+                pathType: Prefix
+                service:
+                  identifier: main
+                  port: http
+          - host: entertainment.${BASE_DOMAIN}
             paths:
               - path: /
                 pathType: Prefix
@@ -124,9 +131,10 @@ spec:
                   identifier: main
                   port: http
         tls:
-          - secretName: seerrng-tls
+          - secretName: seerr-tls
             hosts:
-              - seerrng.${BASE_DOMAIN}
+              - seerr.${BASE_DOMAIN}
+              - entertainment.${BASE_DOMAIN}
 
     persistence:
       config:

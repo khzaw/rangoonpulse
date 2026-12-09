@@ -114,8 +114,6 @@ spec:
                 service: http://exposure-control.default.svc.cluster.local:8080
               - hostname: ${SHARE_HOST_PREFIX}seerr.${BASE_DOMAIN}
                 service: http://exposure-control.default.svc.cluster.local:8080
-              - hostname: ${SHARE_HOST_PREFIX}seerrng.${BASE_DOMAIN}
-                service: http://exposure-control.default.svc.cluster.local:8080
               - hostname: ${SHARE_HOST_PREFIX}itvp.${BASE_DOMAIN}
                 service: http://exposure-control.default.svc.cluster.local:8080
               - hostname: ${SHARE_HOST_PREFIX}kroki.${BASE_DOMAIN}

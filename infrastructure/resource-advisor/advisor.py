@@ -36,7 +36,6 @@ APP_TEMPLATE_RELEASE_FILE_MAP = {
     "tracerr": "apps/tracerr/helmrelease.yaml",
     "jackett": "apps/jackett/helmrelease.yaml",
     "jellyfin": "apps/jellyfin/helmrelease.yaml",
-    "jellyseerr": "apps/seerr/helmrelease.yaml",
     "seerrng": "apps/seerrng/helmrelease.yaml",
     "nodecast-tv": "apps/nodecast-tv/helmrelease.yaml",
     "miniflux": "apps/miniflux/helmrelease.yaml",
@@ -70,13 +69,6 @@ DEFAULT_SERVICE_TUNING_POLICIES = {
     # These services are bursty during manual search/request flows. Let the
     # advisor remove excess headroom after a later upsize, but never tune below
     # the known-good interactive floors captured in the manifests.
-    "jellyseerr": {
-        "profile": BURST_REQUEST_FLOOR_PROFILE,
-        "min_request_cpu_m": 100.0,
-        "min_request_memory_mi": 576.0,
-        "min_downsize_cpu_m_total": 100.0,
-        "min_downsize_memory_mi_total": 256.0,
-    },
     "seerrng": {
         "profile": BURST_REQUEST_FLOOR_PROFILE,
         "min_request_cpu_m": 100.0,

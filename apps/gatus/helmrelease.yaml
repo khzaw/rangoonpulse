@@ -467,18 +467,9 @@ spec:
                   timeout: 10s
                 conditions:
                   - '[STATUS] == 200'
-              - name: Seerr
-                group: Media and library
-                url: https://seerr.${BASE_DOMAIN}/login
-                interval: 5m
-                client:
-                  timeout: 48s
-                conditions:
-                  - '[STATUS] >= 200'
-                  - '[STATUS] < 300'
               - name: SeerrNG
                 group: Media and library
-                url: https://seerrng.${BASE_DOMAIN}/api/v1/status
+                url: https://seerr.${BASE_DOMAIN}/api/v1/status
                 interval: 5m
                 client:
                   timeout: 20s

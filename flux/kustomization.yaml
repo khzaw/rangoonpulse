@@ -78,7 +78,6 @@ resources:
   - ./kustomizations/bazarr.yaml
   - ./kustomizations/subarr.yaml
   - ./kustomizations/jellyfin.yaml
-  - ./kustomizations/seerr.yaml
   - ./kustomizations/seerrng.yaml
   - ./kustomizations/immich.yaml
   - ./kustomizations/adguard-primary.yaml
