@@ -36,7 +36,7 @@ spec:
               privileged: true
             image:
               repository: lscr.io/linuxserver/jellyfin
-              tag: 12.4ubu2604-ls62
+              tag: 12.4ubu2604-ls63
             env:
               TZ: "${TIMEZONE}"
               PUID: "1000"
