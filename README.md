@@ -171,6 +171,7 @@ Every service below is declared in [the Flux reconciliation tree](flux/kustomiza
 | Jellyfin | Media streaming with Intel iGPU transcoding |
 | Immich | Photo and video library |
 | Seerr | Media requests |
+| [SeerrNG](docs/seerrng.md) | Cross-media requests and discovery |
 | Audiobookshelf | Audiobooks and podcasts |
 | Shelfmark | Book and audiobook downloads |
 | BookOrbit | E-book library and web reader |

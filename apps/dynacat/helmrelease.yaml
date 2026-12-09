@@ -249,6 +249,9 @@ spec:
                               - title: Seerr
                                 url: https://seerr.${BASE_DOMAIN}
                                 icon: di:jellyseerr
+                              - title: SeerrNG
+                                url: https://seerrng.${BASE_DOMAIN}
+                                icon: di:seerr
                               - title: Audiobookshelf
                                 url: https://audiobookshelf.${BASE_DOMAIN}
                                 icon: di:audiobookshelf
@@ -655,6 +658,7 @@ spec:
                           - rommapp/romm
                           - miniflux/v2
                           - seerr-team/seerr
+                          - snapetech-org/seerrng
                           - chrisbenincasa/tunarr
                           - actualbudget/actual
                           - alam00000/bentopdf
@@ -924,6 +928,10 @@ spec:
                             url: https://seerr.${BASE_DOMAIN}
                             check-url: http://jellyseerr.default.svc.cluster.local:5055
                             icon: di:jellyseerr
+                          - title: SeerrNG
+                            url: https://seerrng.${BASE_DOMAIN}
+                            check-url: http://seerrng.default.svc.cluster.local:5055/api/v1/status
+                            icon: di:seerr
                           - title: BookOrbit
                             url: https://bookorbit.${BASE_DOMAIN}
                             check-url: http://bookorbit.default.svc.cluster.local:3000/api/v1/health
@@ -1041,6 +1049,10 @@ spec:
                             url: https://seerr.${BASE_DOMAIN}
                             check-url: http://jellyseerr.default.svc.cluster.local:5055
                             icon: di:jellyseerr
+                          - title: SeerrNG
+                            url: https://seerrng.${BASE_DOMAIN}
+                            check-url: http://seerrng.default.svc.cluster.local:5055/api/v1/status
+                            icon: di:seerr
                           - title: Transmission
                             url: https://torrent.${BASE_DOMAIN}
                             check-url: http://transmission-main.default.svc.cluster.local:9091/transmission/web/
@@ -1399,6 +1411,10 @@ spec:
                             url: https://seerr.${BASE_DOMAIN}
                             check-url: http://jellyseerr.default.svc.cluster.local:5055
                             icon: di:jellyseerr
+                          - title: SeerrNG
+                            url: https://seerrng.${BASE_DOMAIN}
+                            check-url: http://seerrng.default.svc.cluster.local:5055/api/v1/status
+                            icon: di:seerr
                           - title: Jellyfin
                             url: https://jellyfin.${BASE_DOMAIN}
                             check-url: http://jellyfin.default.svc.cluster.local:8096

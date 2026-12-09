@@ -44,6 +44,12 @@
     "description": "Seerr"
   },
   {
+    "id": "seerrng",
+    "name": "SeerrNG",
+    "target": "http://seerrng.default.svc.cluster.local:5055",
+    "description": "Cross-media request and discovery manager"
+  },
+  {
     "id": "itvp",
     "name": "Interview Prep",
     "target": "http://interview-prep.default.svc.cluster.local:3000",
