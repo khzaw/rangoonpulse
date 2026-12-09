@@ -36,6 +36,34 @@ spec:
       main:
         replicas: 1
         strategy: Recreate
+        initContainers:
+          # Comicarr's API cannot write the extra-script keys, so enforce the page-optimizing
+          # post-processing hook in config.ini before every start.
+          configure-hook:
+            image:
+              repository: ghcr.io/frankieramirez/comicarr
+              tag: "0.66.1"
+            command:
+              - /opt/comicarr/.venv/bin/python3
+              - /scripts/optimize-comic.py
+              - --configure-hook
+              - /config/comicarr/config.ini
+              - /scripts/optimize-comic.py
+            resources:
+              requests:
+                cpu: "5m"
+                memory: "32Mi"
+              limits:
+                cpu: "200m"
+                memory: "128Mi"
+            securityContext:
+              runAsUser: 1000
+              runAsGroup: 1000
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
         containers:
           main:
             image:
@@ -123,12 +151,23 @@ spec:
         globalMounts:
           - path: /config
 
+      scripts:
+        enabled: true
+        type: configMap
+        name: comicarr-scripts
+        defaultMode: 0755
+        globalMounts:
+          - path: /scripts
+            readOnly: true
+
       downloads:
         enabled: true
         type: persistentVolumeClaim
         existingClaim: downloads
-        globalMounts:
-          - path: /downloads
+        advancedMounts:
+          main:
+            main:
+              - path: /downloads
 
       comics:
         enabled: true

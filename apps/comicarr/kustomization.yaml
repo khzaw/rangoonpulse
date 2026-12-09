@@ -5,3 +5,9 @@ kind: Kustomization
 namespace: default
 resources:
   - helmrelease.yaml
+configMapGenerator:
+  - name: comicarr-scripts
+    files:
+      - optimize-comic.py
+    options:
+      disableNameSuffixHash: true

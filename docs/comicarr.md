@@ -3,7 +3,7 @@ title: Comicarr
 summary: Current Comicarr runtime, storage, BookOrbit library handoff, exposure, tuning, and credential ownership.
 status: active
 owner: homelab
-last_reviewed: 2026-12-07
+last_reviewed: 2026-12-09
 ---
 
 # Comicarr
@@ -27,12 +27,30 @@ Image and resource values are authoritative in `apps/comicarr/helmrelease.yaml` 
 
 ## Storage And BookOrbit Integration
 
-- `/config` -> `comicarr-config` (`2Gi` `local-path` `ReadWriteOnce`, node-affined SQLite database, `config.ini`, logs, and encryption keys; no repository-defined automated backup)
+- `/config` -> `comicarr` (`2Gi` `local-path` `ReadWriteOnce`, node-affined SQLite database, `config.ini`, logs, and encryption keys; no repository-defined automated backup)
 - `/downloads` -> shared `downloads` (`truenas-nvme-downloads` `ReadWriteMany`), matching SABnzbd and Transmission paths
 - `/comics` -> shared `comics` (`50Gi` `truenas-nfs` `ReadWriteMany`, `subPath: comics`), mounted at `/comics` in BookOrbit
 - `/manga` -> shared `comics` (`subPath: manga`), mounted at `/manga` in BookOrbit
 
 Comicarr tags imported archives with `ComicInfo.xml` and writes them into `/comics` (and optionally `/manga`). BookOrbit exposes `/comics` as a separate `book_per_file` library so multi-issue comic series folders keep one reader entry per `.cbz`/`.cbr` issue without conflicting with the `book_per_folder` ebook library at `/books`. See [book library storage](./book-library-storage.md).
+
+## Page Optimization
+
+Scanned CBZ pages are often far larger than a screen needs (2000-4500 px tall JPEGs at 1.5-3 MB each), and BookOrbit's reader serves each page's original bytes. `apps/comicarr/optimize-comic.py`, shipped as ConfigMap `comicarr-scripts` and mounted at `/scripts`, downscales pages taller than 2400 px and re-encodes JPEG, PNG, BMP, and TIFF pages as WebP quality 82. The conversion is lossy and intentionally targets screen reading, not e-ink devices or archival copies.
+
+- New imports: Comicarr runs the script as its post-processing extra script. Comicarr's API cannot write the `[PostProcess]` keys `enable_extra_scripts` and `extra_scripts`, so the `configure-hook` init container sets them in `config.ini` before every start. The script runs synchronously inside the Comicarr container, at about 0.5-0.7 s per page.
+- Existing files: run a backfill in the Comicarr container. It processes the largest archives first and can be interrupted; a rerun skips finished archives and removes its own stale temporary files.
+
+  ```bash
+  kubectl exec -n default deploy/comicarr -- sh -c \
+    'nohup gosu comicarr /opt/comicarr/.venv/bin/python3 /scripts/optimize-comic.py \
+       --backfill /comics /manga --keep-originals /comics/.originals \
+       > /config/comicarr/logs/optimize-backfill.log 2>&1 &'
+  ```
+
+  `--keep-originals` hard-links each replaced original into the given directory, so the old bytes stay recoverable without being copied. Delete `/comics/.originals` after verifying the results in BookOrbit. `--dry-run` lists the archives that would change.
+
+Each archive keeps its page order, base entry names, and non-image entries such as `ComicInfo.xml`. The script writes to a dot-prefixed temporary file, verifies it, replaces the archive atomically, and marks it in the ZIP comment. BookOrbit's scanner and file watcher ignore dot-prefixed files and directories, so temporary files and `.originals` never enter its catalogue. A replaced archive keeps its path, so BookOrbit treats it as a modified file of the same book.
 
 ## Credentials And TLS
 
