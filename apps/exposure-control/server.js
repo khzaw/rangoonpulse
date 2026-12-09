@@ -5045,6 +5045,20 @@ const CONTROL_PANEL_ASSETS = new Map([
     filePath: path.join(APP_DIR, "app.js"),
     contentType: "application/javascript; charset=utf-8",
   }],
+  ["/apple-touch-icon.png", {
+    filePath: path.join(APP_DIR, "apple-touch-icon.png"),
+    contentType: "image/png",
+    compressible: false,
+  }],
+  ["/apple-touch-icon-precomposed.png", {
+    filePath: path.join(APP_DIR, "apple-touch-icon.png"),
+    contentType: "image/png",
+    compressible: false,
+  }],
+  ["/manifest.webmanifest", {
+    filePath: path.join(APP_DIR, "manifest.webmanifest"),
+    contentType: "application/manifest+json; charset=utf-8",
+  }],
 ]);
 
 const staticAssetCache = new Map();
@@ -5061,10 +5075,16 @@ function compressAssetBody(body) {
   };
 }
 
-function loadStaticAsset(filePath) {
+function loadStaticAsset(filePath, options = {}) {
+  const compressible = options.compressible !== false;
   const stat = fs.statSync(filePath);
   const cached = staticAssetCache.get(filePath);
-  if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+  if (
+    cached &&
+    cached.mtimeMs === stat.mtimeMs &&
+    cached.size === stat.size &&
+    cached.compressible === compressible
+  ) {
     return cached;
   }
   const body = fs.readFileSync(filePath);
@@ -5072,11 +5092,14 @@ function loadStaticAsset(filePath) {
   const entry = {
     mtimeMs: stat.mtimeMs,
     size: stat.size,
+    compressible,
     body,
     version: digest.slice(0, 12),
     etag: '"' + digest.slice(0, 32) + '"',
-    inlineScriptHashes: collectInlineScriptHashes(body.toString("utf8")),
-    ...compressAssetBody(body),
+    inlineScriptHashes: compressible
+      ? collectInlineScriptHashes(body.toString("utf8"))
+      : [],
+    ...(compressible ? compressAssetBody(body) : { gzip: null, brotli: null }),
   };
   staticAssetCache.set(filePath, entry);
   return entry;
@@ -5105,10 +5128,11 @@ function negotiateEncoding(req) {
 }
 
 function sendCachedAsset(req, res, entry, contentType, cacheControl) {
+  const compressible = Boolean(entry.brotli && entry.gzip);
   const headers = {
     "cache-control": cacheControl,
     etag: entry.etag,
-    vary: "accept-encoding",
+    ...(compressible ? { vary: "accept-encoding" } : {}),
     ...securityHeadersFor(contentType, entry.inlineScriptHashes),
   };
   if (req.headers["if-none-match"] === entry.etag) {
@@ -5116,14 +5140,16 @@ function sendCachedAsset(req, res, entry, contentType, cacheControl) {
     return res.end();
   }
   headers["content-type"] = contentType;
-  const encoding = negotiateEncoding(req);
   let body = entry.body;
-  if (encoding === "br") {
-    headers["content-encoding"] = "br";
-    body = entry.brotli;
-  } else if (encoding === "gzip") {
-    headers["content-encoding"] = "gzip";
-    body = entry.gzip;
+  if (compressible) {
+    const encoding = negotiateEncoding(req);
+    if (encoding === "br") {
+      headers["content-encoding"] = "br";
+      body = entry.brotli;
+    } else if (encoding === "gzip") {
+      headers["content-encoding"] = "gzip";
+      body = entry.gzip;
+    }
   }
   headers["content-length"] = body.length;
   res.writeHead(200, headers);
@@ -5132,7 +5158,9 @@ function sendCachedAsset(req, res, entry, contentType, cacheControl) {
 }
 
 function sendControlPanelAsset(req, res, parsed, asset) {
-  const entry = loadStaticAsset(asset.filePath);
+  const entry = loadStaticAsset(asset.filePath, {
+    compressible: asset.compressible,
+  });
   const version = parsed.searchParams.get("v");
   const cacheControl =
     version && version === entry.version
@@ -5150,11 +5178,20 @@ function renderCombinedCockpitHtml(template) {
       /__TRANSMISSION_VPN_WEBUI_URL__/g,
       escapeHtml(TRANSMISSION_VPN_WEBUI_URL),
     )
-    .replace(/\/assets\/(styles\.css|thinking-orb\.js|pulse\.js|tuning\.js|fx\.js|feed\.js|exposure-client\.js|app\.js)/g, (match) => {
-      const asset = CONTROL_PANEL_ASSETS.get(match);
-      if (!asset) return match;
-      return match + "?v=" + loadStaticAsset(asset.filePath).version;
-    });
+    .replace(
+      /(?:\/assets\/(?:styles\.css|thinking-orb\.js|pulse\.js|tuning\.js|fx\.js|feed\.js|exposure-client\.js|app\.js)|\/apple-touch-icon\.png|\/manifest\.webmanifest)/g,
+      (match) => {
+        const asset = CONTROL_PANEL_ASSETS.get(match);
+        if (!asset) return match;
+        return (
+          match +
+          "?v=" +
+          loadStaticAsset(asset.filePath, {
+            compressible: asset.compressible,
+          }).version
+        );
+      },
+    );
 }
 
 let cockpitHtmlCache = null;
@@ -5163,7 +5200,10 @@ function loadCockpitHtml() {
   const stat = fs.statSync(CONTROL_PANEL_UI_TEMPLATE);
   const assetVersions = Array.from(
     CONTROL_PANEL_ASSETS.values(),
-    (asset) => loadStaticAsset(asset.filePath).version,
+    (asset) =>
+      loadStaticAsset(asset.filePath, {
+        compressible: asset.compressible,
+      }).version,
   ).join(",");
   if (
     cockpitHtmlCache &&

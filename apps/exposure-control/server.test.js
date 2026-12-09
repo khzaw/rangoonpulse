@@ -207,8 +207,9 @@ function exposureRequest(port, pathname, method = "GET", body, host = "controlpa
       const chunks = [];
       res.on("data", (chunk) => chunks.push(chunk));
       res.on("end", () => {
-        const text = Buffer.concat(chunks).toString("utf8");
-        resolve({ status: res.statusCode, headers: res.headers, text, json: () => JSON.parse(text) });
+        const buffer = Buffer.concat(chunks);
+        const text = buffer.toString("utf8");
+        resolve({ status: res.statusCode, headers: res.headers, buffer, text, json: () => JSON.parse(text) });
       });
     });
     req.on("error", reject);
@@ -342,6 +343,30 @@ test("CLI and GUI share persisted state, expiry, auth enforcement and audit thro
   assert.equal(asset.status, 200);
   assert.match(asset.headers["cache-control"], /immutable/);
   assert.match(asset.text, /createExposureClient/);
+
+  const touchIconUrl = html.text.match(/rel="apple-touch-icon"[^>]*href="(\/apple-touch-icon\.png\?v=[^"]+)"/)[1];
+  const touchIcon = await exposureRequest(port, touchIconUrl, "GET", undefined, "controlpanel.example.test", {
+    "accept-encoding": "br, gzip",
+  });
+  assert.equal(touchIcon.status, 200);
+  assert.equal(touchIcon.headers["content-type"], "image/png");
+  assert.equal(touchIcon.headers["content-encoding"], undefined);
+  assert.match(touchIcon.headers["cache-control"], /immutable/);
+  assert.deepEqual(touchIcon.buffer.subarray(0, 8), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+
+  const rootTouchIcon = await exposureRequest(port, "/apple-touch-icon-precomposed.png");
+  assert.equal(rootTouchIcon.status, 200);
+  assert.equal(rootTouchIcon.headers["content-type"], "image/png");
+  assert.equal(rootTouchIcon.headers["cache-control"], "no-cache");
+
+  const manifestUrl = html.text.match(/rel="manifest"[^>]*href="(\/manifest\.webmanifest\?v=[^"]+)"/)[1];
+  const manifestRes = await exposureRequest(port, manifestUrl);
+  assert.equal(manifestRes.status, 200);
+  assert.match(manifestRes.headers["content-type"], /^application\/manifest\+json/);
+  assert.match(manifestRes.headers["cache-control"], /immutable/);
+  const manifest = manifestRes.json();
+  assert.equal(manifest.display, "standalone");
+  assert.equal(manifest.icons[0].src, "/apple-touch-icon.png");
   await stop(child);
 });
 

@@ -12,6 +12,7 @@ configMapGenerator:
       - access-jwt.js
       - activity-feed.js
       - app.js
+      - apple-touch-icon.png
       - dns-usage.js
       - exposure-core.js
       - exposure-client.js
@@ -21,6 +22,7 @@ configMapGenerator:
       - power-ledger.js
       - tuning.js
       - index.html
+      - manifest.webmanifest
       - renovate-dashboard.js
       - server.js
       - thinking-orb.js
