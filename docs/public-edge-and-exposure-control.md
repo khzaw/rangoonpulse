@@ -3,7 +3,7 @@ title: Public Edge and Exposure Control
 summary: Current permanent-public and temporary-share routing, ownership, state, and emergency controls.
 status: active
 owner: homelab
-last_reviewed: 2026-11-27
+last_reviewed: 2026-12-09
 ---
 
 # Public Edge and Exposure Control
@@ -28,6 +28,15 @@ There is no `PublicExposure` CRD or separate exposure controller. Public routes 
 The Tunnel routes the `khzaw.dev` apex, Blog, MMCal, Rangoon Mapper, and Erica Knight hostnames directly to their in-cluster services. These paths bypass exposure-control.
 
 Permanent-public DNS aliases are declared in `share-hosts-cname.yaml`. Cloudflare redirect, Access, WAF, and cache policies not represented in this repository must be verified in Cloudflare separately.
+
+## Edge TLS
+
+Browsers see Cloudflare's edge certificate, not the cluster's cert-manager certificates. Both zones (`khzaw.dev`, `ericaknight.me`) are set outside Git:
+
+- Minimum TLS version is `1.2`; TLS 1.3 is on. Read or change it with `cf zones settings get min_tls_version --zone <zone>`.
+- Edge certificates come from Universal SSL. On the Free plan Cloudflare picks the issuing CA (currently Google Trust Services, intermediate `WE1`). Choosing a CA requires the paid Advanced Certificate Manager.
+- Chrome plans to stop trusting chains with an ECDSA P-256 CA key on 2027-03-15. `WE1` is P-256. Before that date, confirm with `openssl s_client -connect khzaw.dev:443 -servername khzaw.dev -showcerts` that Cloudflare has moved the edge chain off `WE1`. Remove this item once it has.
+- LAN hosts use cert-manager's `letsencrypt-prod` RSA chain, which has no P-256 CA key.
 
 ## Temporary Shares
 
