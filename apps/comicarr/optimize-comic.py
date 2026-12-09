@@ -26,8 +26,8 @@ import zipfile
 from PIL import Image, ImageOps
 
 MAX_HEIGHT = 2400
-QUALITY = 82
-MARKER = b"rangoonpulse-comic-optimize:v1"
+QUALITY = 92
+MARKER = b"rangoonpulse-comic-optimize:v2"
 REENCODE_EXTS = (".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff")
 TMP_SUFFIX = ".optimizing.tmp"
 
