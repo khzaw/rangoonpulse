@@ -1,2 +1,15 @@
-# Flux excludes *.png by default; include the Control Panel web app icon.
+# Replicate Flux's default exclusions (a .sourceignore file overrides built-in defaults)
+.git/
+*.jpg
+*.jpeg
+*.gif
+*.png
+*.webp
+*.wmv
+*.flv
+*.tar.gz
+*.zip
+*.md
+
+# Include the Control Panel iOS home screen icon.
 !apps/exposure-control/apple-touch-icon.png
