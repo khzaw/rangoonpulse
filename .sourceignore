@@ -1,0 +1,2 @@
+# Flux excludes *.png by default; include the Control Panel web app icon.
+!apps/exposure-control/apple-touch-icon.png
