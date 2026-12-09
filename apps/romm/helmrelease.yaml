@@ -47,7 +47,7 @@ spec:
           main:
             image:
               repository: rommapp/romm
-              tag: "5.5.1"
+              tag: "5.5.2"
             env:
               TZ: "${TIMEZONE}"
               ROMM_BASE_URL: https://roms.${BASE_DOMAIN}
