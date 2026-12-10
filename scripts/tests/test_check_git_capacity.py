@@ -359,6 +359,56 @@ class OperatorWorkloadTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'changed operator-managed resources'):
                     self.changes([implicit], [next_implicit])
 
+    def test_operator_memory_limit_change_preserves_explicit_requests(self):
+        for kind in ('Alertmanager', 'Prometheus'):
+            old = copy.deepcopy(self.workload)
+            old['kind'] = kind
+            old['spec']['resources']['limits'] = {'cpu': '1', 'memory': '1000Mi'}
+            new = copy.deepcopy(old)
+            new['spec']['resources']['limits']['memory'] = '1536Mi'
+            with self.subTest(kind=kind, change='limit'):
+                self.assertEqual(self.changes([old], [new]), [])
+                self.assertEqual(old['spec']['resources']['limits']['memory'], '1000Mi')
+            memory_only, next_memory_only = copy.deepcopy(old), copy.deepcopy(new)
+            for obj in (memory_only, next_memory_only):
+                obj['spec']['resources']['limits'].pop('cpu')
+            with self.subTest(kind=kind, change='memory_only_limit'):
+                self.assertEqual(self.changes([memory_only], [next_memory_only]), [])
+
+            mutations = {
+                'memory_request': lambda o: o['spec']['resources']['requests'].update(memory='128Mi'),
+                'cpu_request': lambda o: o['spec']['resources']['requests'].update(cpu='200m'),
+                'cpu_limit': lambda o: o['spec']['resources']['limits'].update(cpu='2'),
+                'removed_limit': lambda o: o['spec']['resources']['limits'].pop('memory'),
+                'container_limit': lambda o: o['spec'].update(containers=[{
+                    'name': 'config-reloader',
+                    'resources': {'requests': {'cpu': '5m', 'memory': '16Mi'}, 'limits': {'memory': '64Mi'}},
+                }]),
+                'replicas': lambda o: o['spec'].update(replicas=2),
+                'placement': lambda o: o['spec'].update(nodeSelector={}),
+                'image': lambda o: o['spec'].update(image='quay.io/prometheus/example:v1.1.0'),
+                'api': lambda o: o.update(apiVersion='monitoring.coreos.com/v2'),
+                'unknown_operator': lambda o: o.update(kind='UnknownOperator'),
+            }
+            for name, mutate in mutations.items():
+                with self.subTest(kind=kind, change=name):
+                    changed = copy.deepcopy(new)
+                    mutate(changed)
+                    with self.assertRaisesRegex(ValueError, 'changed operator-managed resources'):
+                        self.changes([old], [changed])
+            added = copy.deepcopy(old)
+            added['spec']['resources']['limits'].pop('memory')
+            with self.subTest(kind=kind, change='added_limit'):
+                with self.assertRaisesRegex(ValueError, 'changed operator-managed resources'):
+                    self.changes([added], [new])
+            implicit = copy.deepcopy(old)
+            implicit['spec']['resources']['requests'].pop('memory')
+            next_implicit = copy.deepcopy(new)
+            next_implicit['spec']['resources']['requests'].pop('memory')
+            with self.subTest(kind=kind, change='implicit_request'):
+                with self.assertRaisesRegex(ValueError, 'changed operator-managed resources'):
+                    self.changes([implicit], [next_implicit])
+
     def test_operator_workload_additions_removals_and_renames_fail_closed(self):
         renamed = copy.deepcopy(self.workload)
         renamed['metadata']['name'] = 'renamed'

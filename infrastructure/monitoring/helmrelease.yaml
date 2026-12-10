@@ -150,7 +150,7 @@ spec:
             memory: 500Mi
           limits:
             cpu: "1"
-            memory: 1000Mi
+            memory: 1536Mi
         containers:
           # Same burst profile as the Alertmanager reloader.
           - name: config-reloader
