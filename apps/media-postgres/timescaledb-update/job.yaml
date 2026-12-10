@@ -39,7 +39,7 @@ spec:
       containers:
         - name: update
           # Must match media-postgres: the image's library version is the update target.
-          image: timescale/timescaledb:2.32.2-pg16
+          image: timescale/timescaledb:2.32.3-pg16
           command: [sh, /scripts/update.sh]
           env:
             - name: PGHOST
