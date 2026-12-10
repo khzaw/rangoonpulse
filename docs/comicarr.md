@@ -3,7 +3,7 @@ title: Comicarr
 summary: Current Comicarr runtime, storage, BookOrbit library handoff, exposure, tuning, and credential ownership.
 status: active
 owner: homelab
-last_reviewed: 2026-12-09
+last_reviewed: 2026-12-10
 ---
 
 # Comicarr
@@ -38,8 +38,10 @@ Comicarr tags imported archives with `ComicInfo.xml` and writes them into `/comi
 
 Scanned CBZ pages are often far larger than a screen needs (2000-4500 px tall JPEGs at 1.5-3 MB each), and BookOrbit's reader serves each page's original bytes. `apps/comicarr/optimize-comic.py`, shipped as ConfigMap `comicarr-scripts` and mounted at `/scripts`, downscales pages taller than 2400 px and re-encodes JPEG, PNG, BMP, and TIFF pages as WebP quality 92. Quality 92 is chosen to be near visually lossless: against the source downscaled to 2400 px it scores about 86-88 on ssimulacra2, while quality 82 scored about 81. WebP's 4:2:0 chroma subsampling caps it below 90. AVIF 4:4:4 reaches about 88-90 at a similar size, but libaom encodes too slowly under Comicarr's one-CPU limit (about 4 s per page at speed 8). The conversion is lossy and targets screen reading, not e-ink devices or archival copies.
 
-- New imports: Comicarr runs the script as its post-processing extra script. Comicarr's API cannot write the `[PostProcess]` keys `enable_extra_scripts` and `extra_scripts`, so the `configure-hook` init container sets them in `config.ini` before every start. The script runs synchronously inside the Comicarr container, at about 0.5-0.8 s per page.
-- Existing files: run a backfill in the Comicarr container. It processes the largest archives first and can be interrupted; a rerun skips finished archives and removes its own stale temporary files.
+Page size alone never excludes a page. The script converts the decoded image in place rather than copying it, and has the JPEG decoder shrink pages that are at least four times the target height before the resize filter runs, so oversized scans fit in the container's memory limit. Pillow's decompression-bomb limit, about 179 megapixels, is the only size at which a page is kept as is.
+
+- New imports: Comicarr runs the script as its post-processing extra script. Comicarr's API cannot write the `[PostProcess]` keys `enable_extra_scripts` and `extra_scripts`, so the `configure-hook` init container sets them in `config.ini` before every start. The script runs synchronously inside the Comicarr container, at about 0.5-0.8 s per page. Comicarr records the import as complete before it calls the script and never calls it again for that issue, so an archive whose run was killed stays unoptimized until the next backfill. A container OOM kill ends Comicarr and the script together.
+- Existing files: run a backfill in the Comicarr container. It processes the largest archives first and can be interrupted or killed; a rerun skips finished archives and converts the rest. Runs may overlap, because each one writes its own temporary file, and a temporary file left idle for an hour is removed as the leftover of a killed run.
 
   ```bash
   kubectl exec -n default deploy/comicarr -- sh -c \
@@ -48,9 +50,9 @@ Scanned CBZ pages are often far larger than a screen needs (2000-4500 px tall JP
        > /config/comicarr/logs/optimize-backfill.log 2>&1 &'
   ```
 
-  `--keep-originals` hard-links each replaced original into the given directory, so the old bytes stay recoverable without being copied. Delete `/comics/.originals` after verifying the results in BookOrbit. `--dry-run` lists the archives that would change.
+  `--keep-originals` hard-links each replaced original into the given directory, so the old bytes stay recoverable without being copied. Delete `/comics/.originals` after verifying the results in BookOrbit. `--dry-run` lists the archives that would change and removes nothing.
 
-Each archive keeps its page order, base entry names, and non-image entries such as `ComicInfo.xml`. The script writes to a dot-prefixed temporary file, verifies it, replaces the archive atomically, and marks it in the ZIP comment with the settings version. A version bump alone does not redo older archives: WebP pages at or below 2400 px are never re-encoded, so restore originals first to redo them from source. BookOrbit's scanner and file watcher ignore dot-prefixed files and directories, so temporary files and `.originals` never enter its catalogue. A replaced archive keeps its path, so BookOrbit treats it as a modified file of the same book.
+Each archive keeps its page order, base entry names, and non-image entries such as `ComicInfo.xml`. The script writes to a dot-prefixed temporary file, verifies it, replaces the archive atomically, and marks it in the ZIP comment with the settings version. It syncs the temporary file every 32 MiB: written data that has not reached the NAS counts against the container's memory limit and cannot be reclaimed, so an unsynced burst of copied entries can get the container OOM-killed. A version bump alone does not redo older archives: WebP pages at or below 2400 px are never re-encoded, so restore originals first to redo them from source. BookOrbit's scanner and file watcher ignore dot-prefixed files and directories, so temporary files and `.originals` never enter its catalogue. A replaced archive keeps its path, so BookOrbit treats it as a modified file of the same book.
 
 ## Credentials And TLS
 

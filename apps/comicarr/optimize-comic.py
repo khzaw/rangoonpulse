@@ -14,10 +14,15 @@ Page order, names (apart from the extension), and non-image entries such as Comi
 kept. Rewrites go to a dot-prefixed temporary file, which BookOrbit and the scanner ignore, and
 replace the archive atomically after verification. Archives already processed carry a marker in
 the ZIP comment and are skipped.
+
+A run can be killed at any point: the archive stays untouched until its verified replacement,
+and every run writes its own temporary file, so concurrent runs never write into each other's.
+A temporary file that has been idle for an hour belongs to a killed run and is removed.
 """
 
 import io
 import os
+import secrets
 import shutil
 import sys
 import time
@@ -30,10 +35,24 @@ QUALITY = 92
 MARKER = b"rangoonpulse-comic-optimize:v2"
 REENCODE_EXTS = (".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff")
 TMP_SUFFIX = ".optimizing.tmp"
+# A live run writes to its temporary file every few seconds, so an hour of silence means the run
+# that owned it was killed.
+STALE_TMP_SECONDS = 3600
+# Written data that has not reached the NAS counts against the container memory limit and cannot
+# be reclaimed, so sync at this interval instead of letting a burst of copied entries pile up.
+SYNC_BYTES = 32 * 1024 * 1024
+EXIF_ORIENTATION = 0x0112
+TRANSPOSING_ORIENTATIONS = (2, 3, 4, 5, 6, 7, 8)
+SIDEWAYS_ORIENTATIONS = (5, 6, 7, 8)
 
 
 def log(message):
     print(message, flush=True)
+
+
+def sync(handle):
+    handle.flush()
+    os.fsync(handle.fileno())
 
 
 def split_ext(name):
@@ -64,13 +83,31 @@ def encode_page(data):
         if getattr(source, "n_frames", 1) > 1:
             return None
         resized = source.height > MAX_HEIGHT
-        im = ImageOps.exif_transpose(source)
         icc_profile = source.info.get("icc_profile")
-        has_alpha = im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info)
-        im = im.convert("RGBA" if has_alpha else "RGB")
+        orientation = source.getexif().get(EXIF_ORIENTATION, 1)
+        sideways = orientation in SIDEWAYS_ORIENTATIONS
+        full_width, full_height = (source.height, source.width) if sideways else source.size
+        box = None
+        if source.format == "JPEG":
+            # A page at least four times the target height is shrunk by the decoder, so that it
+            # fits in memory. That shrink is a block average, which is why it stops at twice the
+            # target height and leaves the rest to the resize filter.
+            shrunk = source.draft(None, (2 * MAX_HEIGHT, 1) if sideways else (1, 2 * MAX_HEIGHT))
+            # The decoder rounds odd sizes up; the box is the part of its output that holds the
+            # page. A transposed page would need the box transposed too, so it goes without and
+            # is stretched by less than a pixel.
+            if shrunk and orientation not in TRANSPOSING_ORIENTATIONS:
+                box = shrunk[1]
+        # Transpose and convert the decoded image itself: each extra full-size copy of a large
+        # page costs hundreds of megabytes.
+        source.load()
+        ImageOps.exif_transpose(source, in_place=True)
+        has_alpha = source.mode in ("RGBA", "LA", "PA") or (source.mode == "P" and "transparency" in source.info)
+        mode = "RGBA" if has_alpha else "RGB"
+        im = source if source.mode == mode else source.convert(mode)
         if im.height > MAX_HEIGHT:
-            width = max(1, round(im.width * MAX_HEIGHT / im.height))
-            im = im.resize((width, MAX_HEIGHT), Image.LANCZOS, reducing_gap=3.0)
+            width = max(1, round(full_width * MAX_HEIGHT / full_height))
+            im = im.resize((width, MAX_HEIGHT), Image.LANCZOS, box=box, reducing_gap=3.0)
         options = {"quality": QUALITY, "method": 4}
         if icc_profile:
             options["icc_profile"] = icc_profile
@@ -80,6 +117,49 @@ def encode_page(data):
     if not resized and len(encoded) >= len(data):
         return None
     return encoded
+
+
+def temp_name(path):
+    """Return a dot-prefixed sibling of path that no other run uses."""
+    directory, filename = os.path.split(path)
+    return os.path.join(directory, ".%s.%s%s" % (filename, secrets.token_hex(4), TMP_SUFFIX))
+
+
+def remove_if_present(path):
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+
+
+def remove_stale_temps(directory, names):
+    """Remove the temporary files of killed runs; a live run's file was written to recently."""
+    now = time.time()
+    for name in names:
+        if not (name.startswith(".") and name.endswith(TMP_SUFFIX)):
+            continue
+        full = os.path.join(directory, name)
+        try:
+            if now - os.stat(full).st_mtime < STALE_TMP_SECONDS:
+                continue
+            os.remove(full)
+        except FileNotFoundError:
+            continue
+        log("removed stale temporary file %s" % full)
+
+
+def copy_synced(source, target):
+    """Copy a file like shutil.copy2, syncing as it goes and completing it atomically."""
+    tmp = temp_name(target)
+    try:
+        with open(source, "rb") as reader, open(tmp, "xb") as writer:
+            for chunk in iter(lambda: reader.read(SYNC_BYTES), b""):
+                writer.write(chunk)
+                sync(writer)
+        shutil.copystat(source, tmp)
+        os.replace(tmp, target)
+    finally:
+        remove_if_present(tmp)
 
 
 def optimize_archive(path, keep_originals=None, library_root=None, dry_run=False):
@@ -93,37 +173,44 @@ def optimize_archive(path, keep_originals=None, library_root=None, dry_run=False
     if dry_run:
         return "would optimize", before.st_size, before.st_size
 
-    directory, filename = os.path.split(path)
-    tmp = os.path.join(directory, "." + filename + TMP_SUFFIX)
+    directory = os.path.dirname(path)
+    tmp = temp_name(path)
     try:
-        converted = kept = 0
-        with zipfile.ZipFile(path) as src, zipfile.ZipFile(tmp, "w", allowZip64=True) as dst:
-            infos = src.infolist()
-            taken = {info.filename.lower() for info in infos}
-            for info in infos:
-                data = src.read(info)
-                base, ext = split_ext(info.filename)
-                encoded = None
-                if not info.is_dir() and (ext in REENCODE_EXTS or (ext == ".webp" and webp_too_tall(data))):
-                    new_name = base + ".webp"
-                    if ext != ".webp" and new_name.lower() in taken:
-                        new_name = None
-                    try:
-                        encoded = encode_page(data) if new_name else None
-                    except Exception as error:
-                        log("  keeping %s: %s" % (info.filename, error))
+        converted = kept = unsynced = 0
+        with open(tmp, "xb") as raw:
+            with zipfile.ZipFile(path) as src, zipfile.ZipFile(raw, "w", allowZip64=True) as dst:
+                infos = src.infolist()
+                taken = {info.filename.lower() for info in infos}
+                for info in infos:
+                    if unsynced >= SYNC_BYTES:
+                        sync(raw)
+                        unsynced = 0
+                    data = src.read(info)
+                    base, ext = split_ext(info.filename)
+                    encoded = None
+                    if not info.is_dir() and (ext in REENCODE_EXTS or (ext == ".webp" and webp_too_tall(data))):
+                        new_name = base + ".webp"
+                        if ext != ".webp" and new_name.lower() in taken:
+                            new_name = None
+                        try:
+                            encoded = encode_page(data) if new_name else None
+                        except Exception as error:
+                            log("  keeping %s: %s" % (info.filename, error))
+                        if encoded is None:
+                            kept += 1
                     if encoded is None:
-                        kept += 1
-                if encoded is None:
-                    dst.writestr(info, data)
-                    continue
-                taken.add(new_name.lower())
-                page = zipfile.ZipInfo(new_name, date_time=info.date_time)
-                page.compress_type = zipfile.ZIP_STORED
-                page.external_attr = info.external_attr
-                dst.writestr(page, encoded)
-                converted += 1
-            dst.comment = MARKER + b" webp q%d h%d" % (QUALITY, MAX_HEIGHT)
+                        dst.writestr(info, data)
+                        unsynced += len(data)
+                        continue
+                    taken.add(new_name.lower())
+                    page = zipfile.ZipInfo(new_name, date_time=info.date_time)
+                    page.compress_type = zipfile.ZIP_STORED
+                    page.external_attr = info.external_attr
+                    dst.writestr(page, encoded)
+                    unsynced += len(encoded)
+                    converted += 1
+                dst.comment = MARKER + b" webp q%d h%d" % (QUALITY, MAX_HEIGHT)
+            sync(raw)
 
         with zipfile.ZipFile(tmp) as check:
             if check.testzip() is not None or len(check.infolist()) != len(infos):
@@ -140,13 +227,12 @@ def optimize_archive(path, keep_originals=None, library_root=None, dry_run=False
                 try:
                     os.link(path, backup)
                 except OSError:
-                    shutil.copy2(path, backup)
+                    copy_synced(path, backup)
 
         os.chmod(tmp, before.st_mode & 0o777)
         os.replace(tmp, path)
     finally:
-        if os.path.exists(tmp):
-            os.remove(tmp)
+        remove_if_present(tmp)
     after = os.path.getsize(path)
     return "optimized (%d pages converted, %d kept)" % (converted, kept), before.st_size, after
 
@@ -162,17 +248,15 @@ def report(path, status, old, new):
         log("%s: %s (%s)" % (path, status, human(old)))
 
 
-def find_archives(root):
+def find_archives(root, clean):
     found = []
     for directory, subdirs, files in os.walk(root):
         subdirs[:] = [d for d in subdirs if not d.startswith(".")]
+        if clean:
+            remove_stale_temps(directory, files)
         for name in files:
-            full = os.path.join(directory, name)
-            if name.startswith(".") and name.endswith(TMP_SUFFIX):
-                log("removing stale temporary file %s" % full)
-                os.remove(full)
-            elif not name.startswith(".") and name.lower().endswith(".cbz"):
-                found.append(full)
+            if not name.startswith(".") and name.lower().endswith(".cbz"):
+                found.append(os.path.join(directory, name))
     return found
 
 
@@ -192,7 +276,7 @@ def backfill(args):
 
     jobs = []
     for root in roots:
-        jobs.extend((os.path.getsize(path), path, root) for path in find_archives(root))
+        jobs.extend((os.path.getsize(path), path, root) for path in find_archives(root, clean=not dry_run))
     jobs.sort(reverse=True)
     log("%d archives, %s total" % (len(jobs), human(sum(size for size, _, _ in jobs))))
 
@@ -268,6 +352,8 @@ def hook(args):
         log("comic optimize: skipping %s (not a CBZ file)" % path)
         return
     try:
+        directory = os.path.dirname(path)
+        remove_stale_temps(directory, os.listdir(directory))
         report(path, *optimize_archive(path))
     except Exception as error:
         log("comic optimize: FAILED for %s: %s" % (path, error))
