@@ -29,7 +29,7 @@ spec:
           main:
             image:
               repository: lscr.io/linuxserver/prowlarr
-              tag: 3.1.0.5799-ls171
+              tag: 3.1.0.5799-ls172
             env:
               TZ: "${TIMEZONE}"
               PUID: "1000"
