@@ -10,6 +10,9 @@ Modes (run with Comicarr's own Python, which ships Pillow with WebP support):
   optimize-comic.py --configure-hook CONFIG_INI SCRIPT_PATH
       Enable this script as Comicarr's post-processing extra script.
 
+A page more than twice as tall as it is wide is a vertical-scroll strip, as in webtoons. It is
+read at full width, so it keeps its size and is only re-encoded.
+
 Page order, names (apart from the extension), and non-image entries such as ComicInfo.xml are
 kept. Rewrites go to a dot-prefixed temporary file, which BookOrbit and the scanner ignore, and
 replace the archive atomically after verification. Archives already processed carry a marker in
@@ -31,6 +34,12 @@ import zipfile
 from PIL import Image, ImageOps
 
 MAX_HEIGHT = 2400
+# A page more than this many times as tall as it is wide is a vertical-scroll strip. The height
+# limit suits pages read a screenful at a time; a strip is scrolled at full width, so the limit
+# would only make it narrower: 800x12000 would become 160x2400.
+STRIP_ASPECT = 2
+# WebP cannot store more than this many pixels along either side.
+WEBP_MAX_SIDE = 16383
 QUALITY = 92
 MARKER = b"rangoonpulse-comic-optimize:v2"
 REENCODE_EXTS = (".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff")
@@ -60,10 +69,23 @@ def split_ext(name):
     return base, ext.lower()
 
 
-def webp_too_tall(data):
+def displayed_size(im):
+    """Return an image's EXIF orientation and the size it has once that is applied."""
+    orientation = im.getexif().get(EXIF_ORIENTATION, 1)
+    if orientation in SIDEWAYS_ORIENTATIONS:
+        return orientation, im.height, im.width
+    return orientation, im.width, im.height
+
+
+def needs_downscale(width, height):
+    """Tell whether a page of this size is downscaled; a strip never is."""
+    return MAX_HEIGHT < height <= STRIP_ASPECT * width
+
+
+def webp_needs_downscale(data):
     try:
         with Image.open(io.BytesIO(data)) as im:
-            return im.height > MAX_HEIGHT
+            return needs_downscale(*displayed_size(im)[1:])
     except Exception:
         return False
 
@@ -74,24 +96,31 @@ def entry_needs_work(zf, info):
     ext = split_ext(info.filename)[1]
     if ext in REENCODE_EXTS:
         return True
-    return ext == ".webp" and webp_too_tall(zf.read(info))
+    return ext == ".webp" and webp_needs_downscale(zf.read(info))
 
 
 def encode_page(data):
-    """Return WebP bytes for a page, or None when the original should be kept."""
+    """Return WebP bytes for a page, or None when the original should be kept.
+
+    Raises when the page cannot be decoded or does not fit in WebP; the caller keeps it then too.
+    """
     with Image.open(io.BytesIO(data)) as source:
         if getattr(source, "n_frames", 1) > 1:
             return None
-        resized = source.height > MAX_HEIGHT
         icc_profile = source.info.get("icc_profile")
-        orientation = source.getexif().get(EXIF_ORIENTATION, 1)
-        sideways = orientation in SIDEWAYS_ORIENTATIONS
-        full_width, full_height = (source.height, source.width) if sideways else source.size
+        orientation, full_width, full_height = displayed_size(source)
+        downscale = needs_downscale(full_width, full_height)
+        size = (full_width, full_height)
+        if downscale:
+            size = (max(1, round(full_width * MAX_HEIGHT / full_height)), MAX_HEIGHT)
+        if max(size) > WEBP_MAX_SIDE:
+            raise ValueError("%dx%d is more than WebP's %d pixels a side" % (size + (WEBP_MAX_SIDE,)))
         box = None
-        if source.format == "JPEG":
+        if downscale and source.format == "JPEG":
             # A page at least four times the target height is shrunk by the decoder, so that it
             # fits in memory. That shrink is a block average, which is why it stops at twice the
             # target height and leaves the rest to the resize filter.
+            sideways = orientation in SIDEWAYS_ORIENTATIONS
             shrunk = source.draft(None, (2 * MAX_HEIGHT, 1) if sideways else (1, 2 * MAX_HEIGHT))
             # The decoder rounds odd sizes up; the box is the part of its output that holds the
             # page. A transposed page would need the box transposed too, so it goes without and
@@ -105,16 +134,15 @@ def encode_page(data):
         has_alpha = source.mode in ("RGBA", "LA", "PA") or (source.mode == "P" and "transparency" in source.info)
         mode = "RGBA" if has_alpha else "RGB"
         im = source if source.mode == mode else source.convert(mode)
-        if im.height > MAX_HEIGHT:
-            width = max(1, round(full_width * MAX_HEIGHT / full_height))
-            im = im.resize((width, MAX_HEIGHT), Image.LANCZOS, box=box, reducing_gap=3.0)
+        if downscale:
+            im = im.resize(size, Image.LANCZOS, box=box, reducing_gap=3.0)
         options = {"quality": QUALITY, "method": 4}
         if icc_profile:
             options["icc_profile"] = icc_profile
         out = io.BytesIO()
         im.save(out, "WEBP", **options)
     encoded = out.getvalue()
-    if not resized and len(encoded) >= len(data):
+    if not downscale and len(encoded) >= len(data):
         return None
     return encoded
 
@@ -188,7 +216,7 @@ def optimize_archive(path, keep_originals=None, library_root=None, dry_run=False
                     data = src.read(info)
                     base, ext = split_ext(info.filename)
                     encoded = None
-                    if not info.is_dir() and (ext in REENCODE_EXTS or (ext == ".webp" and webp_too_tall(data))):
+                    if not info.is_dir() and (ext in REENCODE_EXTS or (ext == ".webp" and webp_needs_downscale(data))):
                         new_name = base + ".webp"
                         if ext != ".webp" and new_name.lower() in taken:
                             new_name = None
