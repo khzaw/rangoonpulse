@@ -22,11 +22,7 @@
     "kubernetes"
   ],
   "ignorePaths": [
-    "flux/flux-system/**",
-    "apps/blog/**",
-    "apps/mmcal/**",
-    "apps/rangoon-mapper/**",
-    "apps/ericaknight/**"
+    "flux/flux-system/**"
   ],
   "prConcurrentLimit": 7,
   "prHourlyLimit": 7,
@@ -85,14 +81,18 @@
       "enabled": false
     },
     {
-      "description": "Keep Flux-managed and private app images out of Renovate while tracking public sidecars in the same manifests.",
+      "description": "Keep Flux-managed and private app images out of Renovate while tracking Helm charts and public sidecars in the same manifests.",
       "matchDatasources": [
         "docker"
       ],
       "matchPackageNames": [
+        "ghcr.io/khzaw/blog",
+        "ghcr.io/khzaw/ericaknight",
         "ghcr.io/khzaw/interview-prep",
+        "ghcr.io/khzaw/mmcal",
         "ghcr.io/khzaw/rangoonpulse-docs",
-        "ghcr.io/khzaw/retirement"
+        "ghcr.io/khzaw/retirement",
+        "ghcr.io/projectrangoon/rangoon-mapper"
       ],
       "enabled": false
     },

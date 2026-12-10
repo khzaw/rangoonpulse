@@ -55,8 +55,20 @@ test("AdGuard primary and secondary split rules apply to the flux manager", () =
 });
 
 test("Flux-managed app images stay excluded without hiding sidecars or Helm charts", () => {
-  assert.ok(!renovate.ignorePaths.includes("apps/retirement/**"));
-  assert.ok(!renovate.ignorePaths.includes("apps/interview-prep/**"));
+  const fluxManagedApps = [
+    ["apps/blog", "ghcr.io/khzaw/blog"],
+    ["apps/ericaknight", "ghcr.io/khzaw/ericaknight"],
+    ["apps/interview-prep", "ghcr.io/khzaw/interview-prep"],
+    ["apps/mmcal", "ghcr.io/khzaw/mmcal"],
+    ["apps/rangoon-mapper", "ghcr.io/projectrangoon/rangoon-mapper"],
+    ["apps/retirement", "ghcr.io/khzaw/retirement"],
+  ];
+  for (const [dir] of fluxManagedApps) {
+    assert.ok(
+      !renovate.ignorePaths.some((pattern) => pattern.startsWith(`${dir}/`)),
+      `${dir} must not be path-ignored; its app-template chart is Renovate-managed`,
+    );
+  }
 
   const fluxManagedRule = renovate.packageRules.find(
     (rule) =>
@@ -65,6 +77,9 @@ test("Flux-managed app images stay excluded without hiding sidecars or Helm char
       rule.matchPackageNames.includes("ghcr.io/khzaw/retirement"),
   );
   assert.ok(fluxManagedRule, "expected a package rule disabling Flux-managed app images");
-  assert.ok(fluxManagedRule.matchPackageNames.includes("ghcr.io/khzaw/interview-prep"));
+  assert.deepEqual(fluxManagedRule.matchDatasources, ["docker"]);
+  for (const [, image] of fluxManagedApps) {
+    assert.ok(fluxManagedRule.matchPackageNames.includes(image), `expected ${image} to stay Flux-managed`);
+  }
   assert.ok(!fluxManagedRule.matchPackageNames.includes("litestream/litestream"));
 });
