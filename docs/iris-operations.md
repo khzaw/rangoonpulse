@@ -21,15 +21,15 @@ Kubernetes-only power, readiness, and capacity remain separate.
 ## Operating surfaces
 
 - Grafana: <https://grafana.khzaw.dev/d/iris-overview> (Darwin-specific metrics, OpenClaw readiness,
-  Hermes gateway/dashboard APIs, component readiness, active agents and platform connections).
+  Hermes gateway and Webapp APIs, component readiness, active agents and platform connections).
   Header buttons link to Iris Gateway, [Hermes / Athena](https://athena.khzaw.dev), and Gatus.
 - Dynacat: Home → Ops → Iris / Hermes (Athena) / Iris Overview; Health → Iris Gateway /
   Iris API Readiness / Hermes Gateway / Hermes Dashboard / Hermes Readiness.
 - Gatus monitors are Git-owned in `apps/gatus/helmrelease.yaml`. The gateway,
-  cached readiness relays, dashboards, and HTTPS edges remain separate checks.
+  cached readiness relays, Webapp, and HTTPS edges remain separate checks.
   Change their endpoints and JSON conditions in Git; see [Gatus](./gatus.md).
 - Prometheus blackbox probes the direct SSH listener on `10.0.0.66:22` and the
-  Hermes gateway relay, dashboard health, combined readiness relay, and HTTPS edge.
+  Hermes gateway relay, Webapp health, combined readiness relay, and HTTPS edge.
   HTTP probes require status 200 and JSON `ok: true`. Targets are declared in
   `infrastructure/monitoring/helmrelease-blackbox-exporter.yaml`.
 - `Iris.*` critical and warning alerts reuse the existing Telegram/Discord Alertmanager route.
@@ -37,9 +37,9 @@ Kubernetes-only power, readiness, and capacity remain separate.
   below 10% for 10m / below 5% for 5m; native telemetry stale/missing: 3m after a 180s stale threshold.
   Host unavailable means exporter/network/power loss, not a definitive diagnosis of which one.
   `IrisOpenClawUnhealthy` covers only OpenClaw's launchd gateway, native readiness and
-  blackbox health/readiness checks. `IrisHermesUnhealthy` covers only Hermes's launchd
-  gateway/dashboard, native gateway/dashboard/status/component readiness and Hermes
-  blackbox targets. Each rule aggregates failing checks into one stable alert with
+  blackbox health/readiness checks. `IrisHermesUnhealthy` covers the Hermes launchd
+  gateway, native Webapp and component readiness, and Hermes blackbox targets.
+  Each rule aggregates failing checks into one stable alert with
   `host="iris"` and its `agent` label; target, launchd and scrape labels cannot create
   extra incidents. A failure moving between checks does not reset the 3m pending timer.
   After firing, the alert stays open until no check has failed for 3m
@@ -57,18 +57,18 @@ Hermes is checked through real application endpoints as well as launchd:
 
 - Gateway `http://127.0.0.1:8642/health`: requires `status: "ok"` and `platform: "hermes-agent"`.
   The loopback-only listener stays private; `/healthz/hermes-gateway` relays only its cached boolean.
-- Dashboard `http://127.0.0.1:9119/api/health`: requires `ok: true`. The public health API also
-  works through `https://athena.khzaw.dev/api/health`; dashboard login remains enforced elsewhere.
-- Dashboard `/api/status`: exports only allowlisted numeric/boolean metrics for gateway, dashboard,
-  storage and platform component health, active agent count and connected/configured platform counts.
-  `/healthz/hermes` requires both HTTP APIs, a running gateway, no stale heartbeat, `overall: "ok"`
-  and all four components healthy. Missing/malformed responses fail closed; cached readiness expires
-  after 90s. Raw status payloads, platform error strings and profile metadata are not re-exported.
+- Webapp `http://127.0.0.1:9119/api/health`: requires `ok: true`. The same health API is reachable
+  at `https://athena.khzaw.dev/api/health`, and browser access requires sign-in.
+- Webapp `/api/status`: provides gateway, Webapp, storage and platform component health, plus connected
+  and configured platform counts. The watchdog reads the heartbeat and active agent count from
+  `~/.hermes/gateway_state.json` when the signed-out response omits them. `/healthz/hermes` requires
+  both HTTP APIs, a running gateway, a fresh heartbeat, `overall: "ok"` and all four components healthy.
+  Missing or malformed responses fail closed. Cached readiness expires after 90s. The Webapp health
+  check keeps the `iris_hermes_dashboard_up` metric name for existing dashboards.
 
-These checks do not send inference requests or prove provider end-to-end success. Hermes's
-dashboard port 9119 `/metrics` is a login HTML page, **not** a Prometheus exporter.
-The Hermes gateway uses the user's launchd domain, while other jobs use the GUI domain:
-inspect the caller's `launchctl list`, not GUI-only service paths. Derive the UID with
+These checks do not send inference requests or prove provider end-to-end success. Prometheus
+scrapes the watchdog's metrics through node exporter. Inspect the caller's `launchctl list`
+to see the user and GUI jobs. Derive the UID with
 `id -u` rather than assuming a numeric account ID. The metric label is `launchd_service` to avoid
 Prometheus's discovery-owned `service` label (which otherwise renames the metric label to `exported_service`).
 
@@ -80,8 +80,7 @@ Versioned implementation: [`native/iris/`](../native/iris/). Homebrew supplies `
 | launchd label | Function |
 | --- | --- |
 | `ai.openclaw.gateway` | OpenClaw gateway; managed outside the telemetry installer |
-| `ai.hermes.gateway` | Hermes gateway; managed outside the telemetry installer |
-| `dev.khzaw.hermes.dashboard` | Hermes dashboard; managed outside the telemetry installer |
+| `ai.hermes.gateway` | Hermes gateway and Webapp; managed outside the telemetry installer |
 | `dev.khzaw.iris.node-exporter` | Darwin exporter, LAN `10.0.0.66:9100`, textfile collector |
 | `dev.khzaw.iris.watchdog` | OpenClaw/Hermes API readiness relays, launchd/component metrics, independent cluster checks/notifications |
 | `dev.khzaw.iris.power` | Independent `macmon pipe` sampler and atomic power/freshness textfile output |

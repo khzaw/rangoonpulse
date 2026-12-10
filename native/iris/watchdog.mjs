@@ -41,20 +41,28 @@ export function launchdServiceRunning(listing, service) {
   });
 }
 
-export function hermesHealth(gateway, dashboard, status) {
+export function hermesHealth(gateway, dashboard, status, runtime, now = Date.now() / 1000) {
   const gatewayUp = gateway?.status === 'ok' && gateway?.platform === 'hermes-agent';
   const dashboardUp = dashboard?.ok === true;
   const statusUp = typeof status?.gateway_running === 'boolean' &&
     ['ok', 'degraded'].includes(status?.overall) && Boolean(status?.components);
   const components = Object.fromEntries(['gateway', 'dashboard', 'storage', 'platforms']
     .map(name => [name, status?.components?.[name]?.status === 'ok']));
+  // The signed-out Webapp omits the heartbeat and work count. Read the local gateway
+  // record instead, using Hermes's 120-second runtime heartbeat limit.
+  const signedOut = status?.auth_required === true && !Object.hasOwn(status, 'gateway_heartbeat_stale_s');
+  const heartbeatAge = now - Date.parse(runtime?.updated_at) / 1000;
+  const heartbeatFresh = signedOut
+    ? ['running', 'draining'].includes(status.gateway_state) &&
+      runtime?.gateway_state === status.gateway_state && heartbeatAge >= 0 && heartbeatAge <= 120
+    : status?.gateway_heartbeat_stale_s === null;
   const count = value => Number.isFinite(value) && value >= 0 ? value : undefined;
   return {
     gatewayUp, dashboardUp, statusUp, components,
     ready: gatewayUp && dashboardUp && statusUp && status.gateway_running &&
-      status.gateway_heartbeat_stale_s === null && status.overall === 'ok' &&
+      heartbeatFresh && status.overall === 'ok' &&
       Object.values(components).every(Boolean),
-    activeAgents: count(status?.active_agents),
+    activeAgents: count(signedOut && heartbeatFresh ? runtime.active_agents : status?.active_agents),
     platformsConnected: count(status?.components?.platforms?.connected),
     platformsConfigured: count(status?.components?.platforms?.configured),
   };
@@ -208,7 +216,8 @@ export async function main() {
         return response.status === 200 ? JSON.parse(response.body) : undefined;
       } catch { return undefined; }
     }));
-    const hermes = hermesHealth(gateway, dashboard, status);
+    const runtime = await readJson(`${homedir()}/.hermes/gateway_state.json`).catch(() => undefined);
+    const hermes = hermesHealth(gateway, dashboard, status, runtime);
     readiness.hermes = { ok: hermes.ready, timestamp: now };
     readiness.hermesGateway = { ok: hermes.gatewayUp, timestamp: now };
     metric('iris_hermes_gateway_up', {}, hermes.gatewayUp);
@@ -224,7 +233,7 @@ export async function main() {
     }
     let listing = '';
     try {
-      // The caller's launchd list includes both user and GUI jobs. Hermes uses user/501.
+      // The caller's launchd list includes both user and GUI jobs.
       ({ stdout: listing } = await exec('/bin/launchctl', ['list'], { timeout: 5000 }));
     } catch { /* unavailable launchd status fails closed */ }
     for (const service of config.services) {

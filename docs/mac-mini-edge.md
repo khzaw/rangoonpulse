@@ -13,7 +13,7 @@ last_reviewed: 2026-11-23
 ## Current Paths
 
 - `iris.khzaw.dev` -> ingress HTTPS -> OpenClaw at `${IRIS_MAC_MINI_IP}:18789`
-- `athena.khzaw.dev` -> ingress HTTPS -> Hermes at `${IRIS_MAC_MINI_IP}:9119`
+- `athena.khzaw.dev` -> ingress HTTPS -> Hermes gateway's Webapp at `${IRIS_MAC_MINI_IP}:9119`
 - `${IRIS_VIP}:22` -> Mac mini SSH at `${IRIS_MAC_MINI_IP}:22`
 
 The two HTTPS hosts use ingress host routing on the same VIP. SSH uses a separate LoadBalancer Service that shares the VIP.

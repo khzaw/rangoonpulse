@@ -65,7 +65,7 @@ spec:
         - alert: IrisHermesUnhealthy
           expr: |
             max(
-              (iris_launchd_service_up{job="iris-node",launchd_service=~"ai.hermes.gateway|dev.khzaw.hermes.dashboard"} == 0)
+              (iris_launchd_service_up{job="iris-node",launchd_service="ai.hermes.gateway"} == 0)
               or (iris_hermes_ready{job="iris-node"} == 0)
               or (iris_hermes_gateway_up{job="iris-node"} == 0)
               or (iris_hermes_dashboard_up{job="iris-node"} == 0)
@@ -80,9 +80,9 @@ spec:
             severity: critical
           annotations:
             summary: Hermes health on Iris
-            description: Checks cover Hermes's gateway, dashboard, component readiness and HTTPS access. Recovery requires 3 minutes without a failing check. Inspect the Iris Overview dashboard for individual checks.
+            description: Checks cover Hermes's gateway, Webapp, component readiness and HTTPS access. Recovery requires 3 minutes without a failing check. Inspect the Iris Overview dashboard for individual checks.
         - alert: IrisWatchdogStale
-          expr: (time() - iris_watchdog_last_cycle_timestamp_seconds{job="iris-node"} > 180) or absent(iris_watchdog_last_cycle_timestamp_seconds{job="iris-node"}) or absent(iris_openclaw_ready{job="iris-node"}) or absent(iris_hermes_ready{job="iris-node"}) or absent(iris_hermes_gateway_up{job="iris-node"}) or absent(iris_hermes_dashboard_up{job="iris-node"}) or absent(iris_hermes_status_up{job="iris-node"}) or absent(iris_launchd_service_up{job="iris-node",launchd_service="ai.openclaw.gateway"}) or absent(iris_launchd_service_up{job="iris-node",launchd_service="ai.hermes.gateway"}) or absent(iris_launchd_service_up{job="iris-node",launchd_service="dev.khzaw.hermes.dashboard"}) or node_textfile_scrape_error{job="iris-node"} != 0
+          expr: (time() - iris_watchdog_last_cycle_timestamp_seconds{job="iris-node"} > 180) or absent(iris_watchdog_last_cycle_timestamp_seconds{job="iris-node"}) or absent(iris_openclaw_ready{job="iris-node"}) or absent(iris_hermes_ready{job="iris-node"}) or absent(iris_hermes_gateway_up{job="iris-node"}) or absent(iris_hermes_dashboard_up{job="iris-node"}) or absent(iris_hermes_status_up{job="iris-node"}) or absent(iris_launchd_service_up{job="iris-node",launchd_service="ai.openclaw.gateway"}) or absent(iris_launchd_service_up{job="iris-node",launchd_service="ai.hermes.gateway"}) or node_textfile_scrape_error{job="iris-node"} != 0
           for: 3m
           labels:
             severity: critical

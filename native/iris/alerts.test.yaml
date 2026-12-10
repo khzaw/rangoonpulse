@@ -29,8 +29,6 @@ tests:
         values: '1+0x20'
       - series: 'iris_launchd_service_up{job="iris-node",service="iris-node",launchd_service="ai.hermes.gateway"}'
         values: '1+0x20'
-      - series: 'iris_launchd_service_up{job="iris-node",service="iris-node",launchd_service="dev.khzaw.hermes.dashboard"}'
-        values: '1+0x20'
       - series: 'node_filesystem_avail_bytes{job="iris-node",mountpoint="/System/Volumes/Data"}'
         values: '20+0x20'
       - series: 'node_filesystem_size_bytes{job="iris-node",mountpoint="/System/Volumes/Data"}'
@@ -80,12 +78,10 @@ tests:
         exp_samples:
           - labels: '{}'
             value: 1
-  - name: Hermes component failure alerts even when both launchd jobs and HTTP APIs are up
+  - name: Hermes component failure alerts even when the gateway job and HTTP APIs are up
     interval: 1m
     input_series:
       - series: 'iris_launchd_service_up{job="iris-node",launchd_service="ai.hermes.gateway"}'
-        values: '1+0x10'
-      - series: 'iris_launchd_service_up{job="iris-node",launchd_service="dev.khzaw.hermes.dashboard"}'
         values: '1+0x10'
       - series: 'iris_hermes_gateway_up{job="iris-node"}'
         values: '1+0x10'
@@ -227,7 +223,7 @@ tests:
       exp_samples:
       - labels: ALERTS{alertname="IrisHermesUnhealthy",alertstate="firing",agent="hermes",host="iris",severity="critical"}
         value: 1
-  - name: Only hermes - dev.khzaw.hermes.dashboard fails (iris_launchd_service_up)
+  - name: The retired dashboard job can be down without a Hermes alert
     interval: 1m
     input_series:
     - series: iris_launchd_service_up{job="iris-node",host="iris",instance="mac:9100",service="iris-node",endpoint="metrics",namespace="monitoring",launchd_service="dev.khzaw.hermes.dashboard"}
@@ -237,9 +233,7 @@ tests:
     promql_expr_test:
     - expr: ALERTS{alertname=~"Iris(OpenClaw|Hermes)Unhealthy",alertstate="firing"}
       eval_time: 10m
-      exp_samples:
-      - labels: ALERTS{alertname="IrisHermesUnhealthy",alertstate="firing",agent="hermes",host="iris",severity="critical"}
-        value: 1
+      exp_samples: []
   - name: Only hermes - iris_hermes_ready fails
     interval: 1m
     input_series:
@@ -354,8 +348,6 @@ tests:
     - series: probe_success{job="blackbox-exporter",instance="mac:9101",namespace="monitoring",target="iris-readiness"}
       values: 0+0x20
     - series: iris_launchd_service_up{job="iris-node",host="iris",instance="mac:9100",service="iris-node",endpoint="metrics",namespace="monitoring",launchd_service="ai.hermes.gateway"}
-      values: 0+0x20
-    - series: iris_launchd_service_up{job="iris-node",host="iris",instance="mac:9100",service="iris-node",endpoint="metrics",namespace="monitoring",launchd_service="dev.khzaw.hermes.dashboard"}
       values: 0+0x20
     - series: iris_hermes_ready{job="iris-node",host="iris",instance="mac:9100",service="iris-node",endpoint="metrics",namespace="monitoring"}
       values: 0+0x20

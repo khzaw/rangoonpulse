@@ -65,6 +65,14 @@ test('Hermes readiness requires real APIs and healthy components, not just runni
   assert.equal(hermesHealth(gateway, dashboard, degraded).components.platforms, false);
   assert.equal(hermesHealth(gateway, dashboard, degraded).platformsConnected, 1);
   assert.equal(hermesHealth(gateway, dashboard, { ...status, components: {} }).ready, false);
+  const webapp = { auth_required: true, gateway_running: true, gateway_state: 'running',
+    overall: status.overall, components: status.components };
+  const runtime = { updated_at: new Date(1000 * 1000).toISOString(), gateway_state: 'running', active_agents: 2 };
+  assert.equal(hermesHealth(gateway, dashboard, webapp, runtime, 1060).ready, true);
+  assert.equal(hermesHealth(gateway, dashboard, webapp, runtime, 1060).activeAgents, 2);
+  assert.equal(hermesHealth(gateway, dashboard, webapp, runtime, 1121).ready, false);
+  assert.equal(hermesHealth(gateway, dashboard, webapp, undefined, 1060).ready, false);
+  assert.equal(hermesHealth(gateway, dashboard, webapp, { ...runtime, gateway_state: 'stopped' }, 1060).ready, false);
 });
 test('checks reject login HTML, incorrect JSON, and 401 as Kubernetes readiness', async () => {
   let status = 200;
