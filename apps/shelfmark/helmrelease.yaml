@@ -78,7 +78,7 @@ spec:
                 memory: "417Mi"
               limits:
                 cpu: "633m"
-                memory: "864Mi"
+                memory: "1280Mi"
     service:
       main:
         controller: main
