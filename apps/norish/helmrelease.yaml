@@ -51,7 +51,7 @@ spec:
               tag: "v0.28.0-beta"
             env:
               TZ: "${TIMEZONE}"
-              AUTH_URL: https://receipes.${BASE_DOMAIN}
+              AUTH_URL: https://recipes.${BASE_DOMAIN}
               TRUSTED_ORIGINS: https://${SHARE_HOST_PREFIX}norish.${BASE_DOMAIN}
               UPLOADS_DIR: /app/uploads
               # Immich owns this Valkey and uses database 0.
@@ -233,13 +233,13 @@ spec:
         enabled: true
         className: nginx
         annotations:
-          external-dns.alpha.kubernetes.io/hostname: receipes.${BASE_DOMAIN}
+          external-dns.alpha.kubernetes.io/hostname: recipes.${BASE_DOMAIN}
           cert-manager.io/cluster-issuer: letsencrypt-prod
           nginx.ingress.kubernetes.io/ssl-redirect: "true"
           # Norish enforces its own image, video, and archive size limits.
           nginx.ingress.kubernetes.io/proxy-body-size: "0"
         hosts:
-          - host: receipes.${BASE_DOMAIN}
+          - host: recipes.${BASE_DOMAIN}
             paths:
               - path: /
                 pathType: Prefix
@@ -249,7 +249,7 @@ spec:
         tls:
           - secretName: norish-tls
             hosts:
-              - receipes.${BASE_DOMAIN}
+              - recipes.${BASE_DOMAIN}
 
     persistence:
       uploads:

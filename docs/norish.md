@@ -8,7 +8,7 @@ last_reviewed: 2026-12-11
 
 # Norish
 
-[Norish](https://norish.dev) keeps recipes, meal plans, and grocery lists at `https://receipes.khzaw.dev` through the private LAN/Tailscale ingress. The hostname is spelled `receipes`. It appears in `AUTH_URL`, the ingress, Dynacat, and Gatus; change them together.
+[Norish](https://norish.dev) keeps recipes, meal plans, and grocery lists at `https://recipes.khzaw.dev` through the private LAN/Tailscale ingress. The hostname appears in `AUTH_URL`, the ingress, Dynacat, and Gatus; change them together.
 
 ## First Use
 
@@ -73,7 +73,7 @@ cert-manager owns the Certificate and Secret `default/norish-tls`. The Secrets p
 ```bash
 flux get kustomization norish -n flux-system
 kubectl get hr,deploy,pvc,ingress,certificate -n default | grep norish
-curl -fsS https://receipes.khzaw.dev/api/v1/health/ready
+curl -fsS https://recipes.khzaw.dev/api/v1/health/ready
 kubectl logs -n default deploy/norish -c main --since=30m
 kubectl logs -n default deploy/norish -c obscura --since=30m
 ```

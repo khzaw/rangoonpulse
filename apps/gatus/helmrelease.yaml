@@ -746,7 +746,7 @@ spec:
                   - '[STATUS] == 200'
               - name: Norish
                 group: Personal apps
-                url: https://receipes.${BASE_DOMAIN}/api/v1/health/ready
+                url: https://recipes.${BASE_DOMAIN}/api/v1/health/ready
                 interval: 5m
                 client:
                   timeout: 10s

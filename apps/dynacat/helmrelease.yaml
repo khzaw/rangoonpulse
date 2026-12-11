@@ -268,7 +268,7 @@ spec:
                                 url: https://rss.${BASE_DOMAIN}
                                 icon: mdi:rss
                               - title: Norish
-                                url: https://receipes.${BASE_DOMAIN}
+                                url: https://recipes.${BASE_DOMAIN}
                                 icon: mdi:chef-hat
                               - title: Interview Prep
                                 url: https://itvp.${BASE_DOMAIN}
@@ -820,7 +820,7 @@ spec:
                             check-url: http://miniflux.default.svc.cluster.local:8080/healthcheck
                             icon: mdi:rss
                           - title: Norish
-                            url: https://receipes.${BASE_DOMAIN}
+                            url: https://recipes.${BASE_DOMAIN}
                             check-url: http://norish.default.svc.cluster.local:3000/api/v1/health/ready
                             icon: mdi:chef-hat
                           - title: Diagrams
