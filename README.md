@@ -194,6 +194,7 @@ Every service below is declared in [the Flux reconciliation tree](flux/kustomiza
 | Finance | Actual Budget, Retirement |
 | Study and notes | Interview Prep, Obsidian LiveSync, Anki sync |
 | RSS | [Miniflux](docs/miniflux.md) |
+| Recipes | [Norish](docs/norish.md) |
 | Personal tools | 75 Soft, Reactive Resume, Vaultwarden, ChartDB, BentoPDF |
 | Dashboards and utilities | Dynacat, [Docs site](docs/docs-site.md), Speedtest Tracker, Kroki, Flux UI |
 | Self-built public sites | [Blog](https://blog.khzaw.dev), [MMCal](https://mmcal.khzaw.dev), [Rangoon Mapper](https://rangoonmapper.khzaw.dev), [Erica Knight](https://ericaknight.me) |

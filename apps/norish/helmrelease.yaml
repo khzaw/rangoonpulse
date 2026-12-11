@@ -1,0 +1,271 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/fluxcd-community/flux2-schemas/main/helmrelease-helm-v2.json
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: norish
+  namespace: default
+spec:
+  interval: 24h
+  timeout: 10m
+  dependsOn:
+    - name: media-postgres
+  chart:
+    spec:
+      chart: app-template
+      version: "5.4.0"
+      sourceRef:
+        kind: HelmRepository
+        name: bjw-s-charts
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    defaultPodOptionsStrategy: merge
+    defaultPodOptions:
+      nodeSelector:
+        kubernetes.io/hostname: ${PRIMARY_NODE_NAME}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+
+    controllers:
+      main:
+        forceRename: norish
+        # One process owns the import queues, scheduler, and startup migrations.
+        replicas: 1
+        strategy: Recreate
+        containers:
+          main:
+            image:
+              repository: norishapp/norish
+              tag: "v0.28.0-beta"
+            env:
+              TZ: "${TIMEZONE}"
+              AUTH_URL: https://receipes.${BASE_DOMAIN}
+              TRUSTED_ORIGINS: https://${SHARE_HOST_PREFIX}norish.${BASE_DOMAIN}
+              UPLOADS_DIR: /app/uploads
+              # Immich owns this Valkey and uses database 0.
+              VALKEY_URL: valkey://immich-valkey.default.svc.cluster.local:6379/1
+              OBSCURA_ENDPOINT: ws://127.0.0.1:9222
+              OBSCURA_CDP_TOKEN:
+                valueFrom:
+                  secretKeyRef:
+                    name: norish-secret
+                    key: OBSCURA_CDP_TOKEN
+              DATABASE_URL:
+                valueFrom:
+                  secretKeyRef:
+                    name: norish-secret
+                    key: DATABASE_URL
+              MASTER_KEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: norish-secret
+                    key: MASTER_KEY
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: [ALL]
+            resources:
+              # About 150Mi idle. An import starts a Python parser and may run
+              # ffmpeg, which peaked near 530Mi.
+              requests:
+                cpu: 50m
+                memory: 256Mi
+              limits:
+                cpu: 1500m
+                memory: 1Gi
+            probes:
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/v1/health/live
+                    port: 3000
+                  periodSeconds: 5
+                  timeoutSeconds: 5
+                  failureThreshold: 60
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/v1/health/ready
+                    port: 3000
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/v1/health/live
+                    port: 3000
+                  periodSeconds: 30
+                  timeoutSeconds: 10
+                  failureThreshold: 3
+
+          # Headless browser for recipe pages that reject a plain fetch. It has no
+          # Service port. A failure breaks those imports only, so it gates no traffic.
+          obscura:
+            image:
+              repository: norishapp/obscura
+              tag: "0.2.7-norish.1"
+            env:
+              OBSCURA_CDP_TOKEN:
+                valueFrom:
+                  secretKeyRef:
+                    name: norish-secret
+                    key: OBSCURA_CDP_TOKEN
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: [ALL]
+            resources:
+              # About 4Mi before the first render, 120Mi peak while rendering.
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                cpu: 1000m
+                memory: 512Mi
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: 9222
+                  initialDelaySeconds: 10
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+
+      # Run before install/upgrade, including recovery onto an empty shared DB.
+      # The running app never receives the PostgreSQL superuser credential.
+      database:
+        type: job
+        # The release ServiceAccount does not exist yet during pre-install.
+        serviceAccount:
+          name: default
+        annotations:
+          helm.sh/hook: pre-install,pre-upgrade
+          helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        job:
+          backoffLimit: 3
+          activeDeadlineSeconds: 300
+        containers:
+          main:
+            image:
+              repository: postgres
+              tag: "19.0-alpine"
+            command: [sh, -c]
+            args:
+              - |
+                set -eu
+                psql -X -w -q -v ON_ERROR_STOP=1 -v ECHO=none <<'SQL'
+                \getenv norish_password NORISH_DB_PASSWORD
+                SELECT pg_advisory_lock(1314018120, 1);
+                SELECT 'CREATE ROLE norish LOGIN'
+                WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'norish')
+                \gexec
+                ALTER ROLE norish WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 15 PASSWORD :'norish_password';
+                SELECT 'CREATE DATABASE norish OWNER norish'
+                WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'norish')
+                \gexec
+                ALTER DATABASE norish OWNER TO norish;
+                REVOKE ALL ON DATABASE norish FROM PUBLIC;
+                SELECT pg_advisory_unlock(1314018120, 1);
+                SQL
+                echo "Norish database and role are ready."
+            env:
+              PGHOST: media-postgres.default.svc.cluster.local
+              PGPORT: "5432"
+              PGDATABASE: postgres
+              PGUSER: postgres
+              PGCONNECT_TIMEOUT: "10"
+              PGPASSWORD:
+                valueFrom:
+                  secretKeyRef:
+                    name: media-postgres-secret
+                    key: POSTGRES_PASSWORD
+              NORISH_DB_PASSWORD:
+                valueFrom:
+                  secretKeyRef:
+                    name: norish-secret
+                    key: POSTGRES_PASSWORD
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: [ALL]
+            resources:
+              requests:
+                cpu: 25m
+                memory: 32Mi
+              limits:
+                cpu: 250m
+                memory: 128Mi
+
+    service:
+      main:
+        controller: main
+        ports:
+          http:
+            port: 3000
+
+    ingress:
+      main:
+        enabled: true
+        className: nginx
+        annotations:
+          external-dns.alpha.kubernetes.io/hostname: receipes.${BASE_DOMAIN}
+          cert-manager.io/cluster-issuer: letsencrypt-prod
+          nginx.ingress.kubernetes.io/ssl-redirect: "true"
+          # Norish enforces its own image, video, and archive size limits.
+          nginx.ingress.kubernetes.io/proxy-body-size: "0"
+        hosts:
+          - host: receipes.${BASE_DOMAIN}
+            paths:
+              - path: /
+                pathType: Prefix
+                service:
+                  identifier: main
+                  port: http
+        tls:
+          - secretName: norish-tls
+            hosts:
+              - receipes.${BASE_DOMAIN}
+
+    persistence:
+      uploads:
+        type: persistentVolumeClaim
+        storageClass: truenas-nfs
+        accessMode: ReadWriteOnce
+        size: 10Gi
+        retain: true
+        advancedMounts:
+          main:
+            main:
+              - path: /app/uploads
+      tmp:
+        type: emptyDir
+        sizeLimit: 1Gi
+        advancedMounts:
+          main:
+            main:
+              - path: /tmp

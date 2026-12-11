@@ -150,6 +150,7 @@ spec:
         library:
           existingClaim: immich-library
 
+    # Norish shares this Valkey on database 1; never FLUSHALL it.
     valkey:
       enabled: true
       controllers:

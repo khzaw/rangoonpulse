@@ -202,6 +202,26 @@
       "commitMessageSuffix": " (adguard secondary)"
     },
     {
+      "description": "Track Norish releases while they carry a -beta suffix and after it is dropped.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "norishapp/norish"
+      ],
+      "versioning": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?:-beta)?$"
+    },
+    {
+      "description": "Track Norish's Obscura builds, including rebuilds of one upstream version.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "norishapp/obscura"
+      ],
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-norish\\.(?<build>\\d+)$"
+    },
+    {
       "description": "Prioritize Subarr image updates so the app does not sit behind the general media backlog.",
       "matchDatasources": [
         "docker"

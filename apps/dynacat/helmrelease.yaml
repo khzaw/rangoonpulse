@@ -267,6 +267,9 @@ spec:
                               - title: Miniflux
                                 url: https://rss.${BASE_DOMAIN}
                                 icon: mdi:rss
+                              - title: Norish
+                                url: https://receipes.${BASE_DOMAIN}
+                                icon: mdi:chef-hat
                               - title: Interview Prep
                                 url: https://itvp.${BASE_DOMAIN}
                                 icon: mdi:head-lightbulb-outline
@@ -654,6 +657,7 @@ spec:
                           - calibrain/shelfmark
                           - rommapp/romm
                           - miniflux/v2
+                          - norish-recipes/norish
                           - snapetech-org/seerrng
                           - chrisbenincasa/tunarr
                           - actualbudget/actual
@@ -815,6 +819,10 @@ spec:
                             url: https://rss.${BASE_DOMAIN}
                             check-url: http://miniflux.default.svc.cluster.local:8080/healthcheck
                             icon: mdi:rss
+                          - title: Norish
+                            url: https://receipes.${BASE_DOMAIN}
+                            check-url: http://norish.default.svc.cluster.local:3000/api/v1/health/ready
+                            icon: mdi:chef-hat
                           - title: Diagrams
                             url: https://diagrams.${BASE_DOMAIN}
                             check-url: http://kroki.default.svc.cluster.local:8000

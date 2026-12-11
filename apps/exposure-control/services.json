@@ -32,6 +32,13 @@
     "authMode": "cloudflare-access"
   },
   {
+    "id": "norish",
+    "name": "Norish",
+    "target": "http://norish.default.svc.cluster.local:3000",
+    "description": "Recipes, meal plans, and groceries",
+    "authMode": "cloudflare-access"
+  },
+  {
     "id": "jellyfin",
     "name": "Jellyfin",
     "target": "http://jellyfin.default.svc.cluster.local:8096",

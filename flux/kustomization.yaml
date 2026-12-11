@@ -62,6 +62,7 @@ resources:
   - ./kustomizations/bookorbit.yaml
   - ./kustomizations/romm.yaml
   - ./kustomizations/miniflux.yaml
+  - ./kustomizations/norish.yaml
   - ./kustomizations/profilarr.yaml
   - ./kustomizations/autobrr.yaml
   - ./kustomizations/media-postgres.yaml

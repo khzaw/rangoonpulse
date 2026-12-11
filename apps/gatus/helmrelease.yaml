@@ -744,6 +744,15 @@ spec:
                   timeout: 10s
                 conditions:
                   - '[STATUS] == 200'
+              - name: Norish
+                group: Personal apps
+                url: https://receipes.${BASE_DOMAIN}/api/v1/health/ready
+                interval: 5m
+                client:
+                  timeout: 10s
+                conditions:
+                  - '[STATUS] == 200'
+                  - '[BODY].status == ok'
               - name: Obsidian LiveSync
                 group: Personal apps
                 url: https://livesync.${BASE_DOMAIN}/_up

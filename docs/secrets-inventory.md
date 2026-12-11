@@ -3,7 +3,7 @@ title: Secrets Inventory
 summary: Current SOPS-managed Kubernetes Secret manifests and their primary consumers.
 status: active
 owner: homelab
-last_reviewed: 2026-11-27
+last_reviewed: 2026-12-11
 ---
 
 # Secrets Inventory
@@ -30,6 +30,7 @@ All listed manifests are SOPS-encrypted under `infrastructure/secrets/` and incl
 - `immich-db-secret`: Immich PostgreSQL
 - `media-postgres-secret`: shared TimescaleDB administration, app-owned database provisioning hooks, and the `tracearr-timescaledb-update` Job; application runtimes use their restricted roles
 - `miniflux-secret`: `POSTGRES_PASSWORD`, `DATABASE_URL`, `ADMIN_USERNAME`, and `ADMIN_PASSWORD` for Miniflux's restricted database role and initial administrator; its provisioning hook also consumes `media-postgres-secret`
+- `norish-secret`: `POSTGRES_PASSWORD` and `DATABASE_URL` for Norish's restricted database role, `MASTER_KEY` for its encrypted fields, and `OBSCURA_CDP_TOKEN` shared with its renderer sidecar; its provisioning hook also consumes `media-postgres-secret`
 - `power-ledger-db`: `writer-password` and `reader-password` for the isolated monthly cost table; `snapshot-token` for collector-to-Control Panel publication. Reader copy in monitoring must rotate together.
 - `obsidian-livesync-secret`: CouchDB/LiveSync credentials
 - `reactive-resume-app-secret`: Reactive Resume application secrets

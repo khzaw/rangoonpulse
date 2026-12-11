@@ -81,6 +81,7 @@ All repository documentation is public. These guides retain technical context ne
 - [`bentopdf.md`](./bentopdf.md): private browser PDF tools, HPA, and operator integrations
 - [`romm.md`](./romm.md): ROM library, shared PostgreSQL provisioning, and expandable NAS storage
 - [`miniflux.md`](./miniflux.md): private RSS reader, shared PostgreSQL, and encrypted administrator bootstrap
+- [`norish.md`](./norish.md): private recipe manager, shared PostgreSQL and Valkey, and the page renderer sidecar
 - [`shelfmark.md`](./shelfmark.md): Shelfmark runtime and storage
 - [`seerrng.md`](./seerrng.md): SeerrNG cross-media request manager runtime, storage, exposure, and tuning
 - [`comicarr.md`](./comicarr.md): Comicarr comic/manga automation, storage, and BookOrbit handoff
