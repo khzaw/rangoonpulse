@@ -25,8 +25,15 @@ spec:
   values:
     defaultPodOptionsStrategy: merge
     defaultPodOptions:
-      nodeSelector:
-        kubernetes.io/hostname: ${UTILITY_NODE_NAME}
+      # One replica per node, so the Tunnel survives one node or its uplink.
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: cloudflared
+                  app.kubernetes.io/instance: cloudflared
+              topologyKey: kubernetes.io/hostname
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
@@ -36,7 +43,13 @@ spec:
 
     controllers:
       main:
-        replicas: 1
+        replicas: 2
+        # Anti-affinity leaves no node for a surge pod: replace one replica at a
+        # time and wait for it to reconnect.
+        strategy: RollingUpdate
+        rollingUpdate:
+          maxSurge: 0
+          maxUnavailable: 1
         pod:
           annotations:
             reloader.stakater.com/auto: "true"
@@ -48,6 +61,8 @@ spec:
             args:
               - tunnel
               - --no-autoupdate
+              - --metrics
+              - 0.0.0.0:2000
               - --config
               - /etc/cloudflared/config/config.yaml
               - run
@@ -59,6 +74,16 @@ spec:
                   secretKeyRef:
                     name: cloudflared-tunnel-token
                     key: token
+            probes:
+              # Ready only while at least one edge connection is registered.
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /ready
+                    port: 2000
+                  periodSeconds: 10
             resources:
               requests:
                 cpu: 10m

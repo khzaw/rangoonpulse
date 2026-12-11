@@ -3,7 +3,7 @@ title: Public Edge and Exposure Control
 summary: Current permanent-public and temporary-share routing, ownership, state, and emergency controls.
 status: active
 owner: homelab
-last_reviewed: 2026-12-09
+last_reviewed: 2026-12-11
 ---
 
 # Public Edge and Exposure Control
@@ -22,6 +22,15 @@ The public edge is split deliberately:
 - `apps/exposure-control/cli/`: native Rust `exposure` command and its container build
 
 There is no `PublicExposure` CRD or separate exposure controller. Public routes and DNS are static GitOps inventory. Exposure-control owns runtime enabled/disabled state.
+
+## Tunnel Availability
+
+cloudflared runs two replicas of the same Tunnel, one per node, enforced by required pod anti-affinity. Each replica holds four outbound connections to Cloudflare, and Cloudflare sends requests over the connections that are up, so the public edge survives the loss of one node or of that node's uplink. Replicas provide failover only; Cloudflare does not balance or steer between them.
+
+- Readiness follows `/ready` on the metrics port and reports whether the replica has at least one edge connection. `READY 0/1` means that replica carries no traffic and the other one does.
+- A rollout replaces one replica at a time and waits for the new one to connect. Anti-affinity leaves no node for a surge pod, so the strategy is `maxSurge: 0` with `maxUnavailable: 1`.
+- While a node is down, its replica stays Pending and a rollout cannot finish. The surviving replica keeps serving the routes it started with. To apply a route change before the node returns, set `replicas: 1` until it does.
+- The replicas protect the Tunnel, not the origins. A request still fails while its origin Service has no ready endpoint, and every share depends on the single exposure-control pod.
 
 ## Permanent-Public Sites
 
