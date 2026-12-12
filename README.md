@@ -209,7 +209,7 @@ Every service below is declared in [the Flux reconciliation tree](flux/kustomiza
 | [Renovate](.github/workflows/renovate.yaml) | Every six hours, manual | Opens pull requests for chart, image, and GitHub Actions updates |
 | [Exposure CLI image](.github/workflows/exposure-cli.yaml) | Push to `master` or pull request that touches the CLI, manual | Tests and builds the native exposure CLI for `amd64` and `arm64`. Pushes to `master` publish the multi-architecture image to GHCR |
 | [Docs site image](.github/workflows/docs-site.yaml) | Push to `master` or pull request that touches `docs/` or `docs-site/`, manual | Syncs `docs/`, builds and link-checks the Starlight portal, and pushes the multi-architecture image to GHCR on `master` |
-| [Comicarr scripts](.github/workflows/comicarr-optimizer.yaml) | Push to `master` or pull request that touches `apps/comicarr/`, manual | Tests the page optimizer and weekly release fallback in the deployed Comicarr image |
+| [Comicarr page optimizer](.github/workflows/comicarr-optimizer.yaml) | Push to `master` or pull request that touches `apps/comicarr/`, manual | Runs the page optimizer tests inside the Comicarr image the cluster runs |
 | [Power tariff update](.github/workflows/power-tariff.yaml) | Daily, manual | Fetches the official electricity tariff and opens a pull request when the power-cost rules change |
 
 Flux image automation and Resource Advisor run inside the cluster, not in GitHub Actions. [Dependency updates](docs/dependency-updates-renovate-and-flux-image-automation.md) lists which automation owns each version field.

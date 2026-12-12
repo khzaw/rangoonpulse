@@ -3,7 +3,7 @@ title: Comicarr
 summary: Current Comicarr runtime, storage, BookOrbit library handoff, exposure, tuning, and credential ownership.
 status: active
 owner: homelab
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-12
 ---
 
 # Comicarr
@@ -34,17 +34,9 @@ Image and resource values are authoritative in `apps/comicarr/helmrelease.yaml` 
 
 Comicarr tags imported archives with `ComicInfo.xml` and writes them into `/comics` (and optionally `/manga`). BookOrbit exposes `/comics` as a separate `book_per_file` library so multi-issue comic series folders keep one reader entry per `.cbz`/`.cbr` issue without conflicting with the `book_per_folder` ebook library at `/books`. See [book library storage](./book-library-storage.md).
 
-## Weekly Releases
-
-Comicarr tries Walksoftly, Metron when configured, and ComicVine before the local [Midtown source](../apps/comicarr/midtown.py). ComicVine can lack store dates early in the week. When the current Sunday–Saturday week is still empty, Midtown's [printable shipping list](https://www.midtowncomics.com/weekly-release/home) supplies a provisional list of regular comics. The source checks the Wednesday heading, table structure and shipping dates, filters out alternate covers and reprints, and honors ignored publishers. A missing or invalid list leaves the failure visible.
-
-Midtown has no ComicVine IDs. Its rows are for discovery and have no direct Add action. The source excludes titles matching library series because Comicarr can automatically want issues by name alone. The built-in sources still run on every scheduled refresh and replace the provisional week when they have data. Midtown never refreshes a week that already has entries.
-
-The unprivileged `configure-hook` init container copies the image's weekly fallback module to an `emptyDir` and appends Midtown to the recognized source list. The main container mounts both modules read-only. If the image changes that declaration, the init container keeps the original fallback and logs a warning. Kustomize tracks the generated scripts ConfigMap name in the HelmRelease so changes restart Comicarr. Verify the `weekly` job under Activity → Health and inspect Releases → Industry after updates.
-
 ## Page Optimization
 
-Scanned CBZ pages are often far larger than a screen needs (2000-4500 px tall JPEGs at 1.5-3 MB each), and BookOrbit's reader serves each page's original bytes. `apps/comicarr/optimize-comic.py`, mounted at `/scripts` from the generated `comicarr-scripts-*` ConfigMap, downscales pages taller than 2400 px and re-encodes JPEG, PNG, BMP, and TIFF pages as WebP quality 92. Quality 92 is chosen to be near visually lossless: against the source downscaled to 2400 px it scores about 86-88 on ssimulacra2, while quality 82 scored about 81. WebP's 4:2:0 chroma subsampling caps it below 90. AVIF 4:4:4 reaches about 88-90 at a similar size, but libaom encodes too slowly under Comicarr's one-CPU limit (about 4 s per page at speed 8). The conversion is lossy and targets screen reading, not e-ink devices or archival copies.
+Scanned CBZ pages are often far larger than a screen needs (2000-4500 px tall JPEGs at 1.5-3 MB each), and BookOrbit's reader serves each page's original bytes. `apps/comicarr/optimize-comic.py`, shipped as ConfigMap `comicarr-scripts` and mounted at `/scripts`, downscales pages taller than 2400 px and re-encodes JPEG, PNG, BMP, and TIFF pages as WebP quality 92. Quality 92 is chosen to be near visually lossless: against the source downscaled to 2400 px it scores about 86-88 on ssimulacra2, while quality 82 scored about 81. WebP's 4:2:0 chroma subsampling caps it below 90. AVIF 4:4:4 reaches about 88-90 at a similar size, but libaom encodes too slowly under Comicarr's one-CPU limit (about 4 s per page at speed 8). The conversion is lossy and targets screen reading, not e-ink devices or archival copies.
 
 A page more than twice as tall as it is wide is a vertical-scroll strip, as in webtoons, and keeps its size. A strip is read at full width, so the height limit would only make it narrower: 800x12000 would become 160x2400. A strip is still re-encoded as WebP, unless it is longer than the 16,383 px a side that WebP can store; then it keeps its original format, and the script logs the page.
 
@@ -64,13 +56,13 @@ No megapixel limit excludes a page. The script converts the decoded image in pla
 
 Each archive keeps its page order, base entry names, and non-image entries such as `ComicInfo.xml`. The script writes to a dot-prefixed temporary file, verifies it, replaces the archive atomically, and marks it in the ZIP comment with the settings version. It syncs the temporary file every 32 MiB: written data that has not reached the NAS counts against the container's memory limit and cannot be reclaimed, so an unsynced burst of copied entries can get the container OOM-killed. A version bump alone does not redo older archives: WebP pages that need no downscaling are never re-encoded, so restore originals first to redo them from source. BookOrbit's scanner and file watcher ignore dot-prefixed files and directories, so temporary files and `.originals` never enter its catalogue. A replaced archive keeps its path, so BookOrbit treats it as a modified file of the same book.
 
-## Tests
+### Tests
 
 `apps/comicarr/tests/test_optimize_comic.py` covers page sizing, orientation, transparency, archive rewrites, killed and overlapping runs, the backfill, the import hook, and the `config.ini` setup. The tests draw every page in memory, so the repository holds no image fixtures.
 
-`apps/comicarr/tests/test_midtown.py` checks the image's source order, date and edition filtering, preservation of saved weeks, and replacement by a built-in source using an in-memory database.
+`make test-comicarr` runs them inside the image that `apps/comicarr/helmrelease.yaml` names, with the interpreter the import hook uses. The tests then see the same Python and Pillow as the script does in the cluster. The target needs Docker and `yq`. Run it before pushing a change to the script.
 
-`make test-comicarr` runs both suites offline inside the image pinned in `apps/comicarr/helmrelease.yaml`. It needs Docker and `yq`. Run it before pushing a change to either script. The `Comicarr scripts` workflow runs the same target on Comicarr changes, including image updates. The tests are separate from `make validate-all` to avoid pulling the image on unrelated CI runs.
+The `Comicarr page optimizer` workflow runs the same target, and only when a file under `apps/comicarr/` changes. An image update that breaks the script therefore fails the workflow. The tests are not part of `make validate-all`, which would otherwise pull the image on every CI run.
 
 ## Credentials And TLS
 

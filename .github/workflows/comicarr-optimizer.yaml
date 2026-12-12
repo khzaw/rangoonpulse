@@ -1,4 +1,4 @@
-name: Comicarr scripts
+name: Comicarr page optimizer
 
 on:
   pull_request:
@@ -29,5 +29,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Test page optimization and weekly releases in the Comicarr image
+      # The tests run in the image the cluster runs, with the interpreter the import hook
+      # uses. They then see the same Python and Pillow as the script does, and an image
+      # update that breaks the script fails here.
+      - name: Test the page optimizer in the Comicarr image
         run: make test-comicarr
