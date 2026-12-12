@@ -159,6 +159,12 @@ and temporary shares do not use ingress-nginx.
 
 Rollout contract:
 
+- Keep `--publish-service` and `--update-status-on-shutdown=false` together.
+  The leader publishes the Service VIP to Ingress status. A departing controller
+  can miss a replacement with a different version label and clear the address
+  even while the replacement serves traffic. ExternalDNS in sync mode would
+  then delete private DNS records and their ownership TXT records. Keep the
+  last address during shutdown and let the next leader refresh it.
 - `maxSurge: 1` and `maxUnavailable: 0` start the replacement beside the old pod
   on the primary and remove the old pod only after the new one is available. The
   controller uses no host ports, so both pods fit on one node, and the VIP
