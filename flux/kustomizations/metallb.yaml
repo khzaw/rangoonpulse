@@ -16,3 +16,5 @@ spec:
       - kind: ConfigMap
         name: cluster-settings
   timeout: 5m
+  dependsOn:
+    - name: priority-classes

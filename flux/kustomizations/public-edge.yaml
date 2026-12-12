@@ -18,4 +18,5 @@ spec:
         name: cluster-settings
   timeout: 5m
   dependsOn:
+    - name: priority-classes
     - name: secrets

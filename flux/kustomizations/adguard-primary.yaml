@@ -25,6 +25,7 @@ spec:
       name: adguard
       namespace: default
   dependsOn:
+    - name: priority-classes
     - name: adguard-secondary
     - name: ingress-nginx
     - name: external-dns

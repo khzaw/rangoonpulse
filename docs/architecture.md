@@ -68,6 +68,26 @@ Three paths are intentional:
 
 `iris.khzaw.dev` and `athena.khzaw.dev` proxy from Kubernetes to services on the Mac mini. SSH for the Iris host uses a dedicated MetalLB VIP. The concrete values live in `flux/cluster-settings.yaml`; the current topology and exceptions live in the focused networking and access docs.
 
+## Pod Priority
+
+`core/priority-classes/` defines two opt-in classes below Kubernetes system
+priorities. Flux consumers depend on `priority-classes` and use the names from
+`flux/cluster-settings.yaml` in their pod templates.
+
+| Setting | Priority | Scope |
+| --- | ---: | --- |
+| `NETWORK_PRIORITY_CLASS` | 10000 | Both AdGuards, MetalLB controller and speakers, ingress-nginx controller, cloudflared and both Tailscale routers |
+| `DATA_PRIORITY_CLASS` | 5000 | Vaultwarden and the Vaultwarden, media and Immich PostgreSQL servers |
+
+Both use `preemptionPolicy: Never`. Pending pods get preference when capacity
+is available. They cannot displace running pods to make room. Pods without a
+class retain priority zero. When a chart also defines jobs or other apps,
+set the class only on the intended controller.
+
+Priority cannot bypass node or volume affinity or guarantee startup order.
+Under memory pressure the kubelet considers whether a pod exceeds its request
+before comparing priorities.
+
 ## Current Storage Model
 
 - `truenas-nfs` is the default relocatable storage class for file-oriented and ordinary persistent data.

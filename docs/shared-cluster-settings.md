@@ -3,7 +3,7 @@ title: Shared Cluster Settings
 summary: Current Flux post-build substitution contract and cluster-wide non-secret keys.
 status: active
 owner: homelab
-last_reviewed: 2026-10-25
+last_reviewed: 2026-12-12
 ---
 
 # Shared Cluster Settings
@@ -15,6 +15,7 @@ Current keys cover:
 - base and secondary domains
 - share-host prefix
 - timezone
+- network and data [pod priority class names](./architecture.md#pod-priority)
 - primary and utility node names/IPs
 - shared ingress VIP
 - Transmission peer-to-peer VIP

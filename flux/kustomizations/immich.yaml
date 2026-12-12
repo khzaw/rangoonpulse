@@ -19,6 +19,7 @@ spec:
   targetNamespace: default
   timeout: 10m
   dependsOn:
+    - name: priority-classes
     - name: infra-storage-media
     - name: ingress-nginx
     - name: local-path-provisioner

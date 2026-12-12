@@ -12,6 +12,8 @@ data:
   ERICAKNIGHT_DOMAIN: ericaknight.me
   SHARE_HOST_PREFIX: share-
   TIMEZONE: Asia/Singapore
+  NETWORK_PRIORITY_CLASS: homelab-network
+  DATA_PRIORITY_CLASS: homelab-data
   PRIMARY_NODE_NAME: talos-7nf-osf
   UTILITY_NODE_NAME: talos-uua-g6r
   PRIMARY_NODE_IP: 10.0.0.197

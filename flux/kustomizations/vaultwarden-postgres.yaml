@@ -19,4 +19,5 @@ spec:
   targetNamespace: default
   timeout: 5m
   dependsOn:
+    - name: priority-classes
     - name: local-path-provisioner
