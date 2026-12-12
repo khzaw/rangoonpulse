@@ -1,0 +1,7 @@
+# Roll the pod so the init container picks up changes to the weekly source.
+nameReference:
+  - kind: ConfigMap
+    version: v1
+    fieldSpecs:
+      - kind: HelmRelease
+        path: spec/values/persistence/scripts/name

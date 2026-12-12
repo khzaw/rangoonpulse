@@ -5,9 +5,10 @@ kind: Kustomization
 namespace: default
 resources:
   - helmrelease.yaml
+configurations:
+  - references.yaml
 configMapGenerator:
   - name: comicarr-scripts
     files:
       - optimize-comic.py
-    options:
-      disableNameSuffixHash: true
+      - midtown.py

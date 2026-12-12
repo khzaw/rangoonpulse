@@ -44,11 +44,13 @@ spec:
               repository: ghcr.io/frankieramirez/comicarr
               tag: "0.66.1"
             command:
-              - /opt/comicarr/.venv/bin/python3
-              - /scripts/optimize-comic.py
-              - --configure-hook
-              - /config/comicarr/config.ini
-              - /scripts/optimize-comic.py
+              - /bin/sh
+              - -ec
+            args:
+              - |
+                python=/opt/comicarr/.venv/bin/python3
+                "$python" /scripts/optimize-comic.py --configure-hook /config/comicarr/config.ini /scripts/optimize-comic.py
+                "$python" /scripts/midtown.py --install /opt/comicarr/comicarr/app/weekly/fallback.py /weekly
             resources:
               requests:
                 cpu: "5m"
@@ -159,6 +161,21 @@ spec:
         globalMounts:
           - path: /scripts
             readOnly: true
+
+      # Extend only the weekly source list. Keep the image's scheduler and entrypoint.
+      weekly:
+        type: emptyDir
+        advancedMounts:
+          main:
+            configure-hook:
+              - path: /weekly
+            main:
+              - path: /opt/comicarr/comicarr/app/weekly/fallback.py
+                subPath: fallback.py
+                readOnly: true
+              - path: /opt/comicarr/comicarr/app/weekly/midtown.py
+                subPath: midtown.py
+                readOnly: true
 
       downloads:
         enabled: true
