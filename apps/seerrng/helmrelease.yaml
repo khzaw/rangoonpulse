@@ -51,7 +51,7 @@ spec:
                   - ALL
             image:
               repository: ghcr.io/snapetech-org/seerrng
-              tag: "v3.72.52"
+              tag: "v3.72.53"
             env:
               TZ: "${TIMEZONE}"
               LOG_LEVEL: "info"
