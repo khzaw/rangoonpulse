@@ -128,9 +128,9 @@ spec:
           name: homelab-alerting
         # Silences and the notification log survive restarts. Alertmanager is
         # already pinned to the primary node; NFS would tie alert delivery to
-        # the NAS it reports on. The kubelet cannot create a new subPath in a
-        # primary-node local-path volume, so mount the volume root
-        # (docs/prometheus-storage.md).
+        # the NAS it reports on. The state is about a kilobyte; local-path
+        # reserves nothing, so the request only sets reported capacity. The
+        # root mount needs no kubelet-created subPath (docs/prometheus-storage.md).
         storage:
           disableMountSubPath: true
           volumeClaimTemplate:
@@ -140,7 +140,7 @@ spec:
                 - ReadWriteOnce
               resources:
                 requests:
-                  storage: 1Gi
+                  storage: 16Mi
       config:
         global:
           resolve_timeout: 5m

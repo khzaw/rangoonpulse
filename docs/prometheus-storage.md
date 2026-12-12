@@ -44,11 +44,11 @@ Verify the loaded filters, successful scrapes, rule health and `scrape_samples_p
 
 ## Alertmanager State
 
-Alertmanager keeps silences and its notification log on a 1Gi `local-path` PVC on the primary node, where its `nodeSelector` already places it. A restart keeps active silences and does not resend notifications for alerts that are still firing. Expired entries stay for the Alertmanager `retention` (120h).
+Alertmanager keeps silences and its notification log on a 16Mi `local-path` PVC on the primary node, where its `nodeSelector` already places it. A restart keeps active silences and does not resend notifications for alerts that are still firing. Expired entries stay for the Alertmanager `retention` (120h). The state is about a kilobyte. Local-path reserves no space and enforces no quota, so the request sets only the capacity that dashboards report.
 
 The volume is local rather than NFS so that alert delivery does not depend on the NAS it alerts about. A local-path volume is node-bound: moving Alertmanager to another node means moving or dropping this claim.
 
-The primary-node kubelet cannot create a subPath directory that does not yet exist in a local-path volume (`CreateContainerConfigError: failed to create subPath directory`). Alertmanager therefore mounts the volume root (`storage.disableMountSubPath: true`). The Prometheus claim's `prometheus-db` subPath already exists; a recreated Prometheus claim would hit the same error and needs the same setting.
+Alertmanager mounts the volume root (`storage.disableMountSubPath: true`) rather than an `alertmanager-db` subPath, so the pod does not depend on the kubelet creating that directory. Subpaths on local-path volumes need the kubelet mounts described in [the storage model](./architecture.md#current-storage-model).
 
 The StatefulSet's claim template name and the PVC name match, so a recreated StatefulSet reattaches the same claim. Changing `alertmanagerSpec.storage` makes the operator delete and recreate the StatefulSet, which restarts the pod once. Losing the volume loses only silences and notification history; routing and rules come from Git.
 

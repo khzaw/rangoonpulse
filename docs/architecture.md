@@ -3,7 +3,7 @@ title: Repository Architecture Map
 summary: Current source-of-truth map for cluster configuration, workloads, platform services, and operator guidance.
 status: active
 owner: homelab
-last_reviewed: 2026-11-02
+last_reviewed: 2026-12-12
 ---
 
 # Repository Architecture Map
@@ -75,6 +75,10 @@ Three paths are intentional:
 - `local-path` is intentionally used for latency-sensitive databases, SQLite workloads, Prometheus/Grafana state, and caches that cannot safely use NFS semantics.
 
 `local-path` is node-affined. Moving or recovering those workloads requires an explicit data path; changing only a node selector is not a migration.
+
+`local-path` reserves no disk and enforces no quota; a claim's request is only the capacity that dashboards report. Size it to the data the workload keeps.
+
+Each node's local-path root (`/var/mnt/local-path-provisioner` on the primary, `/var/lib/local-path-provisioner` on the utility node) is bind-mounted read-write into the kubelet through the private Talos machine configs (`machine.kubelet.extraMounts`, options `bind`, `rshared`, `rw`). Containers always reach the host directory, but the kubelet creates `subPath` directories in its own mount namespace. Without the bind, it sees the primary's root read-only through `/var/mnt` and fails with `failed to create subPath directory`. On the utility node it would resolve the path inside its own root filesystem instead of the volume. Keep the bind when Talos configs are regenerated. Check it with `talosctl read /proc/<kubelet-pid>/mountinfo`.
 
 ## Cross-Cutting Change Checklist
 
