@@ -3,7 +3,7 @@ title: Talos Userspace OOM and Control Plane Cgroups
 summary: Current operating guidance for Talos Userspace OOM and Control Plane Cgroups.
 status: active
 owner: homelab
-last_reviewed: 2026-11-02
+last_reviewed: 2026-12-12
 ---
 
 # Talos Userspace OOM and Control Plane Cgroups
@@ -63,16 +63,26 @@ Healthy static control-plane pods should show finite `memory.max` values, not `m
      --patch '[{"op":"add","path":"/cluster/apiServer/resources","value":{"requests":{"cpu":"250m","memory":"1Gi"},"limits":{"memory":"4Gi"}}},{"op":"add","path":"/cluster/controllerManager/resources","value":{"requests":{"cpu":"100m","memory":"256Mi"},"limits":{"memory":"1Gi"}}},{"op":"add","path":"/cluster/scheduler/resources","value":{"requests":{"cpu":"50m","memory":"128Mi"},"limits":{"memory":"512Mi"}}}]'
    ```
 
-3. If Talos renders the replacement static-pod manifests but kubelet leaves a pod stuck in `Pending`, inspect the static-pod status, kubelet/CRI logs, and OOM actions first. A confirmed stale configuration error such as `config version mismatch` can require a targeted kubelet restart:
+3. If Talos renders a replacement static pod but the API stays unavailable,
+   compare `talosctl get staticpods` and `talosctl get staticpodstatus` with
+   `talosctl containers -k` on the control plane. A stale status can still say
+   `Running` after the old container exits. Check kubelet and CRI logs, etcd
+   health and OOM actions. A brief `config version mismatch` is normal during
+   replacement. If the old container is gone and kubelet leaves the new
+   manifest without a running container, restart only the primary kubelet.
 
    ```sh
    talosctl -e 10.0.0.197 -n 10.0.0.197 service kubelet restart
    ```
 
-4. Verify API health and cgroup limits:
+4. The LAN API can recover before KubePrism reconnects. Verify that both
+   KubePrism endpoints are healthy and both node leases are renewing before
+   relying on the mirror pods. Check API readiness and the cgroup limits.
 
    ```sh
    kubectl get --raw='/readyz?verbose'
+   talosctl -e 10.0.0.197 -n 10.0.0.197,10.0.0.38 get kubeprismstatuses
+   kubectl -n kube-node-lease get leases -o custom-columns=NODE:.metadata.name,RENEWED:.spec.renewTime
    kubectl -n kube-system get pods -l tier=control-plane -o wide
    talosctl -e 10.0.0.197 -n 10.0.0.197 cgroups --preset memory | rg -C 3 'kube-apiserver|kube-controller-manager|kube-scheduler'
    ```
@@ -101,7 +111,7 @@ Do not rely only on `kubectl get pods --field-selector=status.phase!=Running`. A
 
 ## etcd memory.max
 
-etcd is a Talos system service in the cgroup `/podruntime/etcd`. It is not a static pod, and Talos v1.13.5 has no field that sets its `memory.max`.
+etcd runs as a Talos system service in the cgroup `/podruntime/etcd`. The Talos v1.13 machine configuration has no field that sets its `memory.max`.
 
 `memory.current` and `memory.peak` are usage measurements, not limits. The Talos etcd cgroup uses soft protection (`memory.low`) and an OOM score adjustment; those do not establish a finite `memory.max`. Inspect the installed Talos schema and service definition before assuming a hard cap is supported.
 

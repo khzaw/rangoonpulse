@@ -79,11 +79,17 @@ rather than treating a fresh process's lower memory as a sustained saving.
 ## Intel hardware acceleration
 
 Jellyfin, Nodecast TV and Tunarr share the primary node's Intel UHD 630.
-For a Talos OS upgrade, use the [Image Factory](https://factory.talos.dev/)
-metal installer with `siderolabs/i915`, `siderolabs/mei` and
-`siderolabs/iscsi-tools`. Keep the private control-plane install image and
-the image passed to `talosctl upgrade` aligned. A plain installer drops the
-GPU driver even when the pods still mount `/dev/dri`.
+For a Talos OS upgrade, preserve the primary node's [Image Factory](https://factory.talos.dev/)
+metal installer extensions `siderolabs/i915`, `siderolabs/mei`,
+`siderolabs/intel-ucode` and `siderolabs/iscsi-tools`. Keep the private
+control-plane install image and the image passed to `talosctl upgrade`
+aligned. A plain installer drops the GPU driver even when the pods still
+mount `/dev/dri`.
+
+Check the active revision in `/proc/cpuinfo` and the early boot messages
+with `talosctl dmesg | grep 'microcode:'`. The revision can match the
+previous boot even when the kernel applied a newer revision than the
+firmware supplied. Look for `Updated early from` and `Current revision`.
 
 After boot, verify `talosctl get extensions`, then check for the character
 device `/dev/dri/renderD128` inside all three pods. The [Gatus check](./gatus.md#checks)
