@@ -124,6 +124,22 @@ the primary is down. See [Mac mini edge](./mac-mini-edge.md#announcement-and-fai
 
 ## Ingress Controller Placement And Rollout
 
+Flux builds `core/ingress-nginx/` from the vendored bare-metal manifest for
+[controller-v1.15.1](https://github.com/kubernetes/ingress-nginx/releases/tag/controller-v1.15.1).
+Renovate excludes `upstream/deploy.yaml` to preserve the exact release and
+its image digests. The overlay in `kustomization.yaml` records the source,
+commit and SHA-256 and holds all local changes.
+
+The two admission Jobs use versioned names because their pod templates are
+immutable. Removing the upstream zero TTL keeps Flux from rerunning completed
+Jobs. The create Job reuses the `ingress-nginx-admission` Secret when present.
+The patch Job sets the validating webhook's CA bundle from that Secret.
+
+Upstream [retired the controller](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/)
+and its [test matrix](https://github.com/kubernetes/ingress-nginx#supported-versions-table)
+ends at Kubernetes 1.35. Verify Ingress admission, TLS, redirects and backend
+routing on both VIPs after Kubernetes upgrades.
+
 Patch 6 in `core/ingress-nginx/kustomization.yaml` runs the single controller
 replica only on the primary node (`kubernetes.io/hostname: ${PRIMARY_NODE_NAME}`).
 

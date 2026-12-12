@@ -58,6 +58,13 @@
   ],
   "packageRules": [
     {
+      "description": "Keep the vendored ingress-nginx release and its image digests intact.",
+      "matchFileNames": [
+        "core/ingress-nginx/upstream/deploy.yaml"
+      ],
+      "enabled": false
+    },
+    {
       "description": "Promote the Talos-owned Canal bootstrap manually after CNI compatibility and staged rollout checks.",
       "matchFileNames": [
         "infrastructure/canal/bootstrap.yaml"

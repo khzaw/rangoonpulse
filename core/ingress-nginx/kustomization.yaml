@@ -3,7 +3,10 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.12.1/deploy/static/provider/baremetal/deploy.yaml
+  # Unmodified https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.15.1/deploy/static/provider/baremetal/deploy.yaml
+  # Commit 0a5901f3c64f11e92e487799b8da3f00cca37515
+  # SHA-256 16b9b62df45b8ed8f1ecaed0341d583b3360e4b63c41fe00413f6a1fa2f95bec
+  - upstream/deploy.yaml
   - custom-headers.yaml
   - metrics-service.yaml
 
@@ -115,3 +118,28 @@ patches:
       kind: Deployment
       name: ingress-nginx-controller
       namespace: ingress-nginx
+
+  # Completed Job templates are immutable. Version only the Jobs and keep
+  # them after completion so Flux does not recreate them on every reconcile.
+  - target:
+      group: batch
+      kind: Job
+      name: ingress-nginx-admission-create
+      namespace: ingress-nginx
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: ingress-nginx-admission-create-v1-15-1
+      - op: remove
+        path: /spec/ttlSecondsAfterFinished
+  - target:
+      group: batch
+      kind: Job
+      name: ingress-nginx-admission-patch
+      namespace: ingress-nginx
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: ingress-nginx-admission-patch-v1-15-1
+      - op: remove
+        path: /spec/ttlSecondsAfterFinished
