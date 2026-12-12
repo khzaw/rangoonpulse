@@ -329,6 +329,25 @@ def operator_memory_limit_only_change(old, new):
     return intents[0] == intents[1]
 
 
+def operator_storage_only_change(old, new):
+    """Recognize a Prometheus/Alertmanager `spec.storage` edit.
+
+    Workload signatures do not model volumes either. A claim-template change
+    makes the operator delete the StatefulSet before recreating it, so the
+    rollout has no surge.
+    """
+    intents = []
+    for obj in (old, new):
+        if not obj or (obj.get('apiVersion'), obj.get('kind')) not in PROMETHEUS_OPERATOR_KINDS:
+            return False
+        intent = copy.deepcopy(operator_intent(obj))
+        if not isinstance(intent.get('spec'), dict):
+            return False
+        intent['spec'].pop('storage', None)
+        intents.append(intent)
+    return intents[0] == intents[1]
+
+
 def tailscale_inputs(objects):
     """Slice of Git inventory that can affect Tailscale Connector capacity."""
     relevant = {
@@ -365,13 +384,14 @@ def changed_workloads(before, after):
             if rendered_key[0] not in WORKLOADS:
                 # Chart-version labels do not change the generated workload.
                 # Prometheus/Alertmanager image/version updates retain explicit CPU, and
-                # override-container CPU limits and the main memory limit reserve none.
-                # Other spec/API changes and additions/removals fail closed.
+                # override-container CPU limits, the main memory limit and storage
+                # reserve none. Other spec/API changes and additions/removals fail closed.
                 old_operator, new_operator = old_rendered.get(rendered_key), new_rendered.get(rendered_key)
                 if (operator_intent(old_operator) != operator_intent(new_operator)
                         and not operator_image_only_change(old_operator, new_operator)
                         and not operator_container_cpu_limit_only_change(old_operator, new_operator)
-                        and not operator_memory_limit_only_change(old_operator, new_operator)):
+                        and not operator_memory_limit_only_change(old_operator, new_operator)
+                        and not operator_storage_only_change(old_operator, new_operator)):
                     raise ValueError(f'{rendered_key[0]} changed operator-managed resources; render its generated workload explicitly before changing CPU')
                 continue
             if rendered_key in new_rendered:

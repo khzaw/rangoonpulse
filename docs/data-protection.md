@@ -3,7 +3,7 @@ title: Data Protection Status
 summary: Repository-defined backup coverage, current gaps, and restore rules for persistent workloads.
 status: active
 owner: homelab
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-12
 ---
 
 # Data Protection Status
@@ -35,7 +35,7 @@ Important persistent systems without repository-defined automated backups includ
 - Vaultwarden application data and dedicated PostgreSQL
 - media-postgres and its application databases, including Gatus history; `tracearr` has only its pre-update dumps
 - Immich PostgreSQL and local machine-learning/cache state
-- Prometheus TSDB and Grafana state
+- Prometheus TSDB, Alertmanager silences, and Grafana state
 - exposure-control runtime state
 
 NFS placement is not a backup. It changes the failure domain but does not protect against deletion, corruption, operator error, or NAS loss.

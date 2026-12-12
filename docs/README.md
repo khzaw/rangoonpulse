@@ -44,7 +44,7 @@ All repository documentation is public. These guides retain technical context ne
 - [`retirement.md`](./retirement.md): Retirement SQLite and Litestream protection
 - [`seventyfivesoft.md`](./seventyfivesoft.md): 75 Soft SQLite and Litestream protection
 - [`vaultwarden.md`](./vaultwarden.md): Vaultwarden app/PostgreSQL storage and recovery
-- [`prometheus-storage.md`](./prometheus-storage.md): Prometheus TSDB storage and recovery
+- [`prometheus-storage.md`](./prometheus-storage.md): Prometheus TSDB and Alertmanager state storage and recovery
 - [`storage-cleanup.md`](./storage-cleanup.md): destructive storage cleanup safety
 - [`data-protection.md`](./data-protection.md): repository-defined data-protection coverage and gaps
 - [`truenas-networking-and-csi.md`](./truenas-networking-and-csi.md): TrueNAS console policy, routing, and CSI recovery

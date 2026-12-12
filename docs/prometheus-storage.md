@@ -1,12 +1,12 @@
 ---
-title: Prometheus Storage
-summary: Current TSDB sizing, retention, metric ingestion policy, node affinity, and recovery constraints.
+title: Prometheus And Alertmanager Storage
+summary: Current TSDB sizing, retention, metric ingestion policy, node affinity, recovery constraints, and Alertmanager state persistence.
 status: active
 owner: homelab
-last_reviewed: 2026-11-23
+last_reviewed: 2026-12-12
 ---
 
-# Prometheus Storage
+# Prometheus And Alertmanager Storage
 
 ## Current State
 
@@ -42,6 +42,14 @@ Remove the matching filter before adding a consumer for a dropped family, such a
 
 Verify the loaded filters, successful scrapes, rule health and `scrape_samples_post_metric_relabeling` after a change. Existing samples expire normally; fewer incoming series do not immediately reclaim the TSDB's head memory or disk blocks.
 
+## Alertmanager State
+
+Alertmanager keeps silences and its notification log on a 1Gi `local-path` PVC on the primary node, where its `nodeSelector` already places it. A restart keeps active silences and does not resend notifications for alerts that are still firing. Expired entries stay for the Alertmanager `retention` (120h).
+
+The volume is local rather than NFS so that alert delivery does not depend on the NAS it alerts about. A local-path volume is node-bound: moving Alertmanager to another node means moving or dropping this claim.
+
+The StatefulSet's claim template name and the PVC name match, so a recreated StatefulSet reattaches the same claim. Changing `alertmanagerSpec.storage` makes the operator delete and recreate the StatefulSet, which restarts the pod once. Losing the volume loses only silences and notification history; routing and rules come from Git.
+
 ## Backup Status
 
 The repository defines no automated Prometheus TSDB backup or snapshot. Grafana dashboards and rules stored in Git are recoverable; collected samples are not.
@@ -64,4 +72,9 @@ Do not copy a live TSDB and treat it as application-consistent.
 kubectl get prometheus,pvc -n monitoring
 kubectl get pod -n monitoring -l app.kubernetes.io/name=prometheus -o wide
 kubectl get prometheus -n monitoring -o yaml | grep -E 'retention|retentionSize|walCompression'
+kubectl get alertmanager -n monitoring -o jsonpath='{.items[0].spec.storage}'
+kubectl get statefulset -n monitoring alertmanager-kube-prometheus-stack-alertmanager \
+  -o jsonpath='{.spec.volumeClaimTemplates[*].metadata.name}'
+kubectl exec -n monitoring alertmanager-kube-prometheus-stack-alertmanager-0 -c alertmanager -- \
+  amtool --alertmanager.url=http://localhost:9093 silence query
 ```

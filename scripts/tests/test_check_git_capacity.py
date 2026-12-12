@@ -409,6 +409,37 @@ class OperatorWorkloadTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'changed operator-managed resources'):
                     self.changes([implicit], [next_implicit])
 
+    def test_operator_storage_change_is_capacity_neutral(self):
+        claim = {'volumeClaimTemplate': {'spec': {
+            'storageClassName': 'local-path', 'accessModes': ['ReadWriteOnce'],
+            'resources': {'requests': {'storage': '1Gi'}}}}}
+        for kind in ('Alertmanager', 'Prometheus'):
+            old = copy.deepcopy(self.workload)
+            old['kind'] = kind
+            new = copy.deepcopy(old)
+            new['spec']['storage'] = claim
+            for name, (before, after) in {'added': (old, new), 'removed': (new, old),
+                                          'emptyDir': (new, {**old, 'spec': {**old['spec'], 'storage': {'emptyDir': {}}}})}.items():
+                with self.subTest(kind=kind, change=name):
+                    self.assertEqual(self.changes([before], [after]), [])
+            self.assertNotIn('storage', old['spec'])
+
+            mutations = {
+                'cpu': lambda o: o['spec']['resources']['requests'].update(cpu='200m'),
+                'replicas': lambda o: o['spec'].update(replicas=2),
+                'placement': lambda o: o['spec'].update(nodeSelector={}),
+                'image': lambda o: o['spec'].update(image='quay.io/prometheus/example:v1.1.0'),
+                'volumes': lambda o: o['spec'].update(volumes=[{'name': 'extra', 'emptyDir': {}}]),
+                'api': lambda o: o.update(apiVersion='monitoring.coreos.com/v2'),
+                'unknown_operator': lambda o: o.update(kind='UnknownOperator'),
+            }
+            for name, mutate in mutations.items():
+                with self.subTest(kind=kind, change=name):
+                    changed = copy.deepcopy(new)
+                    mutate(changed)
+                    with self.assertRaisesRegex(ValueError, 'changed operator-managed resources'):
+                        self.changes([old], [changed])
+
     def test_operator_workload_additions_removals_and_renames_fail_closed(self):
         renamed = copy.deepcopy(self.workload)
         renamed['metadata']['name'] = 'renamed'

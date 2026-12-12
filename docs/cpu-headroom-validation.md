@@ -3,7 +3,7 @@ title: CPU Headroom Validation
 summary: Git and CI capacity checks for resource edits, new workloads, and replica scaling without live admission enforcement.
 status: active
 owner: homelab
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-12
 ---
 
 # CPU Headroom Validation
@@ -57,14 +57,18 @@ in both revisions; a limit reserves no capacity, and the explicit request stops
 Kubernetes from defaulting it to the new limit. Either kind may likewise change
 only the value of the main container's memory limit
 (`spec.resources.limits.memory`) when both revisions declare that limit and an
-explicit memory request. In both kinds,
+explicit memory request. Either kind may also change only `spec.storage`:
+workload signatures do not model volumes either, and a claim-template change
+makes the operator delete the StatefulSet before recreating it, so the rollout
+has no surge. A local-path claim stays bound to its node, so check that an
+existing claim is on the node the CR selects. In both kinds,
 `spec.automountServiceAccountToken` is ignored because it only toggles the
 token volume. Chart-version label changes are
 ignored; resource identity (kind, namespace, and name) is still compared. New, removed, or renamed
 operator objects and other API/spec changes, including replica, placement, or
 resource-field removal, fail validation; add explicit rendering support before
 changing those inputs. This allows image, chart metadata, override-container
-CPU-limit, and main memory-limit updates without bypassing checks on Prometheus
+CPU-limit, main memory-limit, and storage updates without bypassing checks on Prometheus
 or Alertmanager CPU reservations. Check the
 operator-generated StatefulSets and live capacity before rollout.
 

@@ -126,6 +126,18 @@ spec:
                 memory: 64Mi
         alertmanagerConfiguration:
           name: homelab-alerting
+        # Silences and the notification log survive restarts. Alertmanager is
+        # already pinned to the primary node; NFS would tie alert delivery to
+        # the NAS it reports on (docs/prometheus-storage.md).
+        storage:
+          volumeClaimTemplate:
+            spec:
+              storageClassName: local-path
+              accessModes:
+                - ReadWriteOnce
+              resources:
+                requests:
+                  storage: 1Gi
       config:
         global:
           resolve_timeout: 5m
