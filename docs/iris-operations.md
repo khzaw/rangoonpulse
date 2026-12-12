@@ -3,7 +3,7 @@ title: Iris native macOS operations
 summary: Native launchd supervision, Darwin telemetry, gateway checks, and an independent sentinel.
 status: active
 owner: homelab
-last_reviewed: 2026-11-16
+last_reviewed: 2026-12-12
 ---
 
 # Iris native macOS operations
@@ -20,9 +20,11 @@ Kubernetes-only power, readiness, and capacity remain separate.
 
 ## Operating surfaces
 
-- Grafana: <https://grafana.khzaw.dev/d/iris-overview> (Darwin-specific metrics, OpenClaw readiness,
-  Hermes gateway and Webapp APIs, component readiness, active agents and platform connections).
-  Header buttons link to Iris Gateway, [Hermes / Athena](https://athena.khzaw.dev), and Gatus.
+- The [Iris dashboard](https://grafana.khzaw.dev/d/iris-overview) compares cluster probes
+  with the Mac's own LAN checks and local OpenClaw and Hermes readiness. Local results
+  expire after 90 seconds or a failed scrape. Expand the last row for launchd, Hermes
+  components, active agents, platform connections and pending notifications.
+  Header links open OpenClaw, [Hermes / Athena](https://athena.khzaw.dev) and Gatus.
 - Dynacat: Home → Ops → Iris / Hermes (Athena) / Iris Overview; Health → Iris Gateway /
   Iris API Readiness / Hermes Gateway / Hermes Dashboard / Hermes Readiness.
 - Gatus monitors are Git-owned in `apps/gatus/helmrelease.yaml`. The gateway,

@@ -1,9 +1,12 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.32.0-standalone-strict/configmap-v1.json
 ---
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: grafana-dashboard-iris-overview
   namespace: monitoring
+  annotations:
+    grafana_folder: Operations
   labels:
     grafana_dashboard: "1"
     app.kubernetes.io/name: iris-overview
@@ -11,128 +14,743 @@ data:
   iris-overview.json: |
     {
       "uid": "iris-overview",
-      "title": "Iris — Native macOS Operations",
+      "title": "Iris",
       "timezone": "browser",
       "schemaVersion": 41,
-      "version": 1,
-      "refresh": "30s",
-      "tags": ["iris", "macos", "homelab"],
+      "version": 2,
+      "editable": false,
+      "refresh": "1m",
       "time": {"from": "now-24h", "to": "now"},
-      "templating": {"list": [{"name": "datasource", "type": "datasource", "query": "prometheus", "current": {"text": "Prometheus", "value": "prometheus"}, "refresh": 1}]},
-      "links": [{"title": "Iris Gateway", "url": "https://iris.${BASE_DOMAIN}", "targetBlank": true}, {"title": "Hermes", "url": "https://athena.${BASE_DOMAIN}", "targetBlank": true}, {"title": "Gatus", "url": "https://gatus.${BASE_DOMAIN}", "targetBlank": true}],
+      "tags": ["homelab", "agents", "mac"],
+      "links": [
+        {
+          "title": "Control Room",
+          "type": "link",
+          "url": "/d/homelab-control-room",
+          "keepTime": true,
+          "targetBlank": false
+        },
+        {
+          "title": "OpenClaw",
+          "type": "link",
+          "url": "https://iris.${BASE_DOMAIN}",
+          "keepTime": false,
+          "targetBlank": false
+        },
+        {
+          "title": "Athena",
+          "type": "link",
+          "url": "https://athena.${BASE_DOMAIN}",
+          "keepTime": false,
+          "targetBlank": false
+        },
+        {
+          "title": "Gatus",
+          "type": "link",
+          "url": "https://gatus.${BASE_DOMAIN}",
+          "keepTime": false,
+          "targetBlank": false
+        }
+      ],
+      "templating": {"list": []},
       "panels": [
         {
-          "id": 1, "type": "stat", "title": "Host exporter", "datasource": {"uid": "$datasource"},
-          "gridPos": {"h": 4, "w": 6, "x": 0, "y": 0},
-          "targets": [{"refId": "A", "expr": "max(up{job=\"iris-node\"})", "legendFormat": "Exporter"}],
-          "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "background", "graphMode": "none"},
-          "fieldConfig": {"defaults": {"unit": "bool", "min": 0, "max": 1, "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "green", "value": 1}]}}}
-        },
-        {
-          "id": 2, "type": "stat", "title": "OpenClaw readiness (loopback)", "datasource": {"uid": "$datasource"},
-          "gridPos": {"h": 4, "w": 6, "x": 6, "y": 0},
-          "targets": [{"refId": "A", "expr": "iris_openclaw_ready{job=\"iris-node\"}", "legendFormat": "Ready"}],
-          "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "background", "graphMode": "none"},
-          "fieldConfig": {"defaults": {"unit": "bool", "min": 0, "max": 1, "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "green", "value": 1}]}}}
-        },
-        {
-          "id": 3, "type": "stat", "title": "APFS data free", "description": "Shared APFS container; use Data rather than adding all macOS volume sizes.", "datasource": {"uid": "$datasource"},
-          "gridPos": {"h": 4, "w": 6, "x": 12, "y": 0},
-          "targets": [{"refId": "A", "expr": "100 * node_filesystem_avail_bytes{job=\"iris-node\",mountpoint=\"/System/Volumes/Data\"} / node_filesystem_size_bytes{job=\"iris-node\",mountpoint=\"/System/Volumes/Data\"}"}],
-          "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "background"},
-          "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100, "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "orange", "value": 5}, {"color": "green", "value": 10}]}}}
-        },
-        {
-          "id": 4, "type": "stat", "title": "External sentinel sample age", "datasource": {"uid": "$datasource"},
-          "gridPos": {"h": 4, "w": 6, "x": 18, "y": 0},
-          "targets": [{"refId": "A", "expr": "time() - iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"}"}],
-          "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "background"},
-          "fieldConfig": {"defaults": {"unit": "s", "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "red", "value": 180}]}}}
-        },
-        {
-          "id": 11, "type": "stat", "title": "Hermes gateway API", "description": "Real loopback /health on port 8642; not merely a running process.", "datasource": {"uid": "$datasource"},
-          "gridPos": {"h": 4, "w": 6, "x": 0, "y": 4},
-          "targets": [{"refId": "A", "expr": "iris_hermes_gateway_up{job=\"iris-node\"}"}],
-          "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "background", "graphMode": "none"},
-          "fieldConfig": {"defaults": {"unit": "bool", "min": 0, "max": 1, "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "green", "value": 1}]}}}
-        },
-        {
-          "id": 12, "type": "stat", "title": "Hermes dashboard API", "description": "Athena backend /api/health; authentication remains enabled.", "datasource": {"uid": "$datasource"},
-          "gridPos": {"h": 4, "w": 6, "x": 6, "y": 4},
-          "targets": [{"refId": "A", "expr": "iris_hermes_dashboard_up{job=\"iris-node\"}"}],
-          "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "background", "graphMode": "none"},
-          "fieldConfig": {"defaults": {"unit": "bool", "min": 0, "max": 1, "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "green", "value": 1}]}}}
-        },
-        {
-          "id": 13, "type": "stat", "title": "Hermes readiness", "description": "Gateway API + dashboard API + /api/status: running gateway, fresh heartbeat and healthy gateway/dashboard/storage/platform components. Does not exercise inference.", "datasource": {"uid": "$datasource"},
-          "gridPos": {"h": 4, "w": 6, "x": 12, "y": 4},
-          "targets": [{"refId": "A", "expr": "iris_hermes_ready{job=\"iris-node\"}"}],
-          "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "background", "graphMode": "none"},
-          "fieldConfig": {"defaults": {"unit": "bool", "min": 0, "max": 1, "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "green", "value": 1}]}}}
-        },
-        {
-          "id": 14, "type": "stat", "title": "Hermes active agents", "datasource": {"uid": "$datasource"},
-          "gridPos": {"h": 4, "w": 6, "x": 18, "y": 4},
-          "targets": [{"refId": "A", "expr": "iris_hermes_active_agents{job=\"iris-node\"}"}],
-          "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "graphMode": "none"},
-          "fieldConfig": {"defaults": {"unit": "short", "min": 0}}
-        },
-        {
-          "id": 5, "type": "timeseries", "title": "CPU busy", "datasource": {"uid": "$datasource"},
-          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
-          "targets": [{"refId": "A", "expr": "100 * (1 - avg(rate(node_cpu_seconds_total{job=\"iris-node\",mode=\"idle\"}[5m])))", "legendFormat": "CPU busy"}],
-          "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100}}
-        },
-        {
-          "id": 6, "type": "timeseries", "title": "Darwin memory components", "description": "Darwin-specific metrics; free memory alone is not memory pressure. Components are not all mutually exclusive and are not stacked.", "datasource": {"uid": "$datasource"},
-          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+          "id": 1,
+          "type": "stat",
+          "title": "Mac telemetry",
+          "gridPos": {"x": 0, "y": 0, "w": 6, "h": 4},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "The exporter is scraped from the cluster. Local checks expire 90 seconds after the last watchdog cycle.",
           "targets": [
-            {"refId": "A", "expr": "node_memory_active_bytes{job=\"iris-node\"}", "legendFormat": "Active"},
-            {"refId": "B", "expr": "node_memory_wired_bytes{job=\"iris-node\"}", "legendFormat": "Wired"},
-            {"refId": "C", "expr": "node_memory_compressed_bytes{job=\"iris-node\"}", "legendFormat": "Compressed"},
-            {"refId": "D", "expr": "node_memory_free_bytes{job=\"iris-node\"}", "legendFormat": "Free"},
-            {"refId": "E", "expr": "node_memory_total_bytes{job=\"iris-node\"}", "legendFormat": "Physical total"}
+            {
+              "refId": "A",
+              "expr": "max(up{job=\"iris-node\"})",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Exporter"
+            },
+            {
+              "refId": "B",
+              "expr": "(time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) and on() (max(up{job=\"iris-node\"}) == 1)",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Watchdog age"
+            }
           ],
-          "fieldConfig": {"defaults": {"unit": "bytes", "min": 0}}
+          "fieldConfig": {
+            "defaults": {
+              "color": {"mode": "thresholds"},
+              "thresholds": {"mode": "absolute", "steps": [{"color": "text", "value": null}]},
+              "unit": "none",
+              "decimals": 0,
+              "noValue": "Unknown"
+            },
+            "overrides": [
+              {
+                "matcher": {"id": "byName", "options": "Exporter"},
+                "properties": [
+                  {"id": "unit", "value": "none"},
+                  {"id": "decimals", "value": 0},
+                  {"id": "noValue", "value": "Unknown"},
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "0": {"text": "Down", "color": "red", "index": 0},
+                          "1": {"text": "Up", "color": "text", "index": 1}
+                        }
+                      }
+                    ]
+                  },
+                  {"id": "color", "value": {"mode": "thresholds"}},
+                  {
+                    "id": "thresholds",
+                    "value": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "text", "value": 1}]}
+                  }
+                ]
+              },
+              {
+                "matcher": {"id": "byName", "options": "Watchdog age"},
+                "properties": [
+                  {"id": "unit", "value": "s"},
+                  {"id": "color", "value": {"mode": "thresholds"}},
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {"color": "red", "value": null},
+                        {"color": "text", "value": 0},
+                        {"color": "orange", "value": 90},
+                        {"color": "red", "value": 180}
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "center",
+            "orientation": "auto",
+            "textMode": "value_and_name",
+            "reduceOptions": {"calcs": ["last"], "values": false}
+          }
         },
         {
-          "id": 7, "type": "timeseries", "title": "Native launchd processes (not end-to-end agent success)", "datasource": {"uid": "$datasource"},
-          "gridPos": {"h": 7, "w": 12, "x": 0, "y": 16},
-          "targets": [{"refId": "A", "expr": "iris_launchd_service_up{job=\"iris-node\",launchd_service=~\".+\"}", "legendFormat": "{{launchd_service}}"}],
-          "fieldConfig": {"defaults": {"unit": "bool", "min": 0, "max": 1}}
-        },
-        {
-          "id": 8, "type": "timeseries", "title": "Cluster checks from Iris (direct LAN, no cluster DNS)", "datasource": {"uid": "$datasource"},
-          "gridPos": {"h": 7, "w": 12, "x": 12, "y": 16},
-          "targets": [{"refId": "A", "expr": "iris_cluster_probe_success{job=\"iris-node\"}", "legendFormat": "{{check}}"}],
-          "fieldConfig": {"defaults": {"unit": "bool", "min": 0, "max": 1}}
-        },
-        {
-          "id": 9, "type": "timeseries", "title": "Blackbox: OpenClaw, Hermes and SSH", "datasource": {"uid": "$datasource"},
-          "gridPos": {"h": 7, "w": 12, "x": 0, "y": 23},
-          "targets": [{"refId": "A", "expr": "probe_success{target=~\"iris-.*\"}", "legendFormat": "{{target}}"}],
-          "fieldConfig": {"defaults": {"unit": "bool", "min": 0, "max": 1}}
-        },
-        {
-          "id": 10, "type": "timeseries", "title": "Pending external notifications (0 = no undelivered message)", "datasource": {"uid": "$datasource"},
-          "gridPos": {"h": 7, "w": 12, "x": 12, "y": 23},
-          "targets": [{"refId": "A", "expr": "iris_notification_pending{job=\"iris-node\"}", "legendFormat": "{{check}} / {{destination}}"}],
-          "fieldConfig": {"defaults": {"min": 0, "max": 1}}
-        },
-        {
-          "id": 15, "type": "timeseries", "title": "Hermes component health", "description": "Public /api/status gateway, dashboard, storage and platform rollup. False is degraded or unavailable.", "datasource": {"uid": "$datasource"},
-          "gridPos": {"h": 7, "w": 12, "x": 0, "y": 30},
-          "targets": [{"refId": "A", "expr": "iris_hermes_component_up{job=\"iris-node\"}", "legendFormat": "{{component}}"}],
-          "fieldConfig": {"defaults": {"unit": "bool", "min": 0, "max": 1}}
-        },
-        {
-          "id": 16, "type": "timeseries", "title": "Hermes platform connections", "datasource": {"uid": "$datasource"},
-          "gridPos": {"h": 7, "w": 12, "x": 12, "y": 30},
+          "id": 2,
+          "type": "stat",
+          "title": "Local readiness",
+          "gridPos": {"x": 6, "y": 0, "w": 6, "h": 4},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "Loopback checks on the Mac. Hermes includes gateway status, the Athena Webapp and its components.",
           "targets": [
-            {"refId": "A", "expr": "iris_hermes_platforms_connected{job=\"iris-node\"}", "legendFormat": "Connected"},
-            {"refId": "B", "expr": "iris_hermes_platforms_configured{job=\"iris-node\"}", "legendFormat": "Configured"}
+            {
+              "refId": "A",
+              "expr": "max(iris_openclaw_ready{job=\"iris-node\"}) and on() (max(up{job=\"iris-node\"}) == 1) and on() ((time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) >= 0 and (time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) <= 90)",
+              "instant": true,
+              "range": false,
+              "legendFormat": "OpenClaw"
+            },
+            {
+              "refId": "B",
+              "expr": "max(iris_hermes_ready{job=\"iris-node\"}) and on() (max(up{job=\"iris-node\"}) == 1) and on() ((time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) >= 0 and (time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) <= 90)",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Hermes"
+            }
           ],
-          "fieldConfig": {"defaults": {"unit": "short", "min": 0}}
+          "fieldConfig": {
+            "defaults": {
+              "color": {"mode": "thresholds"},
+              "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "text", "value": 1}]},
+              "unit": "none",
+              "decimals": 0,
+              "noValue": "Unknown",
+              "mappings": [
+                {
+                  "type": "value",
+                  "options": {
+                    "0": {"text": "Failed", "color": "red", "index": 0},
+                    "1": {"text": "Ready", "color": "text", "index": 1}
+                  }
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "center",
+            "orientation": "auto",
+            "textMode": "value_and_name",
+            "reduceOptions": {"calcs": ["last"], "values": false}
+          }
+        },
+        {
+          "id": 3,
+          "type": "stat",
+          "title": "Passing probes",
+          "gridPos": {"x": 12, "y": 0, "w": 6, "h": 4},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "Seven cluster checks reach Iris. The Mac independently probes the Kubernetes API and Grafana over the LAN.",
+          "links": [
+            {
+              "title": "Gatus",
+              "type": "link",
+              "url": "https://gatus.${BASE_DOMAIN}",
+              "keepTime": false,
+              "targetBlank": false
+            }
+          ],
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(min by (target) (probe_success{target=~\"iris-.*\"}))",
+              "instant": true,
+              "range": false,
+              "legendFormat": "To Iris"
+            },
+            {
+              "refId": "B",
+              "expr": "sum(min by (check) (iris_cluster_probe_success{job=\"iris-node\"}) and on() (max(up{job=\"iris-node\"}) == 1) and on() ((time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) >= 0 and (time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) <= 90))",
+              "instant": true,
+              "range": false,
+              "legendFormat": "From Iris"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {"mode": "thresholds"},
+              "thresholds": {"mode": "absolute", "steps": [{"color": "text", "value": null}]},
+              "unit": "none",
+              "decimals": 0,
+              "noValue": "Unknown"
+            },
+            "overrides": [
+              {
+                "matcher": {"id": "byName", "options": "To Iris"},
+                "properties": [
+                  {"id": "unit", "value": "suffix: / 7"},
+                  {"id": "decimals", "value": 0},
+                  {"id": "noValue", "value": "Unknown"},
+                  {"id": "color", "value": {"mode": "thresholds"}},
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [{"color": "red", "value": null}, {"color": "orange", "value": 6}, {"color": "text", "value": 7}]
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {"id": "byName", "options": "From Iris"},
+                "properties": [
+                  {"id": "unit", "value": "suffix: / 2"},
+                  {"id": "decimals", "value": 0},
+                  {"id": "noValue", "value": "Unknown"},
+                  {"id": "color", "value": {"mode": "thresholds"}},
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [{"color": "red", "value": null}, {"color": "orange", "value": 1}, {"color": "text", "value": 2}]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "center",
+            "orientation": "auto",
+            "textMode": "value_and_name",
+            "reduceOptions": {"calcs": ["last"], "values": false}
+          }
+        },
+        {
+          "id": 4,
+          "type": "stat",
+          "title": "APFS data available",
+          "gridPos": {"x": 18, "y": 0, "w": 6, "h": 4},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "max(node_filesystem_avail_bytes{job=\"iris-node\",mountpoint=\"/System/Volumes/Data\"})",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Free"
+            },
+            {
+              "refId": "B",
+              "expr": "max(node_filesystem_avail_bytes{job=\"iris-node\",mountpoint=\"/System/Volumes/Data\"} / node_filesystem_size_bytes{job=\"iris-node\",mountpoint=\"/System/Volumes/Data\"})",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Share"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {"mode": "thresholds"},
+              "thresholds": {"mode": "absolute", "steps": [{"color": "text", "value": null}]},
+              "unit": "bytes",
+              "decimals": 1,
+              "noValue": "Unknown"
+            },
+            "overrides": [
+              {
+                "matcher": {"id": "byName", "options": "Share"},
+                "properties": [
+                  {"id": "unit", "value": "percentunit"},
+                  {"id": "color", "value": {"mode": "thresholds"}},
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {"color": "red", "value": null},
+                        {"color": "orange", "value": 0.1},
+                        {"color": "text", "value": 0.2}
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "center",
+            "orientation": "auto",
+            "textMode": "value_and_name",
+            "reduceOptions": {"calcs": ["last"], "values": false}
+          }
+        },
+        {
+          "id": 5,
+          "type": "state-timeline",
+          "title": "Cluster → Iris",
+          "gridPos": {"x": 0, "y": 4, "w": 12, "h": 9},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "SSH, gateway, HTTPS and readiness probes from the cluster. The hermes-dashboard target checks the Athena Webapp.",
+          "links": [
+            {
+              "title": "Gatus",
+              "type": "link",
+              "url": "https://gatus.${BASE_DOMAIN}",
+              "keepTime": false,
+              "targetBlank": false
+            }
+          ],
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "label_replace(min by (target) (probe_success{target=~\"iris-.*\"}), \"probe\", \"$1\", \"target\", \"iris-(.+)\")",
+              "instant": false,
+              "range": true,
+              "legendFormat": "{{probe}}",
+              "interval": "1m"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "decimals": 0,
+              "noValue": "Unknown",
+              "mappings": [
+                {
+                  "type": "value",
+                  "options": {
+                    "0": {"text": "Failed", "color": "red", "index": 0},
+                    "1": {"text": "Passing", "color": "#42596B", "index": 1}
+                  }
+                }
+              ],
+              "custom": {"spanNulls": false, "fillOpacity": 88, "lineWidth": 0},
+              "color": {"mode": "thresholds"},
+              "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "#42596B", "value": 1}]}
+            },
+            "overrides": []
+          },
+          "options": {
+            "showValue": "never",
+            "mergeValues": true,
+            "rowHeight": 0.75,
+            "alignValue": "center",
+            "legend": {"showLegend": false},
+            "tooltip": {"mode": "single"}
+          }
+        },
+        {
+          "id": 6,
+          "type": "state-timeline",
+          "title": "Iris → cluster and local gateways",
+          "gridPos": {"x": 12, "y": 4, "w": 12, "h": 9},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "A gap means the Mac could not report a fresh result. Red indicates an observed failure.",
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "min by (check) (iris_cluster_probe_success{job=\"iris-node\"}) and on() (max(up{job=\"iris-node\"}) == 1) and on() ((time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) >= 0 and (time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) <= 90)",
+              "instant": false,
+              "range": true,
+              "legendFormat": "{{check}}",
+              "interval": "1m"
+            },
+            {
+              "refId": "B",
+              "expr": "max(iris_openclaw_ready{job=\"iris-node\"}) and on() (max(up{job=\"iris-node\"}) == 1) and on() ((time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) >= 0 and (time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) <= 90)",
+              "instant": false,
+              "range": true,
+              "legendFormat": "OpenClaw ready",
+              "interval": "1m"
+            },
+            {
+              "refId": "C",
+              "expr": "max(iris_hermes_ready{job=\"iris-node\"}) and on() (max(up{job=\"iris-node\"}) == 1) and on() ((time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) >= 0 and (time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) <= 90)",
+              "instant": false,
+              "range": true,
+              "legendFormat": "Hermes ready",
+              "interval": "1m"
+            },
+            {
+              "refId": "D",
+              "expr": "max(iris_hermes_gateway_up{job=\"iris-node\"}) and on() (max(up{job=\"iris-node\"}) == 1) and on() ((time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) >= 0 and (time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) <= 90)",
+              "instant": false,
+              "range": true,
+              "legendFormat": "Hermes API",
+              "interval": "1m"
+            },
+            {
+              "refId": "E",
+              "expr": "max(iris_hermes_dashboard_up{job=\"iris-node\"}) and on() (max(up{job=\"iris-node\"}) == 1) and on() ((time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) >= 0 and (time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) <= 90)",
+              "instant": false,
+              "range": true,
+              "legendFormat": "Athena Webapp",
+              "interval": "1m"
+            },
+            {
+              "refId": "F",
+              "expr": "max(iris_hermes_status_up{job=\"iris-node\"}) and on() (max(up{job=\"iris-node\"}) == 1) and on() ((time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) >= 0 and (time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) <= 90)",
+              "instant": false,
+              "range": true,
+              "legendFormat": "Hermes status",
+              "interval": "1m"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "decimals": 0,
+              "noValue": "Unknown",
+              "mappings": [
+                {
+                  "type": "value",
+                  "options": {
+                    "0": {"text": "Failed", "color": "red", "index": 0},
+                    "1": {"text": "Passing", "color": "#42596B", "index": 1}
+                  }
+                }
+              ],
+              "custom": {"spanNulls": false, "fillOpacity": 88, "lineWidth": 0},
+              "color": {"mode": "thresholds"},
+              "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "#42596B", "value": 1}]}
+            },
+            "overrides": []
+          },
+          "options": {
+            "showValue": "never",
+            "mergeValues": true,
+            "rowHeight": 0.75,
+            "alignValue": "center",
+            "legend": {"showLegend": false},
+            "tooltip": {"mode": "single"}
+          }
+        },
+        {
+          "id": 7,
+          "type": "timeseries",
+          "title": "CPU busy · 5m average",
+          "gridPos": {"x": 0, "y": 13, "w": 12, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "homelab:iris_cpu_utilization:ratio",
+              "instant": false,
+              "range": true,
+              "legendFormat": "Iris",
+              "interval": "1m"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "decimals": 1,
+              "noValue": "Unknown",
+              "custom": {"lineWidth": 1, "fillOpacity": 5, "spanNulls": false, "showPoints": "never", "axisBorderShow": false},
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {"showLegend": true, "displayMode": "list", "placement": "bottom"},
+            "tooltip": {"mode": "multi", "sort": "desc"}
+          }
+        },
+        {
+          "id": 8,
+          "type": "timeseries",
+          "title": "Darwin memory",
+          "gridPos": {"x": 12, "y": 13, "w": 12, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "macOS reports overlapping memory categories. Compare them separately.",
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "node_memory_active_bytes{job=\"iris-node\"}",
+              "instant": false,
+              "range": true,
+              "legendFormat": "Active",
+              "interval": "1m"
+            },
+            {
+              "refId": "B",
+              "expr": "node_memory_wired_bytes{job=\"iris-node\"}",
+              "instant": false,
+              "range": true,
+              "legendFormat": "Wired",
+              "interval": "1m"
+            },
+            {
+              "refId": "C",
+              "expr": "node_memory_compressed_bytes{job=\"iris-node\"}",
+              "instant": false,
+              "range": true,
+              "legendFormat": "Compressed",
+              "interval": "1m"
+            },
+            {
+              "refId": "D",
+              "expr": "node_memory_free_bytes{job=\"iris-node\"}",
+              "instant": false,
+              "range": true,
+              "legendFormat": "Free",
+              "interval": "1m"
+            },
+            {
+              "refId": "E",
+              "expr": "node_memory_total_bytes{job=\"iris-node\"}",
+              "instant": false,
+              "range": true,
+              "legendFormat": "Total",
+              "interval": "1m"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes",
+              "decimals": 1,
+              "noValue": "Unknown",
+              "custom": {"lineWidth": 1, "fillOpacity": 5, "spanNulls": false, "showPoints": "never", "axisBorderShow": false},
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {"showLegend": true, "displayMode": "list", "placement": "bottom"},
+            "tooltip": {"mode": "multi", "sort": "desc"}
+          }
+        },
+        {
+          "id": 9,
+          "type": "row",
+          "title": "Processes, Hermes and notification delivery",
+          "collapsed": true,
+          "gridPos": {"x": 0, "y": 16, "w": 24, "h": 1},
+          "panels": [
+            {
+              "id": 10,
+              "type": "state-timeline",
+              "title": "launchd services",
+              "gridPos": {"x": 0, "y": 21, "w": 12, "h": 6},
+              "datasource": {"type": "prometheus", "uid": "prometheus"},
+              "description": "Process state is independent of gateway readiness.",
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "iris_launchd_service_up{job=\"iris-node\"} and on() (max(up{job=\"iris-node\"}) == 1) and on() ((time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) >= 0 and (time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) <= 90)",
+                  "instant": false,
+                  "range": true,
+                  "legendFormat": "{{launchd_service}}",
+                  "interval": "1m"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "decimals": 0,
+                  "noValue": "Unknown",
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "0": {"text": "Failed", "color": "red", "index": 0},
+                        "1": {"text": "Passing", "color": "#42596B", "index": 1}
+                      }
+                    }
+                  ],
+                  "custom": {"spanNulls": false, "fillOpacity": 88, "lineWidth": 0},
+                  "color": {"mode": "thresholds"},
+                  "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "#42596B", "value": 1}]}
+                },
+                "overrides": []
+              },
+              "options": {
+                "showValue": "never",
+                "mergeValues": true,
+                "rowHeight": 0.75,
+                "alignValue": "center",
+                "legend": {"showLegend": false},
+                "tooltip": {"mode": "single"}
+              }
+            },
+            {
+              "id": 11,
+              "type": "state-timeline",
+              "title": "Hermes components",
+              "gridPos": {"x": 12, "y": 21, "w": 12, "h": 6},
+              "datasource": {"type": "prometheus", "uid": "prometheus"},
+              "description": "The dashboard component tracks the Athena Webapp heartbeat.",
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "iris_hermes_component_up{job=\"iris-node\"} and on() (max(up{job=\"iris-node\"}) == 1) and on() ((time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) >= 0 and (time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) <= 90)",
+                  "instant": false,
+                  "range": true,
+                  "legendFormat": "{{component}}",
+                  "interval": "1m"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "decimals": 0,
+                  "noValue": "Unknown",
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "0": {"text": "Failed", "color": "red", "index": 0},
+                        "1": {"text": "Passing", "color": "#42596B", "index": 1}
+                      }
+                    }
+                  ],
+                  "custom": {"spanNulls": false, "fillOpacity": 88, "lineWidth": 0},
+                  "color": {"mode": "thresholds"},
+                  "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "#42596B", "value": 1}]}
+                },
+                "overrides": []
+              },
+              "options": {
+                "showValue": "never",
+                "mergeValues": true,
+                "rowHeight": 0.75,
+                "alignValue": "center",
+                "legend": {"showLegend": false},
+                "tooltip": {"mode": "single"}
+              }
+            },
+            {
+              "id": 12,
+              "type": "timeseries",
+              "title": "Hermes activity",
+              "gridPos": {"x": 0, "y": 27, "w": 12, "h": 7},
+              "datasource": {"type": "prometheus", "uid": "prometheus"},
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "max(iris_hermes_platforms_connected{job=\"iris-node\"}) and on() (max(up{job=\"iris-node\"}) == 1) and on() ((time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) >= 0 and (time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) <= 90)",
+                  "instant": false,
+                  "range": true,
+                  "legendFormat": "Connected platforms",
+                  "interval": "1m"
+                },
+                {
+                  "refId": "B",
+                  "expr": "max(iris_hermes_platforms_configured{job=\"iris-node\"}) and on() (max(up{job=\"iris-node\"}) == 1) and on() ((time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) >= 0 and (time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) <= 90)",
+                  "instant": false,
+                  "range": true,
+                  "legendFormat": "Configured platforms",
+                  "interval": "1m"
+                },
+                {
+                  "refId": "C",
+                  "expr": "max(iris_hermes_active_agents{job=\"iris-node\"}) and on() (max(up{job=\"iris-node\"}) == 1) and on() ((time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) >= 0 and (time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) <= 90)",
+                  "instant": false,
+                  "range": true,
+                  "legendFormat": "Active agents",
+                  "interval": "1m"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "decimals": 0,
+                  "noValue": "Unknown",
+                  "custom": {"lineWidth": 1, "fillOpacity": 5, "spanNulls": false, "showPoints": "never", "axisBorderShow": false},
+                  "min": 0
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {"showLegend": true, "displayMode": "list", "placement": "bottom"},
+                "tooltip": {"mode": "multi", "sort": "desc"}
+              }
+            },
+            {
+              "id": 13,
+              "type": "timeseries",
+              "title": "Pending watchdog messages",
+              "gridPos": {"x": 12, "y": 27, "w": 12, "h": 7},
+              "datasource": {"type": "prometheus", "uid": "prometheus"},
+              "description": "A value of one means an external notification still awaits delivery.",
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "iris_notification_pending{job=\"iris-node\"} and on() (max(up{job=\"iris-node\"}) == 1) and on() ((time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) >= 0 and (time() - max(iris_watchdog_last_cycle_timestamp_seconds{job=\"iris-node\"})) <= 90)",
+                  "instant": false,
+                  "range": true,
+                  "legendFormat": "{{check}} / {{destination}}",
+                  "interval": "1m"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "decimals": 0,
+                  "noValue": "Unknown",
+                  "custom": {"lineWidth": 1, "fillOpacity": 5, "spanNulls": false, "showPoints": "never", "axisBorderShow": false},
+                  "min": 0
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {"showLegend": true, "displayMode": "list", "placement": "bottom"},
+                "tooltip": {"mode": "multi", "sort": "desc"}
+              }
+            }
+          ]
         }
       ]
     }

@@ -9,6 +9,35 @@ metadata:
     release: kube-prometheus-stack
 spec:
   groups:
+    - name: homelab-dashboard-checks.rules
+      interval: 1m
+      rules:
+        # Scrape success alone cannot detect a frozen last result. Even the
+        # slowest tier runs every five minutes. Keep failures as zeroes and
+        # leave absent or stale checks out of the current result set.
+        - record: homelab:gatus_check_success
+          expr: |
+            min by (group, key, name, type, tier) (
+              gatus_results_endpoint_success{job="gatus"}
+              and on (job, instance) (up{job="gatus"} == 1)
+              and on (job, instance, key) (
+                sum by (job, instance, key) (increase(gatus_results_total{job="gatus"}[15m])) > 0
+              )
+            )
+
+        # Separate pod and node checks prevent a Ready pod on a lost node
+        # from counting as a redundant path. Keep zeroes for unready pods.
+        - record: homelab:dns_router_ready
+          expr: |
+            max by (namespace, pod, node, pod_ip) (
+              kube_pod_info{namespace="tailscale",pod=~"ts-homelab-(subnet-router|dns-backup)-.+"}
+            )
+            * on (namespace, pod) group_left()
+              max by (namespace, pod) (kube_pod_status_ready{namespace="tailscale",condition="true"})
+            * on (node) group_left()
+              max by (node) (kube_node_status_condition{condition="Ready",status="true"})
+            and on () (max(up{job="kube-state-metrics"}) == 1)
+
     - name: homelab-ops-dashboards.rules
       interval: 2m
       rules:
@@ -23,6 +52,10 @@ spec:
               local_path_pvc_used_bytes
               * on(namespace, persistentvolumeclaim, volumename) group_left(storageclass)
                 kube_persistentvolumeclaim_info
+              and on (node) (
+                time() - local_path_pvc_exporter_last_run_timestamp_seconds >= 0
+                and time() - local_path_pvc_exporter_last_run_timestamp_seconds < 5400
+              )
             )
 
         - record: homelab:local_path_pvc_capacity_bytes
@@ -33,6 +66,25 @@ spec:
                 kube_persistentvolumeclaim_resource_requests_storage_bytes
             )
 
+        # The NAS scrape's namespace is the exporter namespace. Recover claim
+        # identity from the bound PV and reject obsolete or stale datasets.
+        # Cache lifetime is 15m. Allow one more interval for the next read.
+        - record: homelab:truenas_pvc_info
+          expr: |
+            max by (namespace, persistentvolumeclaim, storageclass, persistentvolume) (
+              label_replace(
+                kube_persistentvolumeclaim_info{storageclass=~"truenas-.*",volumename!=""},
+                "persistentvolume", "$1", "volumename", "(.+)"
+              )
+            )
+            and on (persistentvolume) (
+              truenas_pvc_dataset_scrape_success == 1
+              and time() - truenas_pvc_dataset_last_scrape_timestamp_seconds >= 0
+              and time() - truenas_pvc_dataset_last_scrape_timestamp_seconds < 1800
+            )
+
+        # Prefer mounted kubelet readings. Fall back once per claim, even
+        # when several pods or nodes mount the same network volume.
         - record: homelab:pvc_used_bytes
           expr: >
             max by (namespace, persistentvolumeclaim, storageclass, node) (
@@ -41,6 +93,11 @@ spec:
                 kube_persistentvolumeclaim_info
             )
             or homelab:local_path_pvc_used_bytes
+            or on (namespace, persistentvolumeclaim)
+              max by (namespace, persistentvolumeclaim, storageclass) (
+                homelab:truenas_pvc_info * on (persistentvolume) group_left()
+                  max by (persistentvolume) (truenas_pvc_dataset_used_bytes)
+              )
 
         - record: homelab:pvc_capacity_bytes
           expr: >
@@ -50,6 +107,11 @@ spec:
                 kube_persistentvolumeclaim_info
             )
             or homelab:local_path_pvc_capacity_bytes
+            or on (namespace, persistentvolumeclaim)
+              max by (namespace, persistentvolumeclaim, storageclass) (
+                homelab:truenas_pvc_info * on (persistentvolume) group_left()
+                  max by (persistentvolume) (truenas_pvc_dataset_capacity_bytes)
+              )
 
         - record: homelab:pvc_available_bytes
           expr: >
@@ -64,6 +126,11 @@ spec:
                 homelab:local_path_pvc_used_bytes,
               0
             )
+            or on (namespace, persistentvolumeclaim)
+              max by (namespace, persistentvolumeclaim, storageclass) (
+                homelab:truenas_pvc_info * on (persistentvolume) group_left()
+                  max by (persistentvolume) (truenas_pvc_dataset_available_bytes)
+              )
 
         - record: homelab:pvc_utilization:ratio
           expr: >

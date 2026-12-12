@@ -3,7 +3,7 @@ title: Networking and Access Topology
 summary: Current private ingress, public Tunnel, temporary-share, DNS, and dedicated-edge paths.
 status: active
 owner: homelab
-last_reviewed: 2026-11-27
+last_reviewed: 2026-12-12
 ---
 
 # Networking and Access Topology
@@ -170,8 +170,10 @@ scrapes them every 60 seconds under job `ingress-nginx-controller-metrics`.
 
 Prometheus keeps only these series:
 
-- `nginx_ingress_controller_requests`: a counter labelled by `namespace`,
-  `ingress`, `service`, `path`, `method`, and status class (`2xx` through `5xx`)
+- `nginx_ingress_controller_requests`: a counter with the Ingress namespace in
+  `exported_namespace`, plus `ingress`, `exported_service`, `path`, `method`
+  and status class (`2xx` through `5xx`). The target's `namespace` and
+  `service` identify the controller scrape.
 - `nginx_ingress_controller_config_last_reload_successful`
 - `nginx_ingress_controller_nginx_process_connections`
 
@@ -188,17 +190,18 @@ then measure:
 scrape_samples_post_metric_relabeling{job="ingress-nginx-controller-metrics"}
 ```
 
-Requests per Ingress over 14 days:
+The [Access dashboard](./dns-access-path-dashboard.md) shows one-hour
+request and error counts. For a 14-day usage review, group requests by the
+Ingress namespace and name.
 
 ```promql
-sort_desc(sum by (namespace, ingress) (increase(nginx_ingress_controller_requests[14d])))
+sort_desc(sum by (exported_namespace, ingress) (increase(nginx_ingress_controller_requests[14d])))
 ```
 
 Limits:
 
 - Only traffic through ingress-nginx is counted: LAN, Tailscale, and the Mac mini edge hosts. Permanent-public sites and temporary shares use Cloudflare Tunnel and do not appear.
 - The metrics have no user-agent or client label, so health checks cannot be separated from use. Gatus checks most private hosts through the ingress VIP. A check every N seconds adds 1,209,600 / N requests per 14 days: 20,160 at 60 seconds and 4,032 at 5 minutes. Dynacat Health monitors add more. Treat an Ingress whose count is near its checker floor as unused.
-- History starts when the metrics were enabled on 2026-11-22. The first full 14-day window ends on 2026-12-06.
 
 ## Current Constraints
 

@@ -3,7 +3,7 @@ title: Control Panel Pulse
 summary: Read-only node, power, storage, and placement telemetry in the operator cockpit.
 status: active
 owner: homelab
-last_reviewed: 2026-11-20
+last_reviewed: 2026-12-12
 ---
 
 # Control Panel Pulse
@@ -89,7 +89,10 @@ claim; missing usage never becomes zero. Requested capacity is shown separately
 for unmeasured volumes. TrueNAS storage-class variants share the network-volume
 group, and each group initially shows its 16 fullest claims.
 
-Warning and danger thresholds match Storage Risk Overview at 80 and 90 percent.
+The [shared storage rules](./homelab-operations-dashboards.md#storage-measurements)
+prefer kubelet readings, use fresh local walks for local-path budgets, and fill
+NAS gaps with fresh dataset readings matched by bound PV. Warning and danger
+thresholds match the Storage dashboard at 80 and 90 percent.
 Time-to-full is a least-squares trend from timestamped samples, requiring at least
 12 readings spanning 24 hours. New or flat-history volumes have no projection.
 Only projections under 30 days are shown; under seven days uses danger styling.

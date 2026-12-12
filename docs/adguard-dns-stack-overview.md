@@ -3,7 +3,7 @@ title: AdGuard DNS Stack: Router Setup and Architecture
 summary: Current operating guidance for AdGuard DNS Stack: Router Setup and Architecture.
 status: active
 owner: homelab
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-12
 ---
 
 # AdGuard DNS Stack: Router Setup and Architecture
@@ -177,7 +177,7 @@ logs show the surviving router's pod address, and query through the client's
 `100.100.100.100` forwarder. Test each router and each resolver independently;
 restore client preferences and router state after testing.
 
-The [DNS and Access Paths dashboard](./dns-access-path-dashboard.md) shows both
+The [Access dashboard](./dns-access-path-dashboard.md) shows both
 AdGuard private DNS probes and each router's pod/node readiness, placement, and
 resources. Its probes run inside the cluster; they do not continuously verify
 remote-client failover. Gatus probe data becomes unavailable when the Pi is down,

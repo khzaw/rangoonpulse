@@ -5,6 +5,8 @@ kind: ConfigMap
 metadata:
   name: grafana-dashboard-homelab-control-room
   namespace: monitoring
+  annotations:
+    grafana_folder: Operations
   labels:
     grafana_dashboard: "1"
     app.kubernetes.io/name: homelab-control-room
@@ -12,783 +14,684 @@ data:
   homelab-control-room.json: |
     {
       "uid": "homelab-control-room",
-      "title": "Homelab Control Room",
+      "title": "Control Room",
       "timezone": "browser",
       "schemaVersion": 41,
-      "version": 2,
+      "version": 3,
+      "editable": false,
       "refresh": "1m",
-      "tags": ["homelab", "ops", "overview"],
-      "time": {
-        "from": "now-24h",
-        "to": "now"
-      },
-      "annotations": {
-        "list": [
-          {
-            "builtIn": 1,
-            "datasource": {
-              "type": "datasource",
-              "uid": "grafana"
-            },
-            "enable": true,
-            "hide": true,
-            "iconColor": "rgba(0, 211, 255, 1)",
-            "name": "Annotations & Alerts",
-            "type": "dashboard"
-          }
-        ]
-      },
-      "templating": {
-        "list": [
-          {
-            "name": "datasource",
-            "type": "datasource",
-            "query": "prometheus",
-            "current": {
-              "text": "Prometheus",
-              "value": "prometheus"
-            },
-            "refresh": 1
-          }
-        ]
-      },
+      "time": {"from": "now-24h", "to": "now"},
+      "tags": ["homelab", "overview", "operations"],
+      "links": [
+        {
+          "title": "Workloads",
+          "type": "link",
+          "url": "/d/node-capacity-overview",
+          "keepTime": true,
+          "targetBlank": false
+        },
+        {"title": "Access", "type": "link", "url": "/d/dns-access-paths", "keepTime": true, "targetBlank": false},
+        {"title": "Storage", "type": "link", "url": "/d/storage-risk-overview", "keepTime": true, "targetBlank": false},
+        {"title": "Iris", "type": "link", "url": "/d/iris-overview", "keepTime": true, "targetBlank": false},
+        {"title": "Energy", "type": "link", "url": "/d/node-power-estimation", "keepTime": true, "targetBlank": false},
+        {
+          "title": "Gatus",
+          "type": "link",
+          "url": "https://gatus.${BASE_DOMAIN}",
+          "keepTime": false,
+          "targetBlank": false
+        },
+        {
+          "title": "Activity",
+          "type": "link",
+          "url": "https://controlpanel.${BASE_DOMAIN}/#activity",
+          "keepTime": false,
+          "targetBlank": false
+        }
+      ],
+      "templating": {"list": []},
       "panels": [
         {
           "id": 1,
-          "type": "text",
-          "title": "Focus",
-          "gridPos": {
-            "h": 4,
-            "w": 24,
-            "x": 0,
-            "y": 0
+          "type": "stat",
+          "title": "Service checks",
+          "gridPos": {"x": 0, "y": 0, "w": 6, "h": 3},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "All Gatus tiers. Compares fresh passes with distinct checks seen in the last hour. A removed check stays visible for an hour. Missing collector data is unknown.",
+          "links": [
+            {
+              "title": "Gatus",
+              "type": "link",
+              "url": "https://gatus.${BASE_DOMAIN}",
+              "keepTime": false,
+              "targetBlank": false
+            }
+          ],
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(homelab:gatus_check_success) and on() (max(up{job=\"gatus\"}) == 1)",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Passing"
+            },
+            {
+              "refId": "B",
+              "expr": "(count((max by (key, group, name) (present_over_time(gatus_results_endpoint_success{job=\"gatus\"}[1h])) unless on (key) (homelab:gatus_check_success == 1))) or on() count(max by (key, group, name) (present_over_time(gatus_results_endpoint_success{job=\"gatus\"}[1h]))) * 0) and on() (max(up{job=\"gatus\"}) == 1)",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Failed / stale"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {"mode": "thresholds"},
+              "thresholds": {"mode": "absolute", "steps": [{"color": "text", "value": null}]},
+              "unit": "none",
+              "decimals": 0,
+              "noValue": "Unknown"
+            },
+            "overrides": [
+              {
+                "matcher": {"id": "byName", "options": "Failed / stale"},
+                "properties": [
+                  {"id": "unit", "value": "none"},
+                  {"id": "decimals", "value": 0},
+                  {"id": "noValue", "value": "Unknown"},
+                  {"id": "color", "value": {"mode": "thresholds"}},
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [{"color": "text", "value": null}, {"color": "orange", "value": 1}, {"color": "red", "value": 2}]
+                    }
+                  }
+                ]
+              }
+            ]
           },
           "options": {
-            "mode": "markdown",
-            "content": "Cluster operations with AdGuard DNS and router redundancy status. Open DNS and Access Paths for resolver latency, router placement, and resources; Node Capacity Overview for workload fit; Storage Risk Overview for PVC pressure. DNS checks are internal probes, not a remote tailnet availability test."
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "center",
+            "orientation": "auto",
+            "textMode": "value_and_name",
+            "reduceOptions": {"calcs": ["last"], "values": false},
+            "text": {"titleSize": 12, "valueSize": 28}
           }
-        },
-        {
-          "id": 16,
-          "title": "AdGuard DNS Checks / 2",
-          "type": "stat",
-          "description": "Successful Gatus private DNS checks. Missing collector telemetry is UNKNOWN. See DNS and Access Paths for per-resolver status.",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "x": 0,
-            "y": 4,
-            "w": 8,
-            "h": 5
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "((sum(max by(name) (gatus_results_endpoint_success{job=\"gatus\",group=\"DNS\",name=~\"AdGuard (Primary|Secondary) DNS\"} and on(job,instance) (up{job=\"gatus\"} == 1)))) or vector(0)) and on() (max(up{job=\"gatus\"}) == 1)",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "decimals": 0,
-              "noValue": "UNKNOWN",
-              "min": 0,
-              "max": 2,
-              "color": {
-                "mode": "thresholds"
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "red",
-                    "value": null
-                  },
-                  {
-                    "color": "orange",
-                    "value": 1
-                  },
-                  {
-                    "color": "green",
-                    "value": 2
-                  }
-                ]
-              }
-            }
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "values": false
-            },
-            "colorMode": "background",
-            "graphMode": "none"
-          },
-          "links": [
-            {
-              "title": "DNS and Access Paths",
-              "url": "/d/dns-access-paths",
-              "targetBlank": false
-            }
-          ]
-        },
-        {
-          "id": 17,
-          "title": "DNS Router Pods Ready / 2",
-          "type": "stat",
-          "description": "Pod readiness on a Ready Kubernetes node. This does not test the Tailscale tunnel, route approval, or remote DNS path. Missing kube-state-metrics telemetry is UNKNOWN.",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "x": 8,
-            "y": 4,
-            "w": 8,
-            "h": 5
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "((sum(max by(namespace,pod,node,pod_ip) (kube_pod_info{namespace=\"tailscale\",pod=~\"ts-homelab-(subnet-router|dns-backup)-.+\"}) * on(namespace,pod) group_left() max by(namespace,pod) (kube_pod_status_ready{namespace=\"tailscale\",pod=~\"ts-homelab-(subnet-router|dns-backup)-.+\",condition=\"true\"}) * on(node) group_left() max by(node) (kube_node_status_condition{condition=\"Ready\",status=\"true\"}))) or vector(0)) and on() (max(up{job=\"kube-state-metrics\"}) == 1)",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "decimals": 0,
-              "noValue": "UNKNOWN",
-              "min": 0,
-              "max": 2,
-              "color": {
-                "mode": "thresholds"
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "red",
-                    "value": null
-                  },
-                  {
-                    "color": "orange",
-                    "value": 1
-                  },
-                  {
-                    "color": "green",
-                    "value": 2
-                  }
-                ]
-              }
-            }
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "values": false
-            },
-            "colorMode": "background",
-            "graphMode": "none"
-          },
-          "links": [
-            {
-              "title": "DNS and Access Paths",
-              "url": "/d/dns-access-paths",
-              "targetBlank": false
-            }
-          ]
-        },
-        {
-          "id": 18,
-          "title": "DNS Router Nodes / 2",
-          "type": "stat",
-          "description": "Expected: 2 distinct Ready nodes with Ready DNS router pods. Pod readiness on a Ready Kubernetes node. This does not test the Tailscale tunnel, route approval, or remote DNS path. Missing kube-state-metrics telemetry is UNKNOWN.",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "x": 16,
-            "y": 4,
-            "w": 8,
-            "h": 5
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "((count(count by(node) ((max by(namespace,pod,node,pod_ip) (kube_pod_info{namespace=\"tailscale\",pod=~\"ts-homelab-(subnet-router|dns-backup)-.+\"}) * on(namespace,pod) group_left() max by(namespace,pod) (kube_pod_status_ready{namespace=\"tailscale\",pod=~\"ts-homelab-(subnet-router|dns-backup)-.+\",condition=\"true\"}) * on(node) group_left() max by(node) (kube_node_status_condition{condition=\"Ready\",status=\"true\"})) == 1))) or vector(0)) and on() (max(up{job=\"kube-state-metrics\"}) == 1)",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "decimals": 0,
-              "noValue": "UNKNOWN",
-              "min": 0,
-              "max": 2,
-              "color": {
-                "mode": "thresholds"
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "red",
-                    "value": null
-                  },
-                  {
-                    "color": "orange",
-                    "value": 1
-                  },
-                  {
-                    "color": "green",
-                    "value": 2
-                  }
-                ]
-              }
-            }
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "values": false
-            },
-            "colorMode": "background",
-            "graphMode": "none"
-          },
-          "links": [
-            {
-              "title": "DNS and Access Paths",
-              "url": "/d/dns-access-paths",
-              "targetBlank": false
-            }
-          ]
         },
         {
           "id": 2,
           "type": "stat",
-          "title": "Critical Targets Down",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 5,
-            "w": 4,
-            "x": 0,
-            "y": 9
-          },
+          "title": "Cluster",
+          "gridPos": {"x": 6, "y": 0, "w": 6, "h": 3},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "Restarts include planned node maintenance. Check Workloads for OOMs and boot times.",
+          "links": [
+            {
+              "title": "Workloads",
+              "type": "link",
+              "url": "/d/node-capacity-overview",
+              "keepTime": true,
+              "targetBlank": false
+            }
+          ],
           "targets": [
             {
               "refId": "A",
-              "expr": "sum(up{job=~\"coredns|monitoring/flux-controllers|kube-prometheus-stack-prometheus|kube-prometheus-stack-grafana|kube-state-metrics|resource-advisor-exporter|exposure-control\"} == 0)",
+              "expr": "sum(kube_node_status_condition{condition=\"Ready\",status=\"true\"}) and on() (max(up{job=\"kube-state-metrics\"}) == 1)",
               "instant": true,
-              "datasource": {
-                "uid": "$datasource"
-              }
+              "range": false,
+              "legendFormat": "Ready nodes"
+            },
+            {
+              "refId": "B",
+              "expr": "sum(increase(kube_pod_container_status_restarts_total[1h])) and on() (max(up{job=\"kube-state-metrics\"}) == 1)",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Restarts · 1h"
             }
           ],
           "fieldConfig": {
             "defaults": {
-              "decimals": 0
-            }
+              "color": {"mode": "thresholds"},
+              "thresholds": {"mode": "absolute", "steps": [{"color": "text", "value": null}]},
+              "unit": "none",
+              "decimals": 0,
+              "noValue": "Unknown"
+            },
+            "overrides": [
+              {
+                "matcher": {"id": "byName", "options": "Ready nodes"},
+                "properties": [
+                  {"id": "unit", "value": "suffix: / 2"},
+                  {"id": "decimals", "value": 0},
+                  {"id": "noValue", "value": "Unknown"},
+                  {"id": "color", "value": {"mode": "thresholds"}},
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [{"color": "red", "value": null}, {"color": "orange", "value": 1}, {"color": "text", "value": 2}]
+                    }
+                  }
+                ]
+              }
+            ]
           },
           "options": {
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            }
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "center",
+            "orientation": "auto",
+            "textMode": "value_and_name",
+            "reduceOptions": {"calcs": ["last"], "values": false},
+            "text": {"titleSize": 12, "valueSize": 28}
           }
         },
         {
           "id": 3,
           "type": "stat",
-          "title": "Flux Reconcile Errors (1h)",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 5,
-            "w": 4,
-            "x": 4,
-            "y": 9
-          },
+          "title": "Flux",
+          "gridPos": {"x": 12, "y": 0, "w": 6, "h": 3},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "Distinct objects with Ready other than True or with reconciliation suspended. Includes brief transitions before alerts fire.",
+          "links": [
+            {
+              "title": "Workloads",
+              "type": "link",
+              "url": "/d/node-capacity-overview",
+              "keepTime": true,
+              "targetBlank": false
+            },
+            {
+              "title": "Activity",
+              "type": "link",
+              "url": "https://controlpanel.${BASE_DOMAIN}/#activity",
+              "keepTime": false,
+              "targetBlank": false
+            }
+          ],
           "targets": [
             {
               "refId": "A",
-              "expr": "sum(increase(controller_runtime_reconcile_errors_total{job=\"monitoring/flux-controllers\"}[1h]))",
+              "expr": "count(max by (kind, exported_namespace, name) (flux_resource_info)) and on() (max(up{job=\"flux-operator\"}) == 1)",
               "instant": true,
-              "datasource": {
-                "uid": "$datasource"
-              }
+              "range": false,
+              "legendFormat": "Tracked"
+            },
+            {
+              "refId": "B",
+              "expr": "(count(max by (kind, exported_namespace, name) (flux_resource_info{ready!=\"True\"} or flux_resource_info{suspended=\"True\"})) or on() count(flux_resource_info) * 0) and on() (max(up{job=\"flux-operator\"}) == 1)",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Stalled / paused"
             }
           ],
           "fieldConfig": {
             "defaults": {
-              "decimals": 0
-            }
+              "color": {"mode": "thresholds"},
+              "thresholds": {"mode": "absolute", "steps": [{"color": "text", "value": null}]},
+              "unit": "none",
+              "decimals": 0,
+              "noValue": "Unknown"
+            },
+            "overrides": [
+              {
+                "matcher": {"id": "byName", "options": "Stalled / paused"},
+                "properties": [
+                  {"id": "unit", "value": "none"},
+                  {"id": "decimals", "value": 0},
+                  {"id": "noValue", "value": "Unknown"},
+                  {"id": "color", "value": {"mode": "thresholds"}},
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [{"color": "text", "value": null}, {"color": "orange", "value": 1}, {"color": "red", "value": 2}]
+                    }
+                  }
+                ]
+              }
+            ]
           },
           "options": {
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            }
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "center",
+            "orientation": "auto",
+            "textMode": "value_and_name",
+            "reduceOptions": {"calcs": ["last"], "values": false},
+            "text": {"titleSize": 12, "valueSize": 28}
           }
         },
         {
           "id": 4,
           "type": "stat",
-          "title": "Pod Restarts (1h)",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 5,
-            "w": 4,
-            "x": 8,
-            "y": 9
-          },
+          "title": "Firing alerts",
+          "gridPos": {"x": 18, "y": 0, "w": 6, "h": 3},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "Critical and warning rules currently firing. A missing Watchdog heartbeat leaves the quiet state unknown.",
           "targets": [
             {
               "refId": "A",
-              "expr": "sum(increase(kube_pod_container_status_restarts_total[1h]))",
+              "expr": "count(ALERTS{alertstate=\"firing\",severity=\"critical\"}) or on() 0 * max(ALERTS{alertstate=\"firing\",alertname=\"Watchdog\"})",
               "instant": true,
-              "datasource": {
-                "uid": "$datasource"
-              }
+              "range": false,
+              "legendFormat": "Critical"
+            },
+            {
+              "refId": "B",
+              "expr": "count(ALERTS{alertstate=\"firing\",severity=\"warning\"}) or on() 0 * max(ALERTS{alertstate=\"firing\",alertname=\"Watchdog\"})",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Warning"
             }
           ],
           "fieldConfig": {
             "defaults": {
-              "decimals": 0
-            }
+              "color": {"mode": "thresholds"},
+              "thresholds": {"mode": "absolute", "steps": [{"color": "text", "value": null}]},
+              "unit": "none",
+              "decimals": 0,
+              "noValue": "Unknown"
+            },
+            "overrides": [
+              {
+                "matcher": {"id": "byName", "options": "Critical"},
+                "properties": [
+                  {"id": "color", "value": {"mode": "thresholds"}},
+                  {
+                    "id": "thresholds",
+                    "value": {"mode": "absolute", "steps": [{"color": "text", "value": null}, {"color": "red", "value": 1}]}
+                  }
+                ]
+              },
+              {
+                "matcher": {"id": "byName", "options": "Warning"},
+                "properties": [
+                  {"id": "color", "value": {"mode": "thresholds"}},
+                  {
+                    "id": "thresholds",
+                    "value": {"mode": "absolute", "steps": [{"color": "text", "value": null}, {"color": "orange", "value": 1}]}
+                  }
+                ]
+              }
+            ]
           },
           "options": {
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            }
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "center",
+            "orientation": "auto",
+            "textMode": "value_and_name",
+            "reduceOptions": {"calcs": ["last"], "values": false},
+            "text": {"titleSize": 12, "valueSize": 28}
           }
         },
         {
           "id": 5,
-          "type": "stat",
-          "title": "Pending or Unknown Pods",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 5,
-            "w": 4,
-            "x": 12,
-            "y": 9
-          },
+          "type": "table",
+          "title": "Needs attention",
+          "gridPos": {"x": 0, "y": 3, "w": 14, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "Current warning and critical alerts, failed or stale checks, collector gaps, Flux exceptions and claims at 90% or higher. A check can also have an active alert.",
+          "links": [
+            {
+              "title": "Gatus",
+              "type": "link",
+              "url": "https://gatus.${BASE_DOMAIN}",
+              "keepTime": false,
+              "targetBlank": false
+            },
+            {
+              "title": "Activity",
+              "type": "link",
+              "url": "https://controlpanel.${BASE_DOMAIN}/#activity",
+              "keepTime": false,
+              "targetBlank": false
+            },
+            {
+              "title": "Storage",
+              "type": "link",
+              "url": "/d/storage-risk-overview",
+              "keepTime": true,
+              "targetBlank": false
+            }
+          ],
           "targets": [
             {
               "refId": "A",
-              "expr": "sum(kube_pod_status_phase{phase=~\"Pending|Unknown\"})",
+              "expr": "(group by (issue, affected) (label_replace(label_join(ALERTS{alertstate=\"firing\",severity=~\"warning|critical\"}, \"affected\", \" \", \"node\", \"namespace\", \"pod\", \"name\", \"cronjob\", \"gatus_endpoint\", \"instance\", \"to\"), \"issue\", \"$1\", \"alertname\", \"(.+)\")) or group by (issue, affected) (label_replace(label_join((max by (key, group, name) (present_over_time(gatus_results_endpoint_success{job=\"gatus\"}[1h])) unless on (key) (homelab:gatus_check_success == 1)) and on() (max(up{job=\"gatus\"}) == 1) and on() count(homelab:gatus_check_success), \"affected\", \" \", \"group\", \"name\"), \"issue\", \"Check failed or stale\", \"\", \"\")) or group by (issue, affected) (label_replace(label_join(up == 0, \"affected\", \" \", \"job\", \"instance\"), \"issue\", \"Scrape failed\", \"\", \"\")) or group by (issue, affected) (label_replace(label_join(absent(up{job=\"gatus\"}) or absent(up{job=\"flux-operator\"}) or absent(up{job=\"monitoring/flux-controllers\"}) or absent(up{job=\"kube-state-metrics\"}) or absent(up{job=\"cert-manager\"}) or absent(up{job=\"ingress-nginx-controller-metrics\"}) or absent(up{job=\"iris-node\"}) or absent(up{job=\"truenas-netdata\"}) or absent(up{job=\"truenas-pvc-dataset-exporter\"}) or absent(up{job=\"local-path-storage/local-path-usage-exporter\"}) or absent(up{job=\"resource-advisor-exporter\"}) or absent(up{job=\"exposure-control\"}) or absent(up{job=\"coredns\"}) or absent(up{job=\"kube-prometheus-stack-alertmanager\"}), \"affected\", \" \", \"job\"), \"issue\", \"Target missing\", \"\", \"\")) or group by (issue, affected) (label_replace(label_join(flux_resource_info{ready!=\"True\"} or flux_resource_info{suspended=\"True\"}, \"affected\", \" \", \"kind\", \"exported_namespace\", \"name\"), \"issue\", \"Flux stalled or paused\", \"\", \"\")) or group by (issue, affected) (label_replace(label_join(max by (namespace, persistentvolumeclaim, storageclass) (homelab:pvc_utilization:ratio) >= 0.9, \"affected\", \" \", \"namespace\", \"persistentvolumeclaim\"), \"issue\", \"Claim at 90%+\", \"\", \"\")) or group by (issue, affected) (label_replace(label_join(absent(certmanager_certificate_ready_status{job=\"cert-manager\",condition=\"True\"}) and on() (max(up{job=\"cert-manager\"}) == 1), \"affected\", \" \", \"job\"), \"issue\", \"TLS metrics missing\", \"\", \"\")) or group by (issue, affected) (label_replace(label_join(up{job=\"gatus\"} == 1 unless on() homelab:gatus_check_success, \"affected\", \" \", \"job\"), \"issue\", \"No fresh service checks\", \"\", \"\")) or group by (issue, affected) (label_replace(label_join(up{job=\"flux-operator\"} == 1 unless on() flux_resource_info, \"affected\", \" \", \"job\"), \"issue\", \"Flux inventory missing\", \"\", \"\")) or group by (issue, affected) (label_replace(label_join(absent(ALERTS{alertstate=\"firing\",alertname=\"Watchdog\"}), \"affected\", \" \", \"alertname\"), \"issue\", \"Alert heartbeat missing\", \"\", \"\"))) or on() label_replace((max(ALERTS{alertstate=\"firing\",alertname=\"Watchdog\"})) * 0, \"issue\", \"No active issues\", \"\", \"\")",
               "instant": true,
-              "datasource": {
-                "uid": "$datasource"
+              "range": false,
+              "format": "table"
+            }
+          ],
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {"Time": true, "__name__": true, "Value": true},
+                "indexByName": {"issue": 0, "affected": 1},
+                "renameByName": {"issue": "Signal", "affected": "Affected"}
               }
             }
           ],
           "fieldConfig": {
-            "defaults": {
-              "decimals": 0
-            }
+            "defaults": {"unit": "none", "decimals": 1, "noValue": "Unknown", "custom": {"minWidth": 62}},
+            "overrides": []
           },
-          "options": {
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            }
-          }
+          "options": {"showHeader": true, "cellHeight": "sm", "sortBy": [{"displayName": "Signal", "desc": false}]}
         },
         {
           "id": 6,
-          "type": "stat",
-          "title": "PVCs Above 80%",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 5,
-            "w": 4,
-            "x": 16,
-            "y": 9
-          },
+          "type": "bargauge",
+          "title": "Fullest claims",
+          "gridPos": {"x": 14, "y": 3, "w": 10, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "One reading per claim. Local-path shows share of requested budget. NAS shows share of effective capacity.",
+          "links": [
+            {
+              "title": "Storage",
+              "type": "link",
+              "url": "/d/storage-risk-overview",
+              "keepTime": true,
+              "targetBlank": false
+            }
+          ],
           "targets": [
             {
               "refId": "A",
-              "expr": "sum(homelab:pvc_utilization:ratio > 0.8)",
+              "expr": "topk(5, max by (namespace, persistentvolumeclaim, storageclass) (homelab:pvc_utilization:ratio))",
               "instant": true,
-              "datasource": {
-                "uid": "$datasource"
-              }
+              "range": false,
+              "legendFormat": "{{persistentvolumeclaim}}"
             }
           ],
           "fieldConfig": {
             "defaults": {
-              "decimals": 0
-            }
+              "unit": "percentunit",
+              "decimals": 1,
+              "noValue": "Unknown",
+              "min": 0,
+              "max": 1,
+              "color": {"mode": "thresholds"},
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [{"color": "text", "value": null}, {"color": "orange", "value": 0.8}, {"color": "red", "value": 0.9}]
+              },
+              "links": [
+                {
+                  "title": "Open claim in Storage",
+                  "url": "/d/storage-risk-overview?from=$${__from}&to=$${__to}&var-namespace=$${__field.labels.namespace}&var-pvc=$${__field.labels.persistentvolumeclaim}"
+                }
+              ]
+            },
+            "overrides": []
           },
           "options": {
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            }
+            "displayMode": "basic",
+            "orientation": "horizontal",
+            "showUnfilled": true,
+            "reduceOptions": {"calcs": ["last"], "values": false},
+            "valueMode": "text",
+            "namePlacement": "left"
           }
         },
         {
           "id": 7,
           "type": "stat",
-          "title": "Cluster Estimated Power",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 5,
-            "w": 4,
-            "x": 20,
-            "y": 9
-          },
+          "title": "Access redundancy",
+          "gridPos": {"x": 0, "y": 10, "w": 9, "h": 6},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "Private DNS probes, Ready router pods and distinct Ready nodes hosting those pods. Remote client access is a separate test.",
+          "links": [{"title": "Access", "type": "link", "url": "/d/dns-access-paths", "keepTime": true, "targetBlank": false}],
           "targets": [
             {
               "refId": "A",
-              "expr": "homelab:cluster_estimated_power_watts",
+              "expr": "sum(homelab:gatus_check_success{group=\"DNS\",name=~\"AdGuard (Primary|Secondary) DNS\"}) and on() (max(up{job=\"gatus\"}) == 1)",
               "instant": true,
-              "datasource": {
-                "uid": "$datasource"
-              }
+              "range": false,
+              "legendFormat": "AdGuard"
+            },
+            {
+              "refId": "B",
+              "expr": "(sum(homelab:dns_router_ready) or on() vector(0)) and on() (max(up{job=\"kube-state-metrics\"}) == 1)",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Routers"
+            },
+            {
+              "refId": "C",
+              "expr": "(count(count by (node) (homelab:dns_router_ready == 1)) or on() vector(0)) and on() (max(up{job=\"kube-state-metrics\"}) == 1)",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Nodes"
             }
           ],
           "fieldConfig": {
             "defaults": {
-              "unit": "watt",
-              "decimals": 1
-            }
+              "color": {"mode": "thresholds"},
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [{"color": "red", "value": null}, {"color": "orange", "value": 1}, {"color": "text", "value": 2}]
+              },
+              "unit": "suffix: / 2",
+              "decimals": 0,
+              "noValue": "Unknown"
+            },
+            "overrides": []
           },
           "options": {
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            }
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "center",
+            "orientation": "auto",
+            "textMode": "value_and_name",
+            "reduceOptions": {"calcs": ["last"], "values": false}
           }
         },
         {
           "id": 8,
-          "type": "bargauge",
-          "title": "Host CPU % by Node",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 0,
-            "y": 14
-          },
+          "type": "state-timeline",
+          "title": "Alerts by service area",
+          "gridPos": {"x": 9, "y": 10, "w": 15, "h": 6},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "Highest firing severity in each interval. Red is critical, amber is warning. A gap means that neither a matching alert nor the Watchdog heartbeat was observed.",
           "targets": [
             {
               "refId": "A",
-              "expr": "homelab:node_host_cpu_utilization:ratio",
-              "instant": true,
-              "legendFormat": "{{node}}",
-              "datasource": {
-                "uid": "$datasource"
-              }
+              "expr": "2 * max(max_over_time(ALERTS{alertstate=\"firing\",severity=\"critical\",alertname=~\"Gatus.*|ContainerOOMKilled\"}[$__interval])) or on() max(max_over_time(ALERTS{alertstate=\"firing\",severity=\"warning\",alertname=~\"Gatus.*|ContainerOOMKilled\"}[$__interval])) or on() 0 * max(max_over_time(ALERTS{alertstate=\"firing\",alertname=\"Watchdog\"}[$__interval]))",
+              "instant": false,
+              "range": true,
+              "legendFormat": "Services",
+              "interval": "1m"
+            },
+            {
+              "refId": "B",
+              "expr": "2 * max(max_over_time(ALERTS{alertstate=\"firing\",severity=\"critical\",alertname=~\"CoreDNS.*|DNS.*|ExposureControl.*\"}[$__interval])) or on() max(max_over_time(ALERTS{alertstate=\"firing\",severity=\"warning\",alertname=~\"CoreDNS.*|DNS.*|ExposureControl.*\"}[$__interval])) or on() 0 * max(max_over_time(ALERTS{alertstate=\"firing\",alertname=\"Watchdog\"}[$__interval]))",
+              "instant": false,
+              "range": true,
+              "legendFormat": "Access",
+              "interval": "1m"
+            },
+            {
+              "refId": "C",
+              "expr": "2 * max(max_over_time(ALERTS{alertstate=\"firing\",severity=\"critical\",alertname=~\"Flux.*|HomelabCronJob.*|KubeJob.*\"}[$__interval])) or on() max(max_over_time(ALERTS{alertstate=\"firing\",severity=\"warning\",alertname=~\"Flux.*|HomelabCronJob.*|KubeJob.*\"}[$__interval])) or on() 0 * max(max_over_time(ALERTS{alertstate=\"firing\",alertname=\"Watchdog\"}[$__interval]))",
+              "instant": false,
+              "range": true,
+              "legendFormat": "Flux & jobs",
+              "interval": "1m"
+            },
+            {
+              "refId": "D",
+              "expr": "2 * max(max_over_time(ALERTS{alertstate=\"firing\",severity=\"critical\",alertname=~\"TrueNAS.*|KubePersistentVolume.*|RetirementBackup.*|SeventyFiveSoftBackup.*\"}[$__interval])) or on() max(max_over_time(ALERTS{alertstate=\"firing\",severity=\"warning\",alertname=~\"TrueNAS.*|KubePersistentVolume.*|RetirementBackup.*|SeventyFiveSoftBackup.*\"}[$__interval])) or on() 0 * max(max_over_time(ALERTS{alertstate=\"firing\",alertname=\"Watchdog\"}[$__interval]))",
+              "instant": false,
+              "range": true,
+              "legendFormat": "Storage",
+              "interval": "1m"
+            },
+            {
+              "refId": "E",
+              "expr": "2 * max(max_over_time(ALERTS{alertstate=\"firing\",severity=\"critical\",alertname=~\"Iris.*\"}[$__interval])) or on() max(max_over_time(ALERTS{alertstate=\"firing\",severity=\"warning\",alertname=~\"Iris.*\"}[$__interval])) or on() 0 * max(max_over_time(ALERTS{alertstate=\"firing\",alertname=\"Watchdog\"}[$__interval]))",
+              "instant": false,
+              "range": true,
+              "legendFormat": "Iris",
+              "interval": "1m"
+            },
+            {
+              "refId": "F",
+              "expr": "2 * max(max_over_time(ALERTS{alertstate=\"firing\",severity=\"critical\",alertname!~\"Gatus.*|ContainerOOMKilled|CoreDNS.*|DNS.*|ExposureControl.*|Flux.*|HomelabCronJob.*|KubeJob.*|TrueNAS.*|KubePersistentVolume.*|RetirementBackup.*|SeventyFiveSoftBackup.*|Iris.*\"}[$__interval])) or on() max(max_over_time(ALERTS{alertstate=\"firing\",severity=\"warning\",alertname!~\"Gatus.*|ContainerOOMKilled|CoreDNS.*|DNS.*|ExposureControl.*|Flux.*|HomelabCronJob.*|KubeJob.*|TrueNAS.*|KubePersistentVolume.*|RetirementBackup.*|SeventyFiveSoftBackup.*|Iris.*\"}[$__interval])) or on() 0 * max(max_over_time(ALERTS{alertstate=\"firing\",alertname=\"Watchdog\"}[$__interval]))",
+              "instant": false,
+              "range": true,
+              "legendFormat": "Platform",
+              "interval": "1m"
             }
           ],
           "fieldConfig": {
             "defaults": {
-              "unit": "percentunit",
-              "min": 0,
-              "max": 1
-            }
+              "unit": "none",
+              "decimals": 0,
+              "noValue": "Unknown",
+              "mappings": [
+                {
+                  "type": "value",
+                  "options": {
+                    "0": {"text": "Clear", "color": "#42596B", "index": 0},
+                    "1": {"text": "Warning", "color": "orange", "index": 1},
+                    "2": {"text": "Critical", "color": "red", "index": 2}
+                  }
+                }
+              ],
+              "custom": {"spanNulls": false, "fillOpacity": 88, "lineWidth": 0},
+              "color": {"mode": "thresholds"},
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [{"color": "#42596B", "value": null}, {"color": "orange", "value": 1}, {"color": "red", "value": 2}]
+              }
+            },
+            "overrides": []
           },
           "options": {
-            "orientation": "horizontal",
-            "displayMode": "basic",
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            },
-            "showUnfilled": true
+            "showValue": "never",
+            "mergeValues": true,
+            "rowHeight": 0.75,
+            "alignValue": "center",
+            "legend": {"showLegend": false},
+            "tooltip": {"mode": "single"}
           }
         },
         {
           "id": 9,
-          "type": "bargauge",
-          "title": "Host RAM % by Node",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 6,
-            "y": 14
-          },
-          "targets": [
+          "type": "row",
+          "title": "Collection and alert delivery",
+          "collapsed": true,
+          "gridPos": {"x": 0, "y": 16, "w": 24, "h": 1},
+          "panels": [
             {
-              "refId": "A",
-              "expr": "homelab:node_host_memory_utilization:ratio",
-              "instant": true,
-              "legendFormat": "{{node}}",
-              "datasource": {
-                "uid": "$datasource"
-              }
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percentunit",
-              "min": 0,
-              "max": 1
-            }
-          },
-          "options": {
-            "orientation": "horizontal",
-            "displayMode": "basic",
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
+              "id": 10,
+              "type": "table",
+              "title": "Scrapes by job",
+              "gridPos": {"x": 0, "y": 17, "w": 13, "h": 9},
+              "datasource": {"type": "prometheus", "uid": "prometheus"},
+              "description": "Counts distinct up series. A missing target has no up series. Blackbox reachability comes from probe_success.",
+              "targets": [
+                {"refId": "A", "expr": "count by (job) (up)", "instant": true, "range": false, "format": "table"},
+                {
+                  "refId": "B",
+                  "expr": "sum by (job) (up == bool 0)",
+                  "instant": true,
+                  "range": false,
+                  "format": "table"
+                }
+              ],
+              "transformations": [
+                {"id": "merge", "options": {}},
+                {
+                  "id": "organize",
+                  "options": {
+                    "excludeByName": {"Time": true, "__name__": true},
+                    "indexByName": {"job": 0, "Value #A": 1, "Value #B": 2},
+                    "renameByName": {"job": "Job", "Value #A": "Observed", "Value #B": "Down"}
+                  }
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {"unit": "none", "decimals": 1, "noValue": "Unknown", "custom": {"minWidth": 62}},
+                "overrides": [
+                  {
+                    "matcher": {"id": "byName", "options": "Down"},
+                    "properties": [
+                      {"id": "decimals", "value": 0},
+                      {"id": "color", "value": {"mode": "thresholds"}},
+                      {
+                        "id": "thresholds",
+                        "value": {"mode": "absolute", "steps": [{"color": "text", "value": null}, {"color": "red", "value": 1}]}
+                      },
+                      {"id": "custom.cellOptions", "value": {"type": "color-text"}}
+                    ]
+                  },
+                  {"matcher": {"id": "byName", "options": "Observed"}, "properties": [{"id": "decimals", "value": 0}]}
+                ]
+              },
+              "options": {"showHeader": true, "cellHeight": "sm", "sortBy": [{"displayName": "Down", "desc": true}]}
             },
-            "showUnfilled": true
-          }
-        },
-        {
-          "id": 10,
-          "type": "bargauge",
-          "title": "Requested CPU % by Node",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 12,
-            "y": 14
-          },
-          "targets": [
             {
-              "refId": "A",
-              "expr": "homelab:node_requested_cpu_utilization:ratio",
-              "instant": true,
-              "legendFormat": "{{node}}",
-              "datasource": {
-                "uid": "$datasource"
-              }
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percentunit",
-              "min": 0,
-              "max": 1
-            }
-          },
-          "options": {
-            "orientation": "horizontal",
-            "displayMode": "basic",
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            },
-            "showUnfilled": true
-          }
-        },
-        {
-          "id": 11,
-          "type": "bargauge",
-          "title": "Requested RAM % by Node",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 18,
-            "y": 14
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "homelab:node_requested_memory_utilization:ratio",
-              "instant": true,
-              "legendFormat": "{{node}}",
-              "datasource": {
-                "uid": "$datasource"
-              }
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percentunit",
-              "min": 0,
-              "max": 1
-            }
-          },
-          "options": {
-            "orientation": "horizontal",
-            "displayMode": "basic",
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            },
-            "showUnfilled": true
-          }
-        },
-        {
-          "id": 12,
-          "type": "timeseries",
-          "title": "Critical Target Availability",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 22
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "sum by(job)(up{job=~\"coredns|monitoring/flux-controllers|kube-prometheus-stack-prometheus|kube-prometheus-stack-grafana|kube-state-metrics|resource-advisor-exporter|exposure-control\"})",
-              "legendFormat": "{{job}}",
-              "datasource": {
-                "uid": "$datasource"
-              }
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "decimals": 0
-            }
-          }
-        },
-        {
-          "id": 13,
-          "type": "bargauge",
-          "title": "Top Pod Restarts (24h)",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 12,
-            "y": 22
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "topk(10, sum by(namespace, pod)(increase(kube_pod_container_status_restarts_total[24h])))",
-              "instant": true,
-              "legendFormat": "{{namespace}}/{{pod}}",
-              "datasource": {
-                "uid": "$datasource"
-              }
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "decimals": 0
-            }
-          },
-          "options": {
-            "orientation": "horizontal",
-            "displayMode": "basic",
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            },
-            "showUnfilled": true
-          }
-        },
-        {
-          "id": 14,
-          "type": "timeseries",
-          "title": "Flux Reconcile Throughput",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 30
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "sum by(controller)(rate(controller_runtime_reconcile_total{job=\"monitoring/flux-controllers\"}[15m]))",
-              "legendFormat": "{{controller}}",
-              "datasource": {
-                "uid": "$datasource"
+              "id": 11,
+              "type": "timeseries",
+              "title": "Evaluation and delivery errors · 15m",
+              "gridPos": {"x": 13, "y": 17, "w": 11, "h": 9},
+              "datasource": {"type": "prometheus", "uid": "prometheus"},
+              "links": [
+                {
+                  "title": "Prometheus",
+                  "type": "link",
+                  "url": "/d/9fa0d141-d019-4ad7-8bc5-42196ee308bd",
+                  "keepTime": true,
+                  "targetBlank": false
+                },
+                {
+                  "title": "Alertmanager",
+                  "type": "link",
+                  "url": "/d/alertmanager-overview",
+                  "keepTime": true,
+                  "targetBlank": false
+                }
+              ],
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "sum(increase(prometheus_rule_evaluation_failures_total[15m]))",
+                  "instant": false,
+                  "range": true,
+                  "legendFormat": "Rule failures",
+                  "interval": "1m"
+                },
+                {
+                  "refId": "B",
+                  "expr": "sum(increase(alertmanager_notifications_failed_total[15m]))",
+                  "instant": false,
+                  "range": true,
+                  "legendFormat": "Notification failures",
+                  "interval": "1m"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "decimals": 1,
+                  "noValue": "Unknown",
+                  "custom": {"lineWidth": 1, "fillOpacity": 5, "spanNulls": false, "showPoints": "never", "axisBorderShow": false}
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {"showLegend": true, "displayMode": "list", "placement": "bottom"},
+                "tooltip": {"mode": "multi", "sort": "desc"}
               }
             }
           ]
-        },
-        {
-          "id": 15,
-          "type": "timeseries",
-          "title": "Exposure Activity",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 12,
-            "y": 30
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "increase(exposure_control_enable_total[1h])",
-              "legendFormat": "enable",
-              "datasource": {
-                "uid": "$datasource"
-              }
-            },
-            {
-              "refId": "B",
-              "expr": "increase(exposure_control_disable_total[1h])",
-              "legendFormat": "disable",
-              "datasource": {
-                "uid": "$datasource"
-              }
-            },
-            {
-              "refId": "C",
-              "expr": "exposure_control_active_exposures",
-              "legendFormat": "active",
-              "datasource": {
-                "uid": "$datasource"
-              }
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "decimals": 0
-            }
-          }
         }
       ]
     }

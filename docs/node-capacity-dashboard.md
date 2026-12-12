@@ -1,15 +1,18 @@
 ---
-title: Node Capacity Overview Dashboard
-summary: Current operating guidance for Node Capacity Overview Dashboard.
+title: Workloads dashboard
+summary: Node utilization, scheduling headroom, workload placement, Resource Advisor and Flux health.
 status: active
 owner: homelab
-last_reviewed: 2026-10-25
+last_reviewed: 2026-12-12
 ---
 
-# Node Capacity Overview Dashboard
+# Workloads dashboard
 
-This cluster provisions a Grafana dashboard focused on first-principles node
-CPU and RAM visibility, with workload and pod drilldowns under the same filters.
+Open [Workloads](https://grafana.khzaw.dev/d/node-capacity-overview) from
+[Control Room](./homelab-operations-dashboards.md). Node selection scopes the
+capacity table and usage charts. Namespace, workload and pod selections also
+filter the owner and pod tables. Cluster totals, Advisor and Flux retain
+their own scope.
 
 ## GitOps Objects
 
@@ -18,21 +21,18 @@ CPU and RAM visibility, with workload and pod drilldowns under the same filters.
 - Dashboard: `infrastructure/monitoring/grafana-dashboard-node-capacity-overview.yaml`
 - Included by: `infrastructure/monitoring/kustomization.yaml`
 
-## What The Top Panels Mean
+## Reading the capacity table
 
-- Whole-host CPU comes from kubelet `/metrics/resource`:
-  - `node_cpu_usage_seconds_total`
-- Whole-host RAM comes from kubelet `/metrics/resource`:
-  - `node_memory_working_set_bytes`
-- Node capacity comes from kubelet cAdvisor metrics already present in Prometheus:
-  - `machine_cpu_cores`
-  - `machine_memory_bytes`
+Kubelet `/metrics/resource` supplies `node_cpu_usage_seconds_total` and
+`node_memory_working_set_bytes`. Host usage divides these measurements by
+`machine_cpu_cores` and `machine_memory_bytes` from cAdvisor. Request percentages
+use allocatable resources.
 
-The top row therefore answers:
-
-- CPU used out of total cores
-- RAM used out of total bytes
-- utilization percentages for the selected node scope
+**Free** is the latest Advisor preflight's free CPU after proposed increases,
+without credit for pending decreases. **Reserve** protects rollout and job
+overlap. **Spare** is free CPU minus the reserve. These three columns are in
+millicores and expire after 15 minutes. Use the preflight age and the link to
+[Tuning](./resource-advisor.md) to investigate missing values.
 
 ## Scheduling and rollout headroom
 
@@ -60,8 +60,20 @@ The lower panels pivot into Kubernetes workloads and pods:
 - workload ownership: `namespace_workload_pod:kube_pod_owner:relabel`
 - node placement filter: `kube_pod_info`
 
-The dashboard uses `workload` rather than Kubernetes `Service` objects because
-resource metrics attach naturally to pods and workload owners, not to Services.
+The workload table groups current pods by owner. CPU is a five-minute
+average. Restart counts estimate counter increases in the stated window.
+The one-hour OOM count includes containers that restarted and whose latest
+termination reason was OOMKilled. Select a workload or pod name for the
+corresponding Kubernetes dashboard under Diagnostics.
+
+## Flux and changes
+
+The exception table shows unready or suspended resources from
+`flux_resource_info`. The expanded row includes controller errors and p95
+reconciliation duration by kind from `monitoring/flux-controllers`. Use
+[Activity](./controlpanel-activity.md) to correlate these readings with
+commits, rollouts, jobs and operator actions. Select the `flux-system`
+namespace for controller resource usage and restarts.
 
 ## Verification
 
@@ -79,5 +91,3 @@ kubectl exec -n monitoring prometheus-kube-prometheus-stack-prometheus-0 -c prom
 kubectl exec -n monitoring prometheus-kube-prometheus-stack-prometheus-0 -c prometheus -- \
   promtool query instant http://localhost:9090 'homelab:node_host_memory_utilization:ratio'
 ```
-
-Grafana dashboard title: `Node Capacity Overview`.

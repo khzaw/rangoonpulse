@@ -1,12 +1,17 @@
 ---
-title: Node Power Estimation Dashboard
-summary: Current operating guidance for Node Power Estimation Dashboard.
+title: Energy dashboard
+summary: Host power signals, energy and cost estimates, tariff changes and the monthly ledger.
 status: active
 owner: homelab
-last_reviewed: 2026-11-23
+last_reviewed: 2026-12-12
 ---
 
-# Node Power Estimation Dashboard
+# Energy dashboard
+
+The [Energy report](https://grafana.khzaw.dev/d/node-power-estimation) applies the
+host filter and time range to power, CPU, energy and cost. Monthly totals and
+coverage use all enrolled hosts and Singapore calendar months. Expand the final
+row for the last monthly checkpoint, NAS inputs and Raspberry Pi voltage.
 
 Grafana estimates electricity usage for two Kubernetes nodes, Iris and the external
 TrueNAS storage host. Iris is the M4 Mac mini running native OpenClaw and Hermes. Kubernetes watts use CPU models;
@@ -188,7 +193,7 @@ Grafana and Pulse display this host as `nas`; the selector and stored series use
 the canonical `truenas` identity to preserve history and cost enrollment.
 Missing or stale data contributes no watts or cost, never zero or an idle fallback.
 `TrueNASPowerSampleUnavailable` warns after ten minutes. Grafana shows NAS status,
-sample age, model components and the immutable cost-enrollment boundary.
+sample age and model components.
 
 Resume-after-boot is distinct from the firmware setting that automatically powers
 the NAS on after AC restoration; this integration does not change firmware or
@@ -196,8 +201,7 @@ claim a physical power-cycle test. Ordinary outages remain explicit coverage gap
 not replay queues or extrapolated history. Monthly PostgreSQL checkpoints retain
 previously recorded totals.
 
-`homelab:cluster_estimated_power_watts` and the Control Room cluster panel remain
-Kubernetes-only. `homelab:estimated_power_watts` includes all modeled hosts.
+`homelab:cluster_estimated_power_watts` covers Kubernetes nodes. `homelab:estimated_power_watts` includes all modeled hosts.
 Grafana's host selector and per-host series include Iris and TrueNAS; All includes both.
 Pulse keeps the node cards/top-strip cluster reading Kubernetes-only and uses the
 combined homelab series in its power/cost section. These totals cover only the
@@ -239,8 +243,7 @@ its total consumption is not the recoverable cost of the power collector.
 - A current alarm means the node is presently below its low-voltage threshold.
 - The dashboard also shows whether a low-voltage condition appeared anywhere inside the
   selected Grafana time range.
-- This low-voltage panel is real hardware telemetry; only the wattage and energy panels
-  remain estimated.
+- Missing hardware telemetry leaves the voltage state unknown.
 
 ## Tuning Constants
 
@@ -291,7 +294,7 @@ estimated power results. External hosts need their own metric source; do not inv
   **Singapore midnight** on the effective date, without an activation-time deployment.
   The most recent known rate remains available after expiry. `SingaporePowerTariffStale`
   warns after one hour; absent tariff/expiry series warn after 15 minutes. Grafana
-  shows a dynamic tariff title and a red expired status instead of a hardcoded quarter.
+  shows the latest rate and marks an expired tariff in red.
 - The workflow publishes **only** the JSON history and generated rule file on
   `automation/power-tariff`, opening a review-required PR. Existing-quarter corrections
   and missing quarters require manual repair rather than silent history rewrites.
@@ -455,5 +458,3 @@ kubectl exec -n monitoring prometheus-kube-prometheus-stack-prometheus-0 -c prom
 kubectl exec -n monitoring prometheus-kube-prometheus-stack-prometheus-0 -c prometheus -- \
   promtool query instant http://localhost:9090 'homelab:singapore_household_tariff_sgd_per_kwh'
 ```
-
-Grafana dashboard title: `Node Power Estimation`.

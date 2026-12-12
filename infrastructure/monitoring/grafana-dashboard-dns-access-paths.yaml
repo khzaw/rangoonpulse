@@ -5,6 +5,8 @@ kind: ConfigMap
 metadata:
   name: grafana-dashboard-dns-access-paths
   namespace: monitoring
+  annotations:
+    grafana_folder: Operations
   labels:
     grafana_dashboard: "1"
     app.kubernetes.io/name: dns-access-paths
@@ -12,1321 +14,884 @@ data:
   dns-access-paths.json: |
     {
       "uid": "dns-access-paths",
-      "title": "DNS and Access Paths",
+      "title": "Access",
       "timezone": "browser",
       "schemaVersion": 41,
-      "version": 2,
+      "version": 3,
+      "editable": false,
       "refresh": "1m",
-      "tags": ["dns", "adguard", "tailscale", "access", "ingress", "homelab"],
-      "time": {
-        "from": "now-24h",
-        "to": "now"
-      },
-      "annotations": {
-        "list": [
-          {
-            "builtIn": 1,
-            "datasource": {
-              "type": "datasource",
-              "uid": "grafana"
-            },
-            "enable": true,
-            "hide": true,
-            "iconColor": "rgba(0, 211, 255, 1)",
-            "name": "Annotations & Alerts",
-            "type": "dashboard"
-          }
-        ]
-      },
-      "templating": {
-        "list": [
-          {
-            "name": "datasource",
-            "type": "datasource",
-            "query": "prometheus",
-            "current": {
-              "text": "Prometheus",
-              "value": "prometheus"
-            },
-            "refresh": 1
-          },
-          {
-            "name": "namespace",
-            "label": "Namespace",
-            "type": "query",
-            "datasource": {
-              "uid": "$datasource"
-            },
-            "query": {
-              "query": "label_values(kube_ingress_info, namespace)",
-              "refId": "NamespaceVariableQuery"
-            },
-            "multi": true,
-            "includeAll": true,
-            "allValue": ".*",
-            "current": {
-              "selected": true,
-              "text": "All",
-              "value": ".*"
-            },
-            "refresh": 2,
-            "sort": 1
-          },
-          {
-            "name": "ingressclass",
-            "label": "Ingress Class",
-            "type": "query",
-            "datasource": {
-              "uid": "$datasource"
-            },
-            "query": {
-              "query": "label_values(kube_ingress_info{namespace=~\"$namespace\"}, ingressclass)",
-              "refId": "IngressClassVariableQuery"
-            },
-            "multi": true,
-            "includeAll": true,
-            "allValue": ".*",
-            "current": {
-              "selected": true,
-              "text": "All",
-              "value": ".*"
-            },
-            "refresh": 2,
-            "sort": 1
-          },
-          {
-            "name": "host",
-            "label": "Host",
-            "type": "query",
-            "datasource": {
-              "uid": "$datasource"
-            },
-            "query": {
-              "query": "label_values(kube_ingress_path{namespace=~\"$namespace\"}, host)",
-              "refId": "HostVariableQuery"
-            },
-            "multi": true,
-            "includeAll": true,
-            "allValue": ".*",
-            "current": {
-              "selected": true,
-              "text": "All",
-              "value": ".*"
-            },
-            "refresh": 2,
-            "sort": 1
-          }
-        ]
-      },
+      "time": {"from": "now-24h", "to": "now"},
+      "tags": ["homelab", "dns", "network", "certificates", "shares"],
+      "links": [
+        {
+          "title": "Control Room",
+          "type": "link",
+          "url": "/d/homelab-control-room",
+          "keepTime": true,
+          "targetBlank": false
+        },
+        {
+          "title": "Gatus",
+          "type": "link",
+          "url": "https://gatus.${BASE_DOMAIN}",
+          "keepTime": false,
+          "targetBlank": false
+        },
+        {
+          "title": "Public access",
+          "type": "link",
+          "url": "https://controlpanel.${BASE_DOMAIN}/#exposure",
+          "keepTime": false,
+          "targetBlank": false
+        },
+        {"title": "CoreDNS", "type": "link", "url": "/d/vkQ0UHxik", "keepTime": true, "targetBlank": false}
+      ],
+      "templating": {"list": []},
       "panels": [
         {
           "id": 1,
-          "type": "text",
-          "title": "Focus",
-          "gridPos": {
-            "h": 4,
-            "w": 24,
-            "x": 0,
-            "y": 0
-          },
-          "options": {
-            "mode": "markdown",
-            "content": "AdGuard DNS checks and independent router placement appear first; CoreDNS and ingress/TLS inventory follow. Gatus probes private DNS records from inside the cluster and runs on the Pi. Router readiness does not prove tunnel health or approved routes. Remote-client DNS and full-node failover require a separate client-path check."
-          }
-        },
-        {
-          "id": 16,
-          "type": "row",
-          "title": "AdGuard and Tailscale DNS routing",
-          "gridPos": {
-            "x": 0,
-            "y": 4,
-            "w": 24,
-            "h": 1
-          },
-          "collapsed": false,
-          "panels": []
-        },
-        {
-          "id": 17,
-          "title": "AdGuard Primary DNS",
           "type": "stat",
-          "description": "Gatus queries the private gatus.${BASE_DOMAIN} A record through this DNS VIP every 60 seconds. Does not test public upstreams or Tailscale routing. Missing/failed Gatus scrape is UNKNOWN.",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "x": 0,
-            "y": 5,
-            "w": 4,
-            "h": 5
-          },
-          "targets": [
+          "title": "Private DNS and redundancy",
+          "gridPos": {"x": 0, "y": 0, "w": 10, "h": 4},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "Two AdGuard VIPs and the CoreDNS service resolve the private Gatus hostname from inside the cluster. The two router pods must run on distinct Ready nodes. This does not test tailnet client forwarding.",
+          "links": [
             {
-              "refId": "A",
-              "expr": "max(gatus_results_endpoint_success{job=\"gatus\",group=\"DNS\",name=\"AdGuard Primary DNS\"} and on(job,instance) (up{job=\"gatus\"} == 1))",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "instant": true
+              "title": "Gatus",
+              "type": "link",
+              "url": "https://gatus.${BASE_DOMAIN}",
+              "keepTime": false,
+              "targetBlank": false
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "decimals": 0,
-              "noValue": "UNKNOWN",
-              "min": 0,
-              "max": 1,
-              "color": {
-                "mode": "thresholds"
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "red",
-                    "value": null
-                  },
-                  {
-                    "color": "green",
-                    "value": 1
-                  }
-                ]
-              },
-              "mappings": [
-                {
-                  "type": "value",
-                  "options": {
-                    "0": {
-                      "text": "DOWN"
-                    },
-                    "1": {
-                      "text": "UP"
-                    }
-                  }
-                }
-              ]
-            }
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "values": false
-            },
-            "colorMode": "background",
-            "graphMode": "none"
-          }
-        },
-        {
-          "id": 19,
-          "title": "Pi Router Ready",
-          "type": "stat",
-          "description": "Pod readiness on a Ready Kubernetes node. This does not test the Tailscale tunnel, route approval, or remote DNS path. Missing kube-state-metrics telemetry is UNKNOWN.",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "x": 8,
-            "y": 5,
-            "w": 4,
-            "h": 5
-          },
           "targets": [
             {
               "refId": "A",
-              "expr": "((max(max by(namespace,pod,node,pod_ip) (kube_pod_info{namespace=\"tailscale\",pod=~\"ts-homelab-subnet-router-.+\"}) * on(namespace,pod) group_left() max by(namespace,pod) (kube_pod_status_ready{namespace=\"tailscale\",pod=~\"ts-homelab-subnet-router-.+\",condition=\"true\"}) * on(node) group_left() max by(node) (kube_node_status_condition{condition=\"Ready\",status=\"true\"}))) or vector(0)) and on() (max(up{job=\"kube-state-metrics\"}) == 1)",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "decimals": 0,
-              "noValue": "UNKNOWN",
-              "min": 0,
-              "max": 1,
-              "color": {
-                "mode": "thresholds"
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "red",
-                    "value": null
-                  },
-                  {
-                    "color": "green",
-                    "value": 1
-                  }
-                ]
-              },
-              "mappings": [
-                {
-                  "type": "value",
-                  "options": {
-                    "0": {
-                      "text": "DOWN"
-                    },
-                    "1": {
-                      "text": "UP"
-                    }
-                  }
-                }
-              ]
-            }
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "values": false
-            },
-            "colorMode": "background",
-            "graphMode": "none"
-          }
-        },
-        {
-          "id": 18,
-          "title": "AdGuard Secondary DNS",
-          "type": "stat",
-          "description": "Gatus queries the private gatus.${BASE_DOMAIN} A record through this DNS VIP every 60 seconds. Does not test public upstreams or Tailscale routing. Missing/failed Gatus scrape is UNKNOWN.",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "x": 4,
-            "y": 5,
-            "w": 4,
-            "h": 5
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "max(gatus_results_endpoint_success{job=\"gatus\",group=\"DNS\",name=\"AdGuard Secondary DNS\"} and on(job,instance) (up{job=\"gatus\"} == 1))",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "decimals": 0,
-              "noValue": "UNKNOWN",
-              "min": 0,
-              "max": 1,
-              "color": {
-                "mode": "thresholds"
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "red",
-                    "value": null
-                  },
-                  {
-                    "color": "green",
-                    "value": 1
-                  }
-                ]
-              },
-              "mappings": [
-                {
-                  "type": "value",
-                  "options": {
-                    "0": {
-                      "text": "DOWN"
-                    },
-                    "1": {
-                      "text": "UP"
-                    }
-                  }
-                }
-              ]
-            }
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "values": false
-            },
-            "colorMode": "background",
-            "graphMode": "none"
-          }
-        },
-        {
-          "id": 20,
-          "title": "Main Router Ready",
-          "type": "stat",
-          "description": "Pod readiness on a Ready Kubernetes node. This does not test the Tailscale tunnel, route approval, or remote DNS path. Missing kube-state-metrics telemetry is UNKNOWN.",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "x": 12,
-            "y": 5,
-            "w": 4,
-            "h": 5
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "((max(max by(namespace,pod,node,pod_ip) (kube_pod_info{namespace=\"tailscale\",pod=~\"ts-homelab-dns-backup-.+\"}) * on(namespace,pod) group_left() max by(namespace,pod) (kube_pod_status_ready{namespace=\"tailscale\",pod=~\"ts-homelab-dns-backup-.+\",condition=\"true\"}) * on(node) group_left() max by(node) (kube_node_status_condition{condition=\"Ready\",status=\"true\"}))) or vector(0)) and on() (max(up{job=\"kube-state-metrics\"}) == 1)",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "decimals": 0,
-              "noValue": "UNKNOWN",
-              "min": 0,
-              "max": 1,
-              "color": {
-                "mode": "thresholds"
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "red",
-                    "value": null
-                  },
-                  {
-                    "color": "green",
-                    "value": 1
-                  }
-                ]
-              },
-              "mappings": [
-                {
-                  "type": "value",
-                  "options": {
-                    "0": {
-                      "text": "DOWN"
-                    },
-                    "1": {
-                      "text": "UP"
-                    }
-                  }
-                }
-              ]
-            }
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "values": false
-            },
-            "colorMode": "background",
-            "graphMode": "none"
-          }
-        },
-        {
-          "id": 21,
-          "title": "Ready Router Nodes / 2",
-          "type": "stat",
-          "description": "Distinct Ready nodes with a Ready DNS router pod. Expected: 2. Pod readiness on a Ready Kubernetes node. This does not test the Tailscale tunnel, route approval, or remote DNS path. Missing kube-state-metrics telemetry is UNKNOWN.",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "x": 16,
-            "y": 5,
-            "w": 4,
-            "h": 5
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "((count(count by(node) ((max by(namespace,pod,node,pod_ip) (kube_pod_info{namespace=\"tailscale\",pod=~\"ts-homelab-(subnet-router|dns-backup)-.+\"}) * on(namespace,pod) group_left() max by(namespace,pod) (kube_pod_status_ready{namespace=\"tailscale\",pod=~\"ts-homelab-(subnet-router|dns-backup)-.+\",condition=\"true\"}) * on(node) group_left() max by(node) (kube_node_status_condition{condition=\"Ready\",status=\"true\"})) == 1))) or vector(0)) and on() (max(up{job=\"kube-state-metrics\"}) == 1)",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "decimals": 0,
-              "noValue": "UNKNOWN",
-              "min": 0,
-              "max": 2,
-              "color": {
-                "mode": "thresholds"
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "red",
-                    "value": null
-                  },
-                  {
-                    "color": "orange",
-                    "value": 1
-                  },
-                  {
-                    "color": "green",
-                    "value": 2
-                  }
-                ]
-              }
-            }
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "values": false
-            },
-            "colorMode": "background",
-            "graphMode": "none"
-          }
-        },
-        {
-          "id": 22,
-          "title": "Gatus Scrape",
-          "type": "stat",
-          "description": "Availability of the DNS probe collector. Gatus runs on the Pi, so Pi loss also removes these DNS checks. Router telemetry comes independently from kube-state-metrics.",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "x": 20,
-            "y": 5,
-            "w": 4,
-            "h": 5
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "max(up{job=\"gatus\"})",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "decimals": 0,
-              "noValue": "UNKNOWN",
-              "min": 0,
-              "max": 1,
-              "color": {
-                "mode": "thresholds"
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "red",
-                    "value": null
-                  },
-                  {
-                    "color": "green",
-                    "value": 1
-                  }
-                ]
-              },
-              "mappings": [
-                {
-                  "type": "value",
-                  "options": {
-                    "0": {
-                      "text": "DOWN"
-                    },
-                    "1": {
-                      "text": "UP"
-                    }
-                  }
-                }
-              ]
-            }
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "values": false
-            },
-            "colorMode": "background",
-            "graphMode": "none"
-          }
-        },
-        {
-          "id": 23,
-          "title": "AdGuard Private DNS Check Latency",
-          "type": "timeseries",
-          "description": "Observed Gatus private-record DNS check duration; not upstream recursion latency. Gaps indicate missing collector telemetry.",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "x": 0,
-            "y": 10,
-            "w": 12,
-            "h": 8
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "max by(name) (gatus_results_duration_seconds{job=\"gatus\",group=\"DNS\",name=~\"AdGuard (Primary|Secondary) DNS\"} and on(job,instance) (up{job=\"gatus\"} == 1))",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "legendFormat": "{{name}}"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "min": 0,
-              "custom": {
-                "spanNulls": false
-              }
-            }
-          },
-          "options": {
-            "legend": {
-              "displayMode": "table",
-              "placement": "bottom",
-              "calcs": [
-                "lastNotNull",
-                "max"
-              ]
-            }
-          }
-        },
-        {
-          "id": 24,
-          "title": "DNS Router Readiness by Node",
-          "type": "timeseries",
-          "description": "Pod readiness on a Ready Kubernetes node. This does not test the Tailscale tunnel, route approval, or remote DNS path. Missing kube-state-metrics telemetry is UNKNOWN.",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "x": 12,
-            "y": 10,
-            "w": 12,
-            "h": 8
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "(max by(namespace,pod,node,pod_ip) (kube_pod_info{namespace=\"tailscale\",pod=~\"ts-homelab-(subnet-router|dns-backup)-.+\"}) * on(namespace,pod) group_left() max by(namespace,pod) (kube_pod_status_ready{namespace=\"tailscale\",pod=~\"ts-homelab-(subnet-router|dns-backup)-.+\",condition=\"true\"}) * on(node) group_left() max by(node) (kube_node_status_condition{condition=\"Ready\",status=\"true\"})) and on() (max(up{job=\"kube-state-metrics\"}) == 1)",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "legendFormat": "{{pod}} \u00b7 {{node}}"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "bool",
-              "min": 0,
-              "custom": {
-                "spanNulls": false
-              }
-            }
-          },
-          "options": {
-            "legend": {
-              "displayMode": "table",
-              "placement": "bottom",
-              "calcs": [
-                "lastNotNull",
-                "max"
-              ]
-            }
-          }
-        },
-        {
-          "id": 25,
-          "title": "DNS Router CPU Usage",
-          "type": "timeseries",
-          "description": "Existing kubelet cAdvisor metrics for the router container on each node.",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "x": 0,
-            "y": 18,
-            "w": 8,
-            "h": 8
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "sum by(pod,node) (rate(container_cpu_usage_seconds_total{job=\"kubelet\",metrics_path=\"/metrics/cadvisor\",namespace=\"tailscale\",pod=~\"ts-homelab-(subnet-router|dns-backup)-.+\",container=\"tailscale\"}[5m]))",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "legendFormat": "{{pod}} \u00b7 {{node}}"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "cores",
-              "min": 0,
-              "custom": {
-                "spanNulls": false
-              }
-            }
-          },
-          "options": {
-            "legend": {
-              "displayMode": "table",
-              "placement": "bottom",
-              "calcs": [
-                "lastNotNull",
-                "max"
-              ]
-            }
-          }
-        },
-        {
-          "id": 26,
-          "title": "DNS Router Memory",
-          "type": "timeseries",
-          "description": "Existing kubelet cAdvisor metrics for the router container on each node.",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "x": 8,
-            "y": 18,
-            "w": 8,
-            "h": 8
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "sum by(pod,node) (container_memory_working_set_bytes{job=\"kubelet\",metrics_path=\"/metrics/cadvisor\",namespace=\"tailscale\",pod=~\"ts-homelab-(subnet-router|dns-backup)-.+\",container=\"tailscale\"})",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "legendFormat": "{{pod}} \u00b7 {{node}}"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "bytes",
-              "min": 0,
-              "custom": {
-                "spanNulls": false
-              }
-            }
-          },
-          "options": {
-            "legend": {
-              "displayMode": "table",
-              "placement": "bottom",
-              "calcs": [
-                "lastNotNull",
-                "max"
-              ]
-            }
-          }
-        },
-        {
-          "id": 27,
-          "title": "DNS Router Placement",
-          "type": "table",
-          "description": "Pod readiness on a Ready Kubernetes node. This does not test the Tailscale tunnel, route approval, or remote DNS path. Missing kube-state-metrics telemetry is UNKNOWN.",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "x": 16,
-            "y": 18,
-            "w": 8,
-            "h": 8
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "(max by(namespace,pod,node,pod_ip) (kube_pod_info{namespace=\"tailscale\",pod=~\"ts-homelab-(subnet-router|dns-backup)-.+\"}) * on(namespace,pod) group_left() max by(namespace,pod) (kube_pod_status_ready{namespace=\"tailscale\",pod=~\"ts-homelab-(subnet-router|dns-backup)-.+\",condition=\"true\"}) * on(node) group_left() max by(node) (kube_node_status_condition{condition=\"Ready\",status=\"true\"})) and on() (max(up{job=\"kube-state-metrics\"}) == 1)",
-              "datasource": {
-                "uid": "$datasource"
-              },
+              "expr": "sum(homelab:gatus_check_success{group=\"DNS\"}) and on() (max(up{job=\"gatus\"}) == 1)",
               "instant": true,
-              "format": "table"
-            }
-          ],
-          "options": {
-            "showHeader": true
-          },
-          "transformations": [
+              "range": false,
+              "legendFormat": "DNS probes"
+            },
             {
-              "id": "organize",
-              "options": {
-                "excludeByName": {
-                  "Time": true,
-                  "namespace": true
-                },
-                "renameByName": {
-                  "pod": "Router pod",
-                  "node": "Node",
-                  "pod_ip": "Pod IP",
-                  "Value": "Ready"
-                }
-              }
+              "refId": "B",
+              "expr": "(sum(homelab:dns_router_ready) or on() vector(0)) and on() (max(up{job=\"kube-state-metrics\"}) == 1)",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Routers"
+            },
+            {
+              "refId": "C",
+              "expr": "(count(count by (node) (homelab:dns_router_ready == 1)) or on() vector(0)) and on() (max(up{job=\"kube-state-metrics\"}) == 1)",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Nodes"
             }
           ],
           "fieldConfig": {
             "defaults": {
-              "decimals": 0
+              "color": {"mode": "thresholds"},
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [{"color": "red", "value": null}, {"color": "orange", "value": 1}, {"color": "text", "value": 2}]
+              },
+              "unit": "suffix: / 2",
+              "decimals": 0,
+              "noValue": "Unknown"
             },
             "overrides": [
               {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Ready"
-                },
+                "matcher": {"id": "byName", "options": "DNS probes"},
                 "properties": [
+                  {"id": "unit", "value": "suffix: / 3"},
+                  {"id": "color", "value": {"mode": "thresholds"}},
                   {
-                    "id": "unit",
-                    "value": "bool"
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [{"color": "red", "value": null}, {"color": "orange", "value": 2}, {"color": "text", "value": 3}]
+                    }
                   }
                 ]
               }
             ]
-          }
-        },
-        {
-          "id": 28,
-          "type": "row",
-          "title": "CoreDNS and access inventory",
-          "gridPos": {
-            "x": 0,
-            "y": 26,
-            "w": 24,
-            "h": 1
           },
-          "collapsed": false,
-          "panels": []
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "center",
+            "orientation": "auto",
+            "textMode": "value_and_name",
+            "reduceOptions": {"calcs": ["last"], "values": false}
+          }
         },
         {
           "id": 2,
           "type": "stat",
-          "title": "CoreDNS Targets Down",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 5,
-            "w": 4,
-            "x": 0,
-            "y": 27
-          },
+          "title": "Public paths",
+          "gridPos": {"x": 10, "y": 0, "w": 7, "h": 4},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "Public checks traverse Cloudflare. A missing pass is counted against the last hour of site checks. Shares count enabled routes. Control Panel lists names and expiration times.",
+          "links": [
+            {
+              "title": "Public access",
+              "type": "link",
+              "url": "https://controlpanel.${BASE_DOMAIN}/#exposure",
+              "keepTime": false,
+              "targetBlank": false
+            },
+            {
+              "title": "Gatus",
+              "type": "link",
+              "url": "https://gatus.${BASE_DOMAIN}",
+              "keepTime": false,
+              "targetBlank": false
+            }
+          ],
           "targets": [
             {
               "refId": "A",
-              "expr": "sum(up{job=\"coredns\"} == 0)",
+              "expr": "sum(homelab:gatus_check_success{group=\"Public sites\"}) and on() (max(up{job=\"gatus\"}) == 1)",
               "instant": true,
-              "datasource": {
-                "uid": "$datasource"
-              }
+              "range": false,
+              "legendFormat": "Passing"
+            },
+            {
+              "refId": "B",
+              "expr": "(count((max by (key, group, name) (present_over_time(gatus_results_endpoint_success{job=\"gatus\",group=\"Public sites\"}[1h])) unless on (key) (homelab:gatus_check_success == 1))) or on() count(max by (key, group, name) (present_over_time(gatus_results_endpoint_success{job=\"gatus\",group=\"Public sites\"}[1h]))) * 0) and on() (max(up{job=\"gatus\"}) == 1)",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Failed / stale"
+            },
+            {
+              "refId": "C",
+              "expr": "max(exposure_control_active_exposures)",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Shares"
             }
           ],
           "fieldConfig": {
             "defaults": {
+              "color": {"mode": "thresholds"},
+              "thresholds": {"mode": "absolute", "steps": [{"color": "text", "value": null}]},
+              "unit": "none",
               "decimals": 0,
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
+              "noValue": "Unknown"
+            },
+            "overrides": [
+              {
+                "matcher": {"id": "byName", "options": "Failed / stale"},
+                "properties": [
+                  {"id": "unit", "value": "none"},
+                  {"id": "decimals", "value": 0},
+                  {"id": "noValue", "value": "Unknown"},
+                  {"id": "color", "value": {"mode": "thresholds"}},
                   {
-                    "color": "green",
-                    "value": null
-                  },
-                  {
-                    "color": "red",
-                    "value": 1
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [{"color": "text", "value": null}, {"color": "orange", "value": 1}, {"color": "red", "value": 2}]
+                    }
                   }
                 ]
               }
-            }
+            ]
           },
           "options": {
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            }
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "center",
+            "orientation": "auto",
+            "textMode": "value_and_name",
+            "reduceOptions": {"calcs": ["last"], "values": false}
           }
         },
         {
           "id": 3,
           "type": "stat",
-          "title": "DNS Requests / s",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 5,
-            "w": 4,
-            "x": 4,
-            "y": 27
-          },
+          "title": "Certificates",
+          "gridPos": {"x": 17, "y": 0, "w": 7, "h": 4},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "Counts active non-ready states. No scrape or no certificate inventory means unknown.",
           "targets": [
             {
               "refId": "A",
-              "expr": "sum(rate(coredns_dns_requests_total[5m]))",
+              "expr": "sum(min by (exported_namespace, name, issuer_name) (certmanager_certificate_ready_status{condition=\"True\"}) == bool 0) and on() (max(up{job=\"cert-manager\"}) == 1)",
               "instant": true,
-              "datasource": {
-                "uid": "$datasource"
-              }
+              "range": false,
+              "legendFormat": "Not ready"
+            },
+            {
+              "refId": "B",
+              "expr": "(min(min by (exported_namespace, name, issuer_name) (certmanager_certificate_expiration_timestamp_seconds)) - time()) / 86400 and on() (max(up{job=\"cert-manager\"}) == 1)",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Shortest life"
             }
           ],
           "fieldConfig": {
             "defaults": {
-              "unit": "reqps"
-            }
+              "color": {"mode": "thresholds"},
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [{"color": "text", "value": null}, {"color": "orange", "value": 1}, {"color": "red", "value": 2}]
+              },
+              "unit": "none",
+              "decimals": 0,
+              "noValue": "Unknown"
+            },
+            "overrides": [
+              {
+                "matcher": {"id": "byName", "options": "Shortest life"},
+                "properties": [
+                  {"id": "unit", "value": "suffix: d"},
+                  {"id": "decimals", "value": 1},
+                  {"id": "color", "value": {"mode": "thresholds"}},
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [{"color": "red", "value": null}, {"color": "orange", "value": 7}, {"color": "text", "value": 14}]
+                    }
+                  }
+                ]
+              }
+            ]
           },
           "options": {
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            }
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "center",
+            "orientation": "auto",
+            "textMode": "value_and_name",
+            "reduceOptions": {"calcs": ["last"], "values": false}
           }
         },
         {
           "id": 4,
-          "type": "stat",
-          "title": "SERVFAIL / s",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 5,
-            "w": 4,
-            "x": 8,
-            "y": 27
-          },
+          "type": "timeseries",
+          "title": "DNS latency · successful checks",
+          "gridPos": {"x": 0, "y": 4, "w": 12, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
           "targets": [
             {
               "refId": "A",
-              "expr": "sum(rate(coredns_dns_responses_total{rcode=\"SERVFAIL\"}[5m]))",
-              "instant": true,
-              "datasource": {
-                "uid": "$datasource"
-              }
+              "expr": "max by (name) (gatus_results_duration_seconds{job=\"gatus\",group=\"DNS\"} and on (key) homelab:gatus_check_success{group=\"DNS\"} == 1 and on (job, instance) (up{job=\"gatus\"} == 1))",
+              "instant": false,
+              "range": true,
+              "legendFormat": "{{name}}",
+              "interval": "1m"
+            },
+            {
+              "refId": "B",
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(coredns_dns_request_duration_seconds_bucket[5m])))",
+              "instant": false,
+              "range": true,
+              "legendFormat": "CoreDNS p95 · 5m",
+              "interval": "1m"
             }
           ],
           "fieldConfig": {
             "defaults": {
-              "unit": "reqps",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  },
-                  {
-                    "color": "red",
-                    "value": 0.01
-                  }
-                ]
-              }
-            }
+              "unit": "s",
+              "decimals": 3,
+              "noValue": "Unknown",
+              "custom": {"lineWidth": 1, "fillOpacity": 5, "spanNulls": false, "showPoints": "never", "axisBorderShow": false}
+            },
+            "overrides": []
           },
           "options": {
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            }
+            "legend": {"showLegend": true, "displayMode": "list", "placement": "bottom"},
+            "tooltip": {"mode": "multi", "sort": "desc"}
           }
         },
         {
           "id": 5,
-          "type": "stat",
-          "title": "Cache Hit Ratio",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 5,
-            "w": 4,
-            "x": 12,
-            "y": 27
-          },
+          "type": "state-timeline",
+          "title": "Private DNS and router readiness",
+          "gridPos": {"x": 12, "y": 4, "w": 12, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "Failure is red. A missing probe leaves a gap. Router checks combine pod and node readiness.",
           "targets": [
             {
               "refId": "A",
-              "expr": "sum(rate(coredns_cache_hits_total[5m])) / clamp_min(sum(rate(coredns_cache_requests_total[5m])), 1)",
-              "instant": true,
-              "datasource": {
-                "uid": "$datasource"
-              }
+              "expr": "min by (name) (homelab:gatus_check_success{group=\"DNS\"})",
+              "instant": false,
+              "range": true,
+              "legendFormat": "{{name}}",
+              "interval": "1m"
+            },
+            {
+              "refId": "B",
+              "expr": "min by (router) (label_replace(homelab:dns_router_ready, \"router\", \"$1\", \"pod\", \"ts-homelab-(subnet-router|dns-backup)-.+\"))",
+              "instant": false,
+              "range": true,
+              "legendFormat": "{{router}}",
+              "interval": "1m"
             }
           ],
           "fieldConfig": {
             "defaults": {
-              "unit": "percentunit",
-              "min": 0,
-              "max": 1
-            }
+              "unit": "none",
+              "decimals": 0,
+              "noValue": "Unknown",
+              "mappings": [
+                {
+                  "type": "value",
+                  "options": {
+                    "0": {"text": "Failed", "color": "red", "index": 0},
+                    "1": {"text": "Passing", "color": "#42596B", "index": 1}
+                  }
+                }
+              ],
+              "custom": {"spanNulls": false, "fillOpacity": 88, "lineWidth": 0},
+              "color": {"mode": "thresholds"},
+              "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "#42596B", "value": 1}]}
+            },
+            "overrides": []
           },
           "options": {
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            }
+            "showValue": "never",
+            "mergeValues": true,
+            "rowHeight": 0.75,
+            "alignValue": "center",
+            "legend": {"showLegend": false},
+            "tooltip": {"mode": "single"}
           }
         },
         {
           "id": 6,
-          "type": "stat",
-          "title": "Exposed Hosts",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 5,
-            "w": 4,
-            "x": 16,
-            "y": 27
-          },
+          "type": "table",
+          "title": "Private ingress · requests in 1h",
+          "gridPos": {"x": 0, "y": 11, "w": 12, "h": 10},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "Approximate counts include health probes and exclude Cloudflare Tunnel traffic. No errors for a measured ingress is zero.",
           "targets": [
             {
               "refId": "A",
-              "expr": "count(count by(host) (kube_ingress_path{namespace=~\"$namespace\",host=~\"$host\"} * on(namespace, ingress) group_left(ingressclass) max by(namespace, ingress, ingressclass) (kube_ingress_info{namespace=~\"$namespace\",ingressclass=~\"$ingressclass\"})))",
+              "expr": "sum by (exported_namespace, ingress) (increase(nginx_ingress_controller_requests{ingress!=\"\"}[1h]))",
               "instant": true,
-              "datasource": {
-                "uid": "$datasource"
-              }
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "decimals": 0
-            }
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            }
-          }
-        },
-        {
-          "id": 7,
-          "type": "stat",
-          "title": "Share Hosts (Tunnel CNAMEs)",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 5,
-            "w": 4,
-            "x": 20,
-            "y": 27
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "count(kube_service_info{namespace=\"public-edge\",external_name!=\"\"})",
-              "instant": true,
-              "datasource": {
-                "uid": "$datasource"
-              }
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "decimals": 0
-            }
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            }
-          }
-        },
-        {
-          "id": 8,
-          "type": "timeseries",
-          "title": "DNS Responses by Rcode",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 0,
-            "y": 32
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "sum by(rcode) (rate(coredns_dns_responses_total[5m]))",
-              "legendFormat": "{{rcode}}",
-              "datasource": {
-                "uid": "$datasource"
-              }
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "reqps"
-            }
-          },
-          "options": {
-            "legend": {
-              "displayMode": "table",
-              "placement": "bottom"
-            }
-          }
-        },
-        {
-          "id": 9,
-          "type": "timeseries",
-          "title": "CoreDNS Request Latency P95",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 8,
-            "y": 32
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "histogram_quantile(0.95, sum by(le) (rate(coredns_dns_request_duration_seconds_bucket[5m])))",
-              "datasource": {
-                "uid": "$datasource"
-              }
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s"
-            }
-          }
-        },
-        {
-          "id": 10,
-          "type": "timeseries",
-          "title": "CoreDNS Cache Hit Ratio",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 16,
-            "y": 32
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "sum(rate(coredns_cache_hits_total[5m])) / clamp_min(sum(rate(coredns_cache_requests_total[5m])), 1)",
-              "datasource": {
-                "uid": "$datasource"
-              }
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percentunit",
-              "min": 0,
-              "max": 1
-            }
-          }
-        },
-        {
-          "id": 11,
-          "type": "timeseries",
-          "title": "DNS and Forwarding Failure Signals",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 40
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "sum(increase(coredns_forward_healthcheck_broken_total[5m]))",
-              "legendFormat": "forward healthcheck broken",
-              "datasource": {
-                "uid": "$datasource"
-              }
+              "range": false,
+              "format": "table"
             },
             {
               "refId": "B",
-              "expr": "sum(increase(coredns_proxy_healthcheck_failures_total[5m]))",
-              "legendFormat": "proxy healthcheck failures",
-              "datasource": {
-                "uid": "$datasource"
-              }
+              "expr": "sum by (exported_namespace, ingress) (increase(nginx_ingress_controller_requests{ingress!=\"\",status=\"5xx\"}[1h])) or sum by (exported_namespace, ingress) (increase(nginx_ingress_controller_requests{ingress!=\"\"}[1h])) * 0",
+              "instant": true,
+              "range": false,
+              "format": "table"
             },
             {
               "refId": "C",
-              "expr": "increase(prometheus_sd_dns_lookup_failures_total[5m])",
-              "legendFormat": "prometheus sd dns lookup failures",
-              "datasource": {
-                "uid": "$datasource"
+              "expr": "sum by (exported_namespace, ingress) (increase(nginx_ingress_controller_requests{ingress!=\"\",status=\"4xx\"}[1h])) or sum by (exported_namespace, ingress) (increase(nginx_ingress_controller_requests{ingress!=\"\"}[1h])) * 0",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            }
+          ],
+          "transformations": [
+            {"id": "merge", "options": {}},
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {"Time": true, "__name__": true},
+                "indexByName": {"ingress": 0, "exported_namespace": 1, "Value #A": 2, "Value #B": 3, "Value #C": 4},
+                "renameByName": {
+                  "ingress": "Ingress",
+                  "exported_namespace": "Namespace",
+                  "Value #A": "Requests",
+                  "Value #B": "5xx",
+                  "Value #C": "4xx"
+                }
               }
             }
           ],
           "fieldConfig": {
-            "defaults": {
-              "decimals": 0
-            }
+            "defaults": {"unit": "none", "decimals": 1, "noValue": "Unknown", "custom": {"minWidth": 62}},
+            "overrides": [
+              {
+                "matcher": {"id": "byName", "options": "Namespace"},
+                "properties": [{"id": "custom.width", "value": 108}]
+              },
+              {"matcher": {"id": "byName", "options": "Requests"}, "properties": [{"id": "custom.width", "value": 83}]},
+              {"matcher": {"id": "byName", "options": "5xx"}, "properties": [{"id": "custom.width", "value": 56}]},
+              {"matcher": {"id": "byName", "options": "4xx"}, "properties": [{"id": "custom.width", "value": 56}]},
+              {"matcher": {"id": "byName", "options": "Requests"}, "properties": [{"id": "decimals", "value": 0}]},
+              {
+                "matcher": {"id": "byName", "options": "5xx"},
+                "properties": [
+                  {"id": "decimals", "value": 0},
+                  {"id": "color", "value": {"mode": "thresholds"}},
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [{"color": "text", "value": null}, {"color": "orange", "value": 1}, {"color": "red", "value": 10}]
+                    }
+                  },
+                  {"id": "custom.cellOptions", "value": {"type": "color-text"}}
+                ]
+              },
+              {"matcher": {"id": "byName", "options": "4xx"}, "properties": [{"id": "decimals", "value": 0}]}
+            ]
           },
-          "options": {
-            "legend": {
-              "displayMode": "table",
-              "placement": "bottom"
-            }
-          }
+          "options": {"showHeader": true, "cellHeight": "sm", "sortBy": [{"displayName": "5xx", "desc": true}]}
         },
         {
-          "id": 12,
-          "type": "bargauge",
-          "title": "Ingress Surface by Class",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 12,
-            "y": 40
-          },
+          "id": 7,
+          "type": "table",
+          "title": "TLS · earliest expirations",
+          "gridPos": {"x": 12, "y": 11, "w": 12, "h": 10},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "cert-manager readiness and scheduled renewal in days. Negative renewal time means the scheduled time has passed.",
           "targets": [
             {
               "refId": "A",
-              "expr": "count by(ingressclass) (kube_ingress_info{namespace=~\"$namespace\",ingressclass=~\"$ingressclass\"})",
+              "expr": "min by (exported_namespace, name, issuer_name) (certmanager_certificate_ready_status{condition=\"True\"}) and on() (max(up{job=\"cert-manager\"}) == 1)",
               "instant": true,
-              "legendFormat": "{{ingressclass}}",
-              "datasource": {
-                "uid": "$datasource"
+              "range": false,
+              "format": "table"
+            },
+            {
+              "refId": "B",
+              "expr": "(min by (exported_namespace, name, issuer_name) (certmanager_certificate_expiration_timestamp_seconds) - time()) / 86400 and on() (max(up{job=\"cert-manager\"}) == 1)",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            },
+            {
+              "refId": "C",
+              "expr": "(min by (exported_namespace, name, issuer_name) (certmanager_certificate_renewal_timestamp_seconds) - time()) / 86400 and on() (max(up{job=\"cert-manager\"}) == 1)",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            }
+          ],
+          "transformations": [
+            {"id": "merge", "options": {}},
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {"Time": true, "__name__": true},
+                "indexByName": {"name": 0, "exported_namespace": 1, "issuer_name": 2, "Value #A": 3, "Value #B": 4, "Value #C": 5},
+                "renameByName": {
+                  "name": "Certificate",
+                  "exported_namespace": "Namespace",
+                  "issuer_name": "Issuer",
+                  "Value #A": "Ready",
+                  "Value #B": "Days left",
+                  "Value #C": "Renew in"
+                }
               }
             }
           ],
           "fieldConfig": {
-            "defaults": {
-              "decimals": 0
-            }
+            "defaults": {"unit": "none", "decimals": 1, "noValue": "Unknown", "custom": {"minWidth": 62}},
+            "overrides": [
+              {"matcher": {"id": "byName", "options": "Ready"}, "properties": [{"id": "custom.width", "value": 60}]},
+              {"matcher": {"id": "byName", "options": "Days left"}, "properties": [{"id": "custom.width", "value": 82}]},
+              {"matcher": {"id": "byName", "options": "Renew in"}, "properties": [{"id": "custom.width", "value": 80}]},
+              {
+                "matcher": {"id": "byName", "options": "Namespace"},
+                "properties": [{"id": "custom.width", "value": 106}]
+              },
+              {
+                "matcher": {"id": "byName", "options": "Ready"},
+                "properties": [
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "0": {"text": "No", "color": "red", "index": 0},
+                          "1": {"text": "Yes", "color": "text", "index": 1}
+                        }
+                      }
+                    ]
+                  },
+                  {"id": "custom.cellOptions", "value": {"type": "color-text"}}
+                ]
+              },
+              {
+                "matcher": {"id": "byName", "options": "Days left"},
+                "properties": [
+                  {"id": "unit", "value": "suffix: d"},
+                  {"id": "color", "value": {"mode": "thresholds"}},
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [{"color": "red", "value": null}, {"color": "orange", "value": 7}, {"color": "text", "value": 14}]
+                    }
+                  },
+                  {"id": "custom.cellOptions", "value": {"type": "color-text"}}
+                ]
+              },
+              {"matcher": {"id": "byName", "options": "Renew in"}, "properties": [{"id": "unit", "value": "suffix: d"}]}
+            ]
           },
-          "options": {
-            "displayMode": "basic",
-            "orientation": "horizontal",
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            }
-          }
+          "options": {"showHeader": true, "cellHeight": "sm", "sortBy": [{"displayName": "Days left", "desc": false}]}
         },
         {
-          "id": 13,
-          "type": "table",
-          "title": "Hosts Missing TLS",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 9,
-            "w": 8,
-            "x": 0,
-            "y": 48
-          },
-          "targets": [
+          "id": 8,
+          "type": "row",
+          "title": "Router placement, DNS, TLS and share diagnostics",
+          "collapsed": true,
+          "gridPos": {"x": 0, "y": 21, "w": 24, "h": 1},
+          "panels": [
             {
-              "refId": "A",
-              "expr": "max by(namespace, ingress, host) ((kube_ingress_path{namespace=~\"$namespace\",host=~\"$host\"} * on(namespace, ingress) group_left(ingressclass) max by(namespace, ingress, ingressclass) (kube_ingress_info{namespace=~\"$namespace\",ingressclass=~\"$ingressclass\"})) unless on(namespace, ingress, host) label_replace(kube_ingress_tls{namespace=~\"$namespace\"}, \"host\", \"$1\", \"tls_host\", \"(.*)\"))",
-              "instant": true,
-              "format": "table",
-              "datasource": {
-                "uid": "$datasource"
+              "id": 9,
+              "type": "table",
+              "title": "Tailscale routers",
+              "gridPos": {"x": 0, "y": 22, "w": 15, "h": 7},
+              "datasource": {"type": "prometheus", "uid": "prometheus"},
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "max by (namespace, pod, node, pod_ip) (homelab:dns_router_ready)",
+                  "instant": true,
+                  "range": false,
+                  "format": "table"
+                },
+                {
+                  "refId": "B",
+                  "expr": "sum by (namespace, pod, node) (rate(container_cpu_usage_seconds_total{job=\"kubelet\",metrics_path=\"/metrics/cadvisor\",namespace=\"tailscale\",pod=~\"ts-homelab-(subnet-router|dns-backup)-.+\",container=\"tailscale\"}[5m]) * 1000) * on(namespace, pod, node) group_left(pod_ip) group by (namespace, pod, node, pod_ip) (homelab:dns_router_ready)",
+                  "instant": true,
+                  "range": false,
+                  "format": "table"
+                },
+                {
+                  "refId": "C",
+                  "expr": "sum by (namespace, pod, node) (container_memory_working_set_bytes{job=\"kubelet\",metrics_path=\"/metrics/cadvisor\",namespace=\"tailscale\",pod=~\"ts-homelab-(subnet-router|dns-backup)-.+\",container=\"tailscale\"}) * on(namespace, pod, node) group_left(pod_ip) group by (namespace, pod, node, pod_ip) (homelab:dns_router_ready)",
+                  "instant": true,
+                  "range": false,
+                  "format": "table"
+                }
+              ],
+              "transformations": [
+                {"id": "merge", "options": {}},
+                {
+                  "id": "organize",
+                  "options": {
+                    "excludeByName": {"Time": true, "__name__": true, "namespace": true},
+                    "indexByName": {"pod": 0, "node": 1, "pod_ip": 2, "Value #A": 3, "Value #B": 4, "Value #C": 5},
+                    "renameByName": {
+                      "pod": "Router",
+                      "node": "Node",
+                      "pod_ip": "Pod IP",
+                      "Value #A": "Ready",
+                      "Value #B": "CPU",
+                      "Value #C": "RAM"
+                    }
+                  }
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {"unit": "none", "decimals": 1, "noValue": "Unknown", "custom": {"minWidth": 62}},
+                "overrides": [
+                  {
+                    "matcher": {"id": "byName", "options": "Ready"},
+                    "properties": [
+                      {
+                        "id": "mappings",
+                        "value": [
+                          {
+                            "type": "value",
+                            "options": {
+                              "0": {"text": "No", "color": "red", "index": 0},
+                              "1": {"text": "Yes", "color": "text", "index": 1}
+                            }
+                          }
+                        ]
+                      },
+                      {"id": "custom.cellOptions", "value": {"type": "color-text"}}
+                    ]
+                  },
+                  {
+                    "matcher": {"id": "byName", "options": "CPU"},
+                    "properties": [{"id": "unit", "value": "suffix: m"}, {"id": "decimals", "value": 0}]
+                  },
+                  {
+                    "matcher": {"id": "byName", "options": "RAM"},
+                    "properties": [{"id": "unit", "value": "bytes"}, {"id": "decimals", "value": 1}]
+                  }
+                ]
+              },
+              "options": {"showHeader": true, "cellHeight": "sm", "sortBy": []}
+            },
+            {
+              "id": 10,
+              "type": "stat",
+              "title": "CoreDNS and issuers",
+              "gridPos": {"x": 15, "y": 22, "w": 9, "h": 7},
+              "datasource": {"type": "prometheus", "uid": "prometheus"},
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "sum(up{job=\"coredns\"} == bool 0)",
+                  "instant": true,
+                  "range": false,
+                  "legendFormat": "Scrapes down"
+                },
+                {
+                  "refId": "B",
+                  "expr": "sum(increase(coredns_dns_responses_total{rcode=\"SERVFAIL\"}[15m]))",
+                  "instant": true,
+                  "range": false,
+                  "legendFormat": "SERVFAIL · 15m"
+                },
+                {
+                  "refId": "C",
+                  "expr": "sum(certmanager_clusterissuer_ready_status{condition=\"True\"} == bool 0) and on() (max(up{job=\"cert-manager\"}) == 1)",
+                  "instant": true,
+                  "range": false,
+                  "legendFormat": "Issuers unready"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "color": {"mode": "thresholds"},
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [{"color": "text", "value": null}, {"color": "orange", "value": 1}, {"color": "red", "value": 2}]
+                  },
+                  "unit": "none",
+                  "decimals": 0,
+                  "noValue": "Unknown"
+                },
+                "overrides": []
+              },
+              "options": {
+                "colorMode": "value",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "orientation": "auto",
+                "textMode": "value_and_name",
+                "reduceOptions": {"calcs": ["last"], "values": false}
+              }
+            },
+            {
+              "id": 11,
+              "type": "timeseries",
+              "title": "Share decisions · 1h",
+              "gridPos": {"x": 0, "y": 29, "w": 12, "h": 7},
+              "datasource": {"type": "prometheus", "uid": "prometheus"},
+              "links": [
+                {
+                  "title": "Public access",
+                  "type": "link",
+                  "url": "https://controlpanel.${BASE_DOMAIN}/#exposure",
+                  "keepTime": false,
+                  "targetBlank": false
+                }
+              ],
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "sum(increase(exposure_control_share_allowed_total[1h]))",
+                  "instant": false,
+                  "range": true,
+                  "legendFormat": "Allowed",
+                  "interval": "1m"
+                },
+                {
+                  "refId": "B",
+                  "expr": "sum(increase(exposure_control_share_denied_auth_total[1h]))",
+                  "instant": false,
+                  "range": true,
+                  "legendFormat": "Auth denied",
+                  "interval": "1m"
+                },
+                {
+                  "refId": "C",
+                  "expr": "sum(increase(exposure_control_share_denied_rate_limited_total[1h]))",
+                  "instant": false,
+                  "range": true,
+                  "legendFormat": "Rate limited",
+                  "interval": "1m"
+                },
+                {
+                  "refId": "D",
+                  "expr": "sum(increase(exposure_control_share_denied_disabled_total[1h]))",
+                  "instant": false,
+                  "range": true,
+                  "legendFormat": "Disabled",
+                  "interval": "1m"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "decimals": 1,
+                  "noValue": "Unknown",
+                  "custom": {"lineWidth": 1, "fillOpacity": 5, "spanNulls": false, "showPoints": "never", "axisBorderShow": false}
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {"showLegend": true, "displayMode": "list", "placement": "bottom"},
+                "tooltip": {"mode": "multi", "sort": "desc"}
+              }
+            },
+            {
+              "id": 12,
+              "type": "timeseries",
+              "title": "Share changes and reconciliation · 1h",
+              "gridPos": {"x": 12, "y": 29, "w": 12, "h": 7},
+              "datasource": {"type": "prometheus", "uid": "prometheus"},
+              "links": [
+                {
+                  "title": "Public access",
+                  "type": "link",
+                  "url": "https://controlpanel.${BASE_DOMAIN}/#exposure",
+                  "keepTime": false,
+                  "targetBlank": false
+                }
+              ],
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "sum(increase(exposure_control_enable_total[1h]))",
+                  "instant": false,
+                  "range": true,
+                  "legendFormat": "Enabled",
+                  "interval": "1m"
+                },
+                {
+                  "refId": "B",
+                  "expr": "sum(increase(exposure_control_disable_total[1h]))",
+                  "instant": false,
+                  "range": true,
+                  "legendFormat": "Disabled",
+                  "interval": "1m"
+                },
+                {
+                  "refId": "C",
+                  "expr": "sum(increase(exposure_control_expired_disable_total[1h]))",
+                  "instant": false,
+                  "range": true,
+                  "legendFormat": "Expired",
+                  "interval": "1m"
+                },
+                {
+                  "refId": "D",
+                  "expr": "sum(increase(exposure_control_emergency_disable_total[1h]))",
+                  "instant": false,
+                  "range": true,
+                  "legendFormat": "Emergency",
+                  "interval": "1m"
+                },
+                {
+                  "refId": "E",
+                  "expr": "sum(increase(exposure_control_reconcile_errors_total[1h]))",
+                  "instant": false,
+                  "range": true,
+                  "legendFormat": "Reconcile errors",
+                  "interval": "1m"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "decimals": 1,
+                  "noValue": "Unknown",
+                  "custom": {"lineWidth": 1, "fillOpacity": 5, "spanNulls": false, "showPoints": "never", "axisBorderShow": false}
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {"showLegend": true, "displayMode": "list", "placement": "bottom"},
+                "tooltip": {"mode": "multi", "sort": "desc"}
+              }
+            },
+            {
+              "id": 13,
+              "type": "table",
+              "title": "Ingress hosts without a matching TLS entry",
+              "gridPos": {"x": 0, "y": 36, "w": 12, "h": 8},
+              "datasource": {"type": "prometheus", "uid": "prometheus"},
+              "description": "Exact match between the Ingress path host and TLS host. Certificate health is evaluated separately.",
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "(max by (namespace, ingress, host) (kube_ingress_path unless on(namespace, ingress, host) label_replace(kube_ingress_tls, \"host\", \"$1\", \"tls_host\", \"(.+)\"))) or on() label_replace((count(kube_ingress_path) and on() (max(up{job=\"kube-state-metrics\"}) == 1)) * 0, \"host\", \"All hosts covered\", \"\", \"\")",
+                  "instant": true,
+                  "range": false,
+                  "format": "table"
+                }
+              ],
+              "transformations": [
+                {
+                  "id": "organize",
+                  "options": {
+                    "excludeByName": {"Time": true, "__name__": true, "Value": true},
+                    "indexByName": {"host": 0, "namespace": 1, "ingress": 2},
+                    "renameByName": {"host": "Host", "namespace": "Namespace", "ingress": "Ingress"}
+                  }
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {"unit": "none", "decimals": 1, "noValue": "Unknown", "custom": {"minWidth": 62}},
+                "overrides": []
+              },
+              "options": {"showHeader": true, "cellHeight": "sm", "sortBy": []}
+            },
+            {
+              "id": 14,
+              "type": "state-timeline",
+              "title": "Cloudflare · public site checks",
+              "gridPos": {"x": 12, "y": 36, "w": 12, "h": 8},
+              "datasource": {"type": "prometheus", "uid": "prometheus"},
+              "links": [
+                {
+                  "title": "Gatus",
+                  "type": "link",
+                  "url": "https://gatus.${BASE_DOMAIN}",
+                  "keepTime": false,
+                  "targetBlank": false
+                }
+              ],
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "min by (name) (homelab:gatus_check_success{group=\"Public sites\"})",
+                  "instant": false,
+                  "range": true,
+                  "legendFormat": "{{name}}",
+                  "interval": "1m"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "decimals": 0,
+                  "noValue": "Unknown",
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "0": {"text": "Failed", "color": "red", "index": 0},
+                        "1": {"text": "Passing", "color": "#42596B", "index": 1}
+                      }
+                    }
+                  ],
+                  "custom": {"spanNulls": false, "fillOpacity": 88, "lineWidth": 0},
+                  "color": {"mode": "thresholds"},
+                  "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "#42596B", "value": 1}]}
+                },
+                "overrides": []
+              },
+              "options": {
+                "showValue": "never",
+                "mergeValues": true,
+                "rowHeight": 0.75,
+                "alignValue": "center",
+                "legend": {"showLegend": false},
+                "tooltip": {"mode": "single"}
               }
             }
-          ],
-          "options": {
-            "showHeader": true
-          }
-        },
-        {
-          "id": 14,
-          "type": "table",
-          "title": "Ingress Host Inventory",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 9,
-            "w": 8,
-            "x": 8,
-            "y": 48
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "max by(namespace, ingress, ingressclass, host, service_name, service_port, path) (kube_ingress_path{namespace=~\"$namespace\",host=~\"$host\"} * on(namespace, ingress) group_left(ingressclass) max by(namespace, ingress, ingressclass) (kube_ingress_info{namespace=~\"$namespace\",ingressclass=~\"$ingressclass\"}))",
-              "instant": true,
-              "format": "table",
-              "datasource": {
-                "uid": "$datasource"
-              }
-            }
-          ],
-          "options": {
-            "showHeader": true
-          }
-        },
-        {
-          "id": 15,
-          "type": "table",
-          "title": "Access Endpoints",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 9,
-            "w": 8,
-            "x": 16,
-            "y": 48
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "max by(namespace, service, load_balancer_ip, external_name, external_traffic_policy) (kube_service_info{namespace=~\"default|ingress-nginx|monitoring|public-edge\",load_balancer_ip!=\"\"} or kube_service_info{namespace=~\"default|ingress-nginx|monitoring|public-edge\",external_name!=\"\"})",
-              "instant": true,
-              "format": "table",
-              "datasource": {
-                "uid": "$datasource"
-              }
-            }
-          ],
-          "options": {
-            "showHeader": true
-          }
+          ]
         }
       ]
     }

@@ -5,6 +5,8 @@ kind: ConfigMap
 metadata:
   name: grafana-dashboard-node-capacity-overview
   namespace: monitoring
+  annotations:
+    grafana_folder: Operations
   labels:
     grafana_dashboard: "1"
     app.kubernetes.io/name: node-capacity-overview
@@ -12,783 +14,966 @@ data:
   node-capacity-overview.json: |
     {
       "uid": "node-capacity-overview",
-      "title": "Node Capacity Overview",
+      "title": "Workloads",
       "timezone": "browser",
       "schemaVersion": 41,
-      "version": 1,
+      "version": 2,
+      "editable": false,
       "refresh": "1m",
-      "tags": ["nodes", "cpu", "memory", "capacity", "homelab"],
-      "time": {
-        "from": "now-24h",
-        "to": "now"
-      },
-      "annotations": {
-        "list": [
-          {
-            "builtIn": 1,
-            "datasource": {
-              "type": "datasource",
-              "uid": "grafana"
-            },
-            "enable": true,
-            "hide": true,
-            "iconColor": "rgba(0, 211, 255, 1)",
-            "name": "Annotations & Alerts",
-            "type": "dashboard"
-          }
-        ]
-      },
+      "time": {"from": "now-24h", "to": "now"},
+      "tags": ["homelab", "capacity", "flux", "tuning"],
+      "links": [
+        {
+          "title": "Control Room",
+          "type": "link",
+          "url": "/d/homelab-control-room",
+          "keepTime": true,
+          "targetBlank": false
+        },
+        {
+          "title": "Activity",
+          "type": "link",
+          "url": "https://controlpanel.${BASE_DOMAIN}/#activity",
+          "keepTime": false,
+          "targetBlank": false
+        },
+        {
+          "title": "Tuning",
+          "type": "link",
+          "url": "https://controlpanel.${BASE_DOMAIN}/#tuning",
+          "keepTime": false,
+          "targetBlank": false
+        },
+        {
+          "title": "Pulse",
+          "type": "link",
+          "url": "https://controlpanel.${BASE_DOMAIN}/#pulse",
+          "keepTime": false,
+          "targetBlank": false
+        },
+        {
+          "title": "API server",
+          "type": "link",
+          "url": "/d/09ec8aa1e996d6ffcd6817bbaff4db1b",
+          "keepTime": true,
+          "targetBlank": false
+        }
+      ],
       "templating": {
         "list": [
-          {
-            "name": "datasource",
-            "type": "datasource",
-            "query": "prometheus",
-            "current": {
-              "text": "Prometheus",
-              "value": "prometheus"
-            },
-            "refresh": 1
-          },
           {
             "name": "node",
             "label": "Node",
             "type": "query",
-            "datasource": {
-              "uid": "$datasource"
-            },
-            "query": {
-              "query": "label_values(homelab:node_host_cpu_utilization:ratio, node)",
-              "refId": "NodeVariableQuery"
-            },
+            "datasource": {"type": "prometheus", "uid": "prometheus"},
+            "query": {"query": "label_values(kube_node_info, node)", "refId": "nodeQuery"},
+            "refresh": 2,
+            "sort": 1,
             "multi": true,
             "includeAll": true,
             "allValue": ".*",
-            "current": {
-              "selected": true,
-              "text": "All",
-              "value": ".*"
-            },
-            "refresh": 2
+            "current": {"text": "All", "value": "$__all"}
           },
           {
             "name": "namespace",
             "label": "Namespace",
             "type": "query",
-            "datasource": {
-              "uid": "$datasource"
-            },
-            "query": {
-              "query": "label_values(kube_pod_info{node=~\"$node\"}, namespace)",
-              "refId": "NamespaceVariableQuery"
-            },
+            "datasource": {"type": "prometheus", "uid": "prometheus"},
+            "query": {"query": "label_values(kube_pod_info{node=~\"$node\"}, namespace)", "refId": "namespaceQuery"},
+            "refresh": 2,
+            "sort": 1,
             "multi": true,
             "includeAll": true,
             "allValue": ".*",
-            "current": {
-              "selected": true,
-              "text": "All",
-              "value": ".*"
-            },
-            "refresh": 2
+            "current": {"text": "All", "value": "$__all"}
           },
           {
             "name": "workload",
             "label": "Workload",
             "type": "query",
-            "datasource": {
-              "uid": "$datasource"
-            },
+            "datasource": {"type": "prometheus", "uid": "prometheus"},
             "query": {
               "query": "label_values(namespace_workload_pod:kube_pod_owner:relabel{namespace=~\"$namespace\"}, workload)",
-              "refId": "WorkloadVariableQuery"
+              "refId": "workloadQuery"
             },
+            "refresh": 2,
+            "sort": 1,
             "multi": true,
             "includeAll": true,
             "allValue": ".*",
-            "current": {
-              "selected": true,
-              "text": "All",
-              "value": ".*"
-            },
-            "refresh": 2
+            "current": {"text": "All", "value": "$__all"}
           },
           {
             "name": "pod",
             "label": "Pod",
             "type": "query",
-            "datasource": {
-              "uid": "$datasource"
-            },
+            "datasource": {"type": "prometheus", "uid": "prometheus"},
             "query": {
-              "query": "label_values(kube_pod_info{node=~\"$node\",namespace=~\"$namespace\"}, pod)",
-              "refId": "PodVariableQuery"
+              "query": "label_values(kube_pod_info{namespace=~\"$namespace\",node=~\"$node\"}, pod)",
+              "refId": "podQuery"
             },
+            "refresh": 2,
+            "sort": 1,
             "multi": true,
             "includeAll": true,
             "allValue": ".*",
-            "current": {
-              "selected": true,
-              "text": "All",
-              "value": ".*"
-            },
-            "refresh": 2
+            "current": {"text": "All", "value": "$__all"}
           }
         ]
       },
       "panels": [
         {
           "id": 1,
-          "type": "text",
-          "title": "Notes",
-          "gridPos": {
-            "h": 4,
-            "w": 24,
-            "x": 0,
-            "y": 0
+          "type": "table",
+          "title": "Node capacity · CPU in millicores",
+          "gridPos": {"x": 0, "y": 0, "w": 24, "h": 5},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "Host usage uses physical capacity. Requests use allocatable resources. Advisor free CPU includes proposed increases and excludes downsize credits. Spare subtracts the per-node rollout and job reserve. Preflight data expires after 15 minutes.",
+          "links": [
+            {
+              "title": "Tuning",
+              "type": "link",
+              "url": "https://controlpanel.${BASE_DOMAIN}/#tuning",
+              "keepTime": false,
+              "targetBlank": false
+            }
+          ],
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "max by (node) (homelab:node_host_cpu_utilization:ratio{node=~\"$node\"})",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            },
+            {
+              "refId": "B",
+              "expr": "max by (node) (homelab:node_requested_cpu_utilization:ratio{node=~\"$node\"})",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            },
+            {
+              "refId": "C",
+              "expr": "max by (node) (homelab:node_host_memory_utilization:ratio{node=~\"$node\"})",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            },
+            {
+              "refId": "D",
+              "expr": "max by (node) (homelab:node_requested_memory_utilization:ratio{node=~\"$node\"})",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            },
+            {
+              "refId": "E",
+              "expr": "max by (node) (resource_advisor_apply_cpu_headroom_free_m{node=~\"$node\"}) and on() ((time() - max(resource_advisor_apply_preflight_generated_timestamp_seconds)) >= 0 and (time() - max(resource_advisor_apply_preflight_generated_timestamp_seconds)) < 900)",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            },
+            {
+              "refId": "F",
+              "expr": "max by (node) (resource_advisor_apply_cpu_headroom_required_m{node=~\"$node\"}) and on() ((time() - max(resource_advisor_apply_preflight_generated_timestamp_seconds)) >= 0 and (time() - max(resource_advisor_apply_preflight_generated_timestamp_seconds)) < 900)",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            },
+            {
+              "refId": "G",
+              "expr": "(max by (node) (resource_advisor_apply_cpu_headroom_free_m{node=~\"$node\"}) - max by (node) (resource_advisor_apply_cpu_headroom_required_m{node=~\"$node\"})) and on() ((time() - max(resource_advisor_apply_preflight_generated_timestamp_seconds)) >= 0 and (time() - max(resource_advisor_apply_preflight_generated_timestamp_seconds)) < 900)",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            }
+          ],
+          "transformations": [
+            {"id": "merge", "options": {}},
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {"Time": true, "__name__": true},
+                "indexByName": {
+                  "node": 0,
+                  "Value #A": 1,
+                  "Value #B": 2,
+                  "Value #C": 3,
+                  "Value #D": 4,
+                  "Value #E": 5,
+                  "Value #F": 6,
+                  "Value #G": 7
+                },
+                "renameByName": {
+                  "node": "Node",
+                  "Value #A": "CPU used",
+                  "Value #B": "CPU req.",
+                  "Value #C": "RAM used",
+                  "Value #D": "RAM req.",
+                  "Value #E": "Free",
+                  "Value #F": "Reserve",
+                  "Value #G": "Spare"
+                }
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {"unit": "none", "decimals": 1, "noValue": "Unknown", "custom": {"minWidth": 62}},
+            "overrides": [
+              {"matcher": {"id": "byName", "options": "Node"}, "properties": [{"id": "custom.width", "value": 140}]},
+              {
+                "matcher": {"id": "byName", "options": "CPU used"},
+                "properties": [
+                  {"id": "unit", "value": "percentunit"},
+                  {"id": "decimals", "value": 0},
+                  {"id": "color", "value": {"mode": "thresholds"}},
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {"color": "text", "value": null},
+                        {"color": "orange", "value": 0.8},
+                        {"color": "red", "value": 0.9}
+                      ]
+                    }
+                  },
+                  {"id": "custom.cellOptions", "value": {"type": "color-text"}}
+                ]
+              },
+              {
+                "matcher": {"id": "byName", "options": "CPU req."},
+                "properties": [
+                  {"id": "unit", "value": "percentunit"},
+                  {"id": "decimals", "value": 0},
+                  {"id": "color", "value": {"mode": "thresholds"}},
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {"color": "text", "value": null},
+                        {"color": "orange", "value": 0.8},
+                        {"color": "red", "value": 0.9}
+                      ]
+                    }
+                  },
+                  {"id": "custom.cellOptions", "value": {"type": "color-text"}}
+                ]
+              },
+              {
+                "matcher": {"id": "byName", "options": "RAM used"},
+                "properties": [
+                  {"id": "unit", "value": "percentunit"},
+                  {"id": "decimals", "value": 0},
+                  {"id": "color", "value": {"mode": "thresholds"}},
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {"color": "text", "value": null},
+                        {"color": "orange", "value": 0.8},
+                        {"color": "red", "value": 0.9}
+                      ]
+                    }
+                  },
+                  {"id": "custom.cellOptions", "value": {"type": "color-text"}}
+                ]
+              },
+              {
+                "matcher": {"id": "byName", "options": "RAM req."},
+                "properties": [
+                  {"id": "unit", "value": "percentunit"},
+                  {"id": "decimals", "value": 0},
+                  {"id": "color", "value": {"mode": "thresholds"}},
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {"color": "text", "value": null},
+                        {"color": "orange", "value": 0.8},
+                        {"color": "red", "value": 0.9}
+                      ]
+                    }
+                  },
+                  {"id": "custom.cellOptions", "value": {"type": "color-text"}}
+                ]
+              },
+              {"matcher": {"id": "byName", "options": "Free"}, "properties": [{"id": "decimals", "value": 0}]},
+              {"matcher": {"id": "byName", "options": "Reserve"}, "properties": [{"id": "decimals", "value": 0}]},
+              {
+                "matcher": {"id": "byName", "options": "Spare"},
+                "properties": [
+                  {"id": "decimals", "value": 0},
+                  {"id": "color", "value": {"mode": "thresholds"}},
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {"color": "red", "value": null},
+                        {"color": "orange", "value": 0},
+                        {"color": "text", "value": 150}
+                      ]
+                    }
+                  },
+                  {"id": "custom.cellOptions", "value": {"type": "color-text"}}
+                ]
+              }
+            ]
           },
-          "options": {
-            "mode": "markdown",
-            "content": "Top panels use whole-host kubelet `/metrics/resource` metrics for CPU and RAM. Drilldown panels use pod metrics joined with workload owner labels. `Workload` is the owning Deployment/StatefulSet/DaemonSet rather than a Kubernetes `Service` object, because pod resource usage attaches cleanly to workloads, not to services."
-          }
+          "options": {"showHeader": true, "cellHeight": "sm", "sortBy": [{"displayName": "Spare", "desc": false}]}
         },
         {
           "id": 2,
           "type": "stat",
-          "title": "Selected Scope RAM Used",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 5,
-            "w": 4,
-            "x": 0,
-            "y": 4
-          },
+          "title": "Cluster · last hour",
+          "gridPos": {"x": 0, "y": 5, "w": 14, "h": 4},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "Cluster-wide. Restarts are estimates. OOM counts restarted containers whose latest termination reason is OOMKilled. Pending includes Unknown phases.",
+          "links": [
+            {
+              "title": "Activity",
+              "type": "link",
+              "url": "https://controlpanel.${BASE_DOMAIN}/#activity",
+              "keepTime": false,
+              "targetBlank": false
+            }
+          ],
           "targets": [
             {
               "refId": "A",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "expr": "sum(homelab:node_host_memory_working_set_bytes{node=~\"$node\"})",
-              "instant": true
+              "expr": "sum(increase(kube_pod_container_status_restarts_total[1h])) and on() (max(up{job=\"kube-state-metrics\"}) == 1)",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Restarts"
+            },
+            {
+              "refId": "B",
+              "expr": "(count((sum by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total[1h])) > 0) and on (namespace, pod, container) (max by (namespace, pod, container) (kube_pod_container_status_last_terminated_reason{reason=\"OOMKilled\"}) == 1)) or on() sum(increase(kube_pod_container_status_restarts_total[1h])) * 0) and on() (max(up{job=\"kube-state-metrics\"}) == 1)",
+              "instant": true,
+              "range": false,
+              "legendFormat": "OOM containers"
+            },
+            {
+              "refId": "C",
+              "expr": "sum(kube_pod_status_phase{phase=~\"Pending|Unknown\"}) and on() (max(up{job=\"kube-state-metrics\"}) == 1)",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Pending now"
+            },
+            {
+              "refId": "D",
+              "expr": "(count(max by (kind, exported_namespace, name) (flux_resource_info{ready!=\"True\"} or flux_resource_info{suspended=\"True\"})) or on() count(flux_resource_info) * 0) and on() (max(up{job=\"flux-operator\"}) == 1)",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Flux issues"
             }
           ],
           "fieldConfig": {
             "defaults": {
-              "unit": "bytes",
-              "decimals": 1
-            }
+              "color": {"mode": "thresholds"},
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [{"color": "text", "value": null}, {"color": "orange", "value": 1}, {"color": "red", "value": 2}]
+              },
+              "unit": "none",
+              "decimals": 0,
+              "noValue": "Unknown"
+            },
+            "overrides": [
+              {
+                "matcher": {"id": "byName", "options": "Restarts"},
+                "properties": [
+                  {"id": "color", "value": {"mode": "thresholds"}},
+                  {"id": "thresholds", "value": {"mode": "absolute", "steps": [{"color": "text", "value": null}]}}
+                ]
+              }
+            ]
           },
           "options": {
             "colorMode": "value",
             "graphMode": "none",
-            "justifyMode": "auto",
+            "justifyMode": "center",
             "orientation": "auto",
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            }
+            "textMode": "value_and_name",
+            "reduceOptions": {"calcs": ["last"], "values": false}
           }
         },
         {
           "id": 3,
           "type": "stat",
-          "title": "Selected Scope RAM Total",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 5,
-            "w": 4,
-            "x": 4,
-            "y": 4
-          },
+          "title": "Resource Advisor",
+          "gridPos": {"x": 14, "y": 5, "w": 10, "h": 4},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "Selected changes are proposals from the current preflight. Inspect Tuning for exclusions and PR state.",
+          "links": [
+            {
+              "title": "Tuning",
+              "type": "link",
+              "url": "https://controlpanel.${BASE_DOMAIN}/#tuning",
+              "keepTime": false,
+              "targetBlank": false
+            }
+          ],
           "targets": [
             {
               "refId": "A",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "expr": "sum(machine_memory_bytes{job=\"kubelet\",metrics_path=\"/metrics/cadvisor\",node=~\"$node\"})",
-              "instant": true
+              "expr": "max(resource_advisor_recommendations_total)",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Recommended"
+            },
+            {
+              "refId": "B",
+              "expr": "max(resource_advisor_apply_preflight_selected_total) and on() ((time() - max(resource_advisor_apply_preflight_generated_timestamp_seconds)) >= 0 and (time() - max(resource_advisor_apply_preflight_generated_timestamp_seconds)) < 900)",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Selected"
+            },
+            {
+              "refId": "C",
+              "expr": "time() - max(resource_advisor_apply_preflight_generated_timestamp_seconds)",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Plan age"
             }
           ],
           "fieldConfig": {
             "defaults": {
-              "unit": "bytes",
-              "decimals": 1
-            }
+              "color": {"mode": "thresholds"},
+              "thresholds": {"mode": "absolute", "steps": [{"color": "text", "value": null}]},
+              "unit": "none",
+              "decimals": 0,
+              "noValue": "Unknown"
+            },
+            "overrides": [
+              {
+                "matcher": {"id": "byName", "options": "Plan age"},
+                "properties": [
+                  {"id": "unit", "value": "s"},
+                  {"id": "color", "value": {"mode": "thresholds"}},
+                  {
+                    "id": "thresholds",
+                    "value": {"mode": "absolute", "steps": [{"color": "text", "value": null}, {"color": "orange", "value": 900}]}
+                  }
+                ]
+              }
+            ]
           },
           "options": {
             "colorMode": "value",
             "graphMode": "none",
-            "justifyMode": "auto",
+            "justifyMode": "center",
             "orientation": "auto",
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            }
+            "textMode": "value_and_name",
+            "reduceOptions": {"calcs": ["last"], "values": false}
           }
         },
         {
           "id": 4,
-          "type": "stat",
-          "title": "Selected Scope RAM %",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 5,
-            "w": 4,
-            "x": 8,
-            "y": 4
-          },
+          "type": "timeseries",
+          "title": "Host CPU · 5m average",
+          "gridPos": {"x": 0, "y": 9, "w": 12, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
           "targets": [
             {
               "refId": "A",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "expr": "sum(homelab:node_host_memory_working_set_bytes{node=~\"$node\"}) / sum(machine_memory_bytes{job=\"kubelet\",metrics_path=\"/metrics/cadvisor\",node=~\"$node\"})",
-              "instant": true
+              "expr": "max by (node) (homelab:node_host_cpu_utilization:ratio{node=~\"$node\"})",
+              "instant": false,
+              "range": true,
+              "legendFormat": "{{node}}",
+              "interval": "2m"
             }
           ],
           "fieldConfig": {
             "defaults": {
               "unit": "percentunit",
               "decimals": 1,
-              "min": 0,
-              "max": 1,
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  },
-                  {
-                    "color": "orange",
-                    "value": 0.7
-                  },
-                  {
-                    "color": "red",
-                    "value": 0.85
-                  }
-                ]
-              }
-            }
+              "noValue": "Unknown",
+              "custom": {"lineWidth": 1, "fillOpacity": 5, "spanNulls": false, "showPoints": "never", "axisBorderShow": false},
+              "min": 0
+            },
+            "overrides": []
           },
           "options": {
-            "colorMode": "value",
-            "graphMode": "none",
-            "justifyMode": "auto",
-            "orientation": "auto",
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            }
+            "legend": {"showLegend": true, "displayMode": "list", "placement": "bottom"},
+            "tooltip": {"mode": "multi", "sort": "desc"}
           }
         },
         {
           "id": 5,
-          "type": "stat",
-          "title": "Selected Scope CPU Used",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 5,
-            "w": 4,
-            "x": 12,
-            "y": 4
-          },
+          "type": "timeseries",
+          "title": "Host memory · working set",
+          "gridPos": {"x": 12, "y": 9, "w": 12, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
           "targets": [
             {
               "refId": "A",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "expr": "sum(homelab:node_host_cpu_usage_cores:rate5m{node=~\"$node\"})",
-              "instant": true
+              "expr": "max by (node) (homelab:node_host_memory_utilization:ratio{node=~\"$node\"})",
+              "instant": false,
+              "range": true,
+              "legendFormat": "{{node}}",
+              "interval": "2m"
             }
           ],
           "fieldConfig": {
             "defaults": {
-              "unit": "cores",
-              "decimals": 2
-            }
+              "unit": "percentunit",
+              "decimals": 1,
+              "noValue": "Unknown",
+              "custom": {"lineWidth": 1, "fillOpacity": 5, "spanNulls": false, "showPoints": "never", "axisBorderShow": false},
+              "min": 0
+            },
+            "overrides": []
           },
           "options": {
-            "colorMode": "value",
-            "graphMode": "none",
-            "justifyMode": "auto",
-            "orientation": "auto",
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            }
+            "legend": {"showLegend": true, "displayMode": "list", "placement": "bottom"},
+            "tooltip": {"mode": "multi", "sort": "desc"}
           }
         },
         {
           "id": 6,
-          "type": "stat",
-          "title": "Selected Scope CPU Total",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 5,
-            "w": 4,
-            "x": 16,
-            "y": 4
-          },
+          "type": "table",
+          "title": "Workloads · selected pods, restarts over 24h",
+          "gridPos": {"x": 0, "y": 16, "w": 15, "h": 9},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "Groups current pods by owner. Select a workload name for container, quota and network diagnostics. CPU is a five-minute average.",
           "targets": [
             {
               "refId": "A",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "expr": "sum(machine_cpu_cores{job=\"kubelet\",metrics_path=\"/metrics/cadvisor\",node=~\"$node\"})",
-              "instant": true
+              "expr": "sum by (namespace, workload, workload_type) (max by (namespace, pod) (1000 * rate(pod_cpu_usage_seconds_total{job=\"kubelet\",metrics_path=\"/metrics/resource\",namespace=~\"$namespace\",pod=~\"$pod\"}[5m])) * on (namespace, pod) group_left (node, workload, workload_type) (max by (namespace, pod, node) (kube_pod_info{namespace=~\"$namespace\",pod=~\"$pod\",node=~\"$node\"}) * on (namespace, pod) group_left (workload, workload_type) max by (namespace, pod, workload, workload_type) (namespace_workload_pod:kube_pod_owner:relabel{namespace=~\"$namespace\",workload=~\"$workload\"})))",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            },
+            {
+              "refId": "B",
+              "expr": "sum by (namespace, workload, workload_type) (max by (namespace, pod) (pod_memory_working_set_bytes{job=\"kubelet\",metrics_path=\"/metrics/resource\",namespace=~\"$namespace\",pod=~\"$pod\"}) * on (namespace, pod) group_left (node, workload, workload_type) (max by (namespace, pod, node) (kube_pod_info{namespace=~\"$namespace\",pod=~\"$pod\",node=~\"$node\"}) * on (namespace, pod) group_left (workload, workload_type) max by (namespace, pod, workload, workload_type) (namespace_workload_pod:kube_pod_owner:relabel{namespace=~\"$namespace\",workload=~\"$workload\"})))",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            },
+            {
+              "refId": "C",
+              "expr": "sum by (namespace, workload, workload_type) (max by (namespace, pod) (sum by (namespace, pod) (increase(kube_pod_container_status_restarts_total{namespace=~\"$namespace\",pod=~\"$pod\"}[24h]))) * on (namespace, pod) group_left (node, workload, workload_type) (max by (namespace, pod, node) (kube_pod_info{namespace=~\"$namespace\",pod=~\"$pod\",node=~\"$node\"}) * on (namespace, pod) group_left (workload, workload_type) max by (namespace, pod, workload, workload_type) (namespace_workload_pod:kube_pod_owner:relabel{namespace=~\"$namespace\",workload=~\"$workload\"})))",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            }
+          ],
+          "transformations": [
+            {"id": "merge", "options": {}},
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {"Time": true, "__name__": true},
+                "indexByName": {"namespace": 0, "workload": 1, "workload_type": 2, "Value #A": 3, "Value #B": 4, "Value #C": 5},
+                "renameByName": {
+                  "namespace": "Namespace",
+                  "workload": "Workload",
+                  "workload_type": "Kind",
+                  "Value #A": "CPU",
+                  "Value #B": "RAM",
+                  "Value #C": "Restarts"
+                }
+              }
             }
           ],
           "fieldConfig": {
-            "defaults": {
-              "unit": "cores",
-              "decimals": 0
-            }
+            "defaults": {"unit": "none", "decimals": 1, "noValue": "Unknown", "custom": {"minWidth": 62}},
+            "overrides": [
+              {
+                "matcher": {"id": "byName", "options": "CPU"},
+                "properties": [{"id": "unit", "value": "suffix: m"}, {"id": "decimals", "value": 0}]
+              },
+              {
+                "matcher": {"id": "byName", "options": "RAM"},
+                "properties": [{"id": "unit", "value": "bytes"}, {"id": "decimals", "value": 1}]
+              },
+              {
+                "matcher": {"id": "byName", "options": "Restarts"},
+                "properties": [
+                  {"id": "decimals", "value": 0},
+                  {"id": "color", "value": {"mode": "thresholds"}},
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [{"color": "text", "value": null}, {"color": "orange", "value": 1}, {"color": "red", "value": 3}]
+                    }
+                  },
+                  {"id": "custom.cellOptions", "value": {"type": "color-text"}}
+                ]
+              },
+              {
+                "matcher": {"id": "byName", "options": "Workload"},
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "title": "Workload details",
+                        "url": "/d/a164a7f0339f99e89cea5cb47e9be617?from=$${__from}&to=$${__to}&var-namespace=$${__data.fields[\"Namespace\"]}&var-type=$${__data.fields[\"Kind\"]}&var-workload=$${__data.fields[\"Workload\"]}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {"matcher": {"id": "byName", "options": "CPU"}, "properties": [{"id": "custom.width", "value": 65}]},
+              {"matcher": {"id": "byName", "options": "RAM"}, "properties": [{"id": "custom.width", "value": 90}]},
+              {"matcher": {"id": "byName", "options": "Restarts"}, "properties": [{"id": "custom.width", "value": 83}]},
+              {"matcher": {"id": "byName", "options": "Kind"}, "properties": [{"id": "custom.width", "value": 98}]},
+              {
+                "matcher": {"id": "byName", "options": "Namespace"},
+                "properties": [{"id": "custom.width", "value": 107}]
+              }
+            ]
           },
-          "options": {
-            "colorMode": "value",
-            "graphMode": "none",
-            "justifyMode": "auto",
-            "orientation": "auto",
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            }
-          }
+          "options": {"showHeader": true, "cellHeight": "sm", "sortBy": [{"displayName": "RAM", "desc": true}]}
         },
         {
           "id": 7,
-          "type": "stat",
-          "title": "Selected Scope CPU %",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 5,
-            "w": 4,
-            "x": 20,
-            "y": 4
-          },
+          "type": "table",
+          "title": "Flux · stalled or suspended",
+          "gridPos": {"x": 15, "y": 16, "w": 9, "h": 9},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "Unfiltered Flux inventory, including source and image controllers. Activity shows commits and rollout status.",
+          "links": [
+            {
+              "title": "Activity",
+              "type": "link",
+              "url": "https://controlpanel.${BASE_DOMAIN}/#activity",
+              "keepTime": false,
+              "targetBlank": false
+            }
+          ],
           "targets": [
             {
               "refId": "A",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "expr": "sum(homelab:node_host_cpu_usage_cores:rate5m{node=~\"$node\"}) / sum(machine_cpu_cores{job=\"kubelet\",metrics_path=\"/metrics/cadvisor\",node=~\"$node\"})",
-              "instant": true
+              "expr": "(max by (name, reason, suspended) (label_join((flux_resource_info{ready!=\"True\"} or flux_resource_info{suspended=\"True\"}), \"name\", \"/\", \"exported_namespace\", \"kind\", \"name\")) and on() (max(up{job=\"flux-operator\"}) == 1)) or on() label_replace((count(flux_resource_info) and on() (max(up{job=\"flux-operator\"}) == 1)) * 0, \"name\", \"All ready\", \"\", \"\")",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            }
+          ],
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {"Time": true, "__name__": true, "Value": true},
+                "indexByName": {"name": 0, "reason": 1, "suspended": 2},
+                "renameByName": {"name": "Object", "reason": "Reason", "suspended": "Paused"}
+              }
             }
           ],
           "fieldConfig": {
-            "defaults": {
-              "unit": "percentunit",
-              "decimals": 1,
-              "min": 0,
-              "max": 1,
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  },
-                  {
-                    "color": "orange",
-                    "value": 0.6
-                  },
-                  {
-                    "color": "red",
-                    "value": 0.8
-                  }
-                ]
-              }
-            }
+            "defaults": {"unit": "none", "decimals": 1, "noValue": "Unknown", "custom": {"minWidth": 62}},
+            "overrides": [{"matcher": {"id": "byName", "options": "Paused"}, "properties": [{"id": "custom.width", "value": 70}]}]
           },
-          "options": {
-            "colorMode": "value",
-            "graphMode": "none",
-            "justifyMode": "auto",
-            "orientation": "auto",
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            }
-          }
+          "options": {"showHeader": true, "cellHeight": "sm", "sortBy": []}
         },
         {
           "id": 8,
-          "type": "bargauge",
-          "title": "Host RAM Utilization by Node",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 7,
-            "w": 12,
-            "x": 0,
-            "y": 9
-          },
-          "targets": [
+          "type": "row",
+          "title": "Pod placement, restarts and delivery",
+          "collapsed": true,
+          "gridPos": {"x": 0, "y": 25, "w": 24, "h": 1},
+          "panels": [
             {
-              "refId": "A",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "expr": "homelab:node_host_memory_utilization:ratio{node=~\"$node\"}",
-              "legendFormat": "{{node}}",
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percentunit",
-              "decimals": 1,
-              "min": 0,
-              "max": 1,
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
+              "id": 9,
+              "type": "table",
+              "title": "Pods · selected scope, restarts over 24h",
+              "gridPos": {"x": 0, "y": 26, "w": 24, "h": 10},
+              "datasource": {"type": "prometheus", "uid": "prometheus"},
+              "description": "Select a pod name for container CPU throttling, memory and I/O. Completed jobs may be unready.",
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "max by (namespace, pod, node, workload, workload_type) (max by (namespace, pod) (1000 * rate(pod_cpu_usage_seconds_total{job=\"kubelet\",metrics_path=\"/metrics/resource\",namespace=~\"$namespace\",pod=~\"$pod\"}[5m])) * on (namespace, pod) group_left (node, workload, workload_type) (max by (namespace, pod, node) (kube_pod_info{namespace=~\"$namespace\",pod=~\"$pod\",node=~\"$node\"}) * on (namespace, pod) group_left (workload, workload_type) max by (namespace, pod, workload, workload_type) (namespace_workload_pod:kube_pod_owner:relabel{namespace=~\"$namespace\",workload=~\"$workload\"})))",
+                  "instant": true,
+                  "range": false,
+                  "format": "table"
+                },
+                {
+                  "refId": "B",
+                  "expr": "max by (namespace, pod, node, workload, workload_type) (max by (namespace, pod) (pod_memory_working_set_bytes{job=\"kubelet\",metrics_path=\"/metrics/resource\",namespace=~\"$namespace\",pod=~\"$pod\"}) * on (namespace, pod) group_left (node, workload, workload_type) (max by (namespace, pod, node) (kube_pod_info{namespace=~\"$namespace\",pod=~\"$pod\",node=~\"$node\"}) * on (namespace, pod) group_left (workload, workload_type) max by (namespace, pod, workload, workload_type) (namespace_workload_pod:kube_pod_owner:relabel{namespace=~\"$namespace\",workload=~\"$workload\"})))",
+                  "instant": true,
+                  "range": false,
+                  "format": "table"
+                },
+                {
+                  "refId": "C",
+                  "expr": "max by (namespace, pod, node, workload, workload_type) (max by (namespace, pod) (sum by (namespace, pod) (increase(kube_pod_container_status_restarts_total{namespace=~\"$namespace\",pod=~\"$pod\"}[24h]))) * on (namespace, pod) group_left (node, workload, workload_type) (max by (namespace, pod, node) (kube_pod_info{namespace=~\"$namespace\",pod=~\"$pod\",node=~\"$node\"}) * on (namespace, pod) group_left (workload, workload_type) max by (namespace, pod, workload, workload_type) (namespace_workload_pod:kube_pod_owner:relabel{namespace=~\"$namespace\",workload=~\"$workload\"})))",
+                  "instant": true,
+                  "range": false,
+                  "format": "table"
+                },
+                {
+                  "refId": "D",
+                  "expr": "max by (namespace, pod, node, workload, workload_type) (max by (namespace, pod) (kube_pod_status_ready{condition=\"true\",namespace=~\"$namespace\",pod=~\"$pod\"}) * on (namespace, pod) group_left (node, workload, workload_type) (max by (namespace, pod, node) (kube_pod_info{namespace=~\"$namespace\",pod=~\"$pod\",node=~\"$node\"}) * on (namespace, pod) group_left (workload, workload_type) max by (namespace, pod, workload, workload_type) (namespace_workload_pod:kube_pod_owner:relabel{namespace=~\"$namespace\",workload=~\"$workload\"})))",
+                  "instant": true,
+                  "range": false,
+                  "format": "table"
+                }
+              ],
+              "transformations": [
+                {"id": "merge", "options": {}},
+                {
+                  "id": "organize",
+                  "options": {
+                    "excludeByName": {"Time": true, "__name__": true},
+                    "indexByName": {
+                      "namespace": 0,
+                      "pod": 1,
+                      "node": 2,
+                      "workload": 3,
+                      "workload_type": 4,
+                      "Value #A": 5,
+                      "Value #B": 6,
+                      "Value #C": 7,
+                      "Value #D": 8
+                    },
+                    "renameByName": {
+                      "namespace": "Namespace",
+                      "pod": "Pod",
+                      "node": "Node",
+                      "workload": "Workload",
+                      "workload_type": "Kind",
+                      "Value #A": "CPU",
+                      "Value #B": "RAM",
+                      "Value #C": "Restarts",
+                      "Value #D": "Ready"
+                    }
+                  }
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {"unit": "none", "decimals": 1, "noValue": "Unknown", "custom": {"minWidth": 62}},
+                "overrides": [
                   {
-                    "color": "green",
-                    "value": null
+                    "matcher": {"id": "byName", "options": "CPU"},
+                    "properties": [{"id": "unit", "value": "suffix: m"}, {"id": "decimals", "value": 0}]
                   },
                   {
-                    "color": "orange",
-                    "value": 0.7
+                    "matcher": {"id": "byName", "options": "RAM"},
+                    "properties": [{"id": "unit", "value": "bytes"}, {"id": "decimals", "value": 1}]
                   },
                   {
-                    "color": "red",
-                    "value": 0.85
+                    "matcher": {"id": "byName", "options": "Restarts"},
+                    "properties": [
+                      {"id": "decimals", "value": 0},
+                      {"id": "color", "value": {"mode": "thresholds"}},
+                      {
+                        "id": "thresholds",
+                        "value": {
+                          "mode": "absolute",
+                          "steps": [
+                            {"color": "text", "value": null},
+                            {"color": "orange", "value": 1},
+                            {"color": "red", "value": 3}
+                          ]
+                        }
+                      },
+                      {"id": "custom.cellOptions", "value": {"type": "color-text"}}
+                    ]
+                  },
+                  {
+                    "matcher": {"id": "byName", "options": "Pod"},
+                    "properties": [
+                      {
+                        "id": "links",
+                        "value": [
+                          {
+                            "title": "Pod details",
+                            "url": "/d/6581e46e4e5c7ba40a07646395ef7b23?from=$${__from}&to=$${__to}&var-namespace=$${__data.fields[\"Namespace\"]}&var-pod=$${__data.fields[\"Pod\"]}"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {"id": "byName", "options": "Ready"},
+                    "properties": [
+                      {
+                        "id": "mappings",
+                        "value": [
+                          {
+                            "type": "value",
+                            "options": {
+                              "0": {"text": "No", "color": "red", "index": 0},
+                              "1": {"text": "Yes", "color": "text", "index": 1}
+                            }
+                          }
+                        ]
+                      },
+                      {"id": "custom.cellOptions", "value": {"type": "color-text"}}
+                    ]
                   }
                 ]
+              },
+              "options": {"showHeader": true, "cellHeight": "sm", "sortBy": [{"displayName": "Restarts", "desc": true}]}
+            },
+            {
+              "id": 10,
+              "type": "timeseries",
+              "title": "Flux reconcile errors · 15m",
+              "gridPos": {"x": 0, "y": 36, "w": 12, "h": 7},
+              "datasource": {"type": "prometheus", "uid": "prometheus"},
+              "links": [
+                {
+                  "title": "Activity",
+                  "type": "link",
+                  "url": "https://controlpanel.${BASE_DOMAIN}/#activity",
+                  "keepTime": false,
+                  "targetBlank": false
+                }
+              ],
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "sum by (controller) (increase(controller_runtime_reconcile_errors_total{job=\"monitoring/flux-controllers\"}[15m]))",
+                  "instant": false,
+                  "range": true,
+                  "legendFormat": "{{controller}}",
+                  "interval": "1m"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "decimals": 1,
+                  "noValue": "Unknown",
+                  "custom": {"lineWidth": 1, "fillOpacity": 5, "spanNulls": false, "showPoints": "never", "axisBorderShow": false}
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {"showLegend": true, "displayMode": "list", "placement": "bottom"},
+                "tooltip": {"mode": "multi", "sort": "desc"}
+              }
+            },
+            {
+              "id": 11,
+              "type": "timeseries",
+              "title": "Flux reconciliation · p95 by kind",
+              "gridPos": {"x": 12, "y": 36, "w": 12, "h": 7},
+              "datasource": {"type": "prometheus", "uid": "prometheus"},
+              "links": [
+                {
+                  "title": "Activity",
+                  "type": "link",
+                  "url": "https://controlpanel.${BASE_DOMAIN}/#activity",
+                  "keepTime": false,
+                  "targetBlank": false
+                }
+              ],
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "histogram_quantile(0.95, sum by (le, kind) (rate(gotk_reconcile_duration_seconds_bucket{job=\"monitoring/flux-controllers\"}[15m])))",
+                  "instant": false,
+                  "range": true,
+                  "legendFormat": "{{kind}}",
+                  "interval": "1m"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "s",
+                  "decimals": 1,
+                  "noValue": "Unknown",
+                  "custom": {"lineWidth": 1, "fillOpacity": 5, "spanNulls": false, "showPoints": "never", "axisBorderShow": false}
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {"showLegend": true, "displayMode": "list", "placement": "bottom"},
+                "tooltip": {"mode": "multi", "sort": "desc"}
+              }
+            },
+            {
+              "id": 12,
+              "type": "stat",
+              "title": "Node uptime",
+              "gridPos": {"x": 0, "y": 43, "w": 12, "h": 4},
+              "datasource": {"type": "prometheus", "uid": "prometheus"},
+              "description": "Compare restarts with boot time before attributing them to a workload.",
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "max by (node) (label_replace(time() - node_boot_time_seconds{job=\"node-exporter\"} * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\"))",
+                  "instant": true,
+                  "range": false,
+                  "legendFormat": "{{node}}"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "color": {"mode": "thresholds"},
+                  "thresholds": {"mode": "absolute", "steps": [{"color": "text", "value": null}]},
+                  "unit": "s",
+                  "decimals": 0,
+                  "noValue": "Unknown"
+                },
+                "overrides": []
+              },
+              "options": {
+                "colorMode": "value",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "orientation": "auto",
+                "textMode": "value_and_name",
+                "reduceOptions": {"calcs": ["last"], "values": false}
+              }
+            },
+            {
+              "id": 13,
+              "type": "stat",
+              "title": "Advisor report and apply · last success",
+              "gridPos": {"x": 12, "y": 43, "w": 12, "h": 4},
+              "datasource": {"type": "prometheus", "uid": "prometheus"},
+              "links": [
+                {
+                  "title": "Tuning",
+                  "type": "link",
+                  "url": "https://controlpanel.${BASE_DOMAIN}/#tuning",
+                  "keepTime": false,
+                  "targetBlank": false
+                }
+              ],
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "time() - max by (cronjob) (kube_cronjob_status_last_successful_time{namespace=\"monitoring\",cronjob=~\"resource-advisor-(report|apply-pr)\"})",
+                  "instant": true,
+                  "range": false,
+                  "legendFormat": "{{cronjob}}"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "color": {"mode": "thresholds"},
+                  "thresholds": {"mode": "absolute", "steps": [{"color": "text", "value": null}]},
+                  "unit": "s",
+                  "decimals": 0,
+                  "noValue": "Unknown"
+                },
+                "overrides": []
+              },
+              "options": {
+                "colorMode": "value",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "orientation": "auto",
+                "textMode": "value_and_name",
+                "reduceOptions": {"calcs": ["last"], "values": false}
               }
             }
-          },
-          "options": {
-            "displayMode": "gradient",
-            "orientation": "horizontal",
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            },
-            "showUnfilled": true
-          }
-        },
-        {
-          "id": 9,
-          "type": "bargauge",
-          "title": "Host CPU Utilization by Node",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 7,
-            "w": 12,
-            "x": 12,
-            "y": 9
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "expr": "homelab:node_host_cpu_utilization:ratio{node=~\"$node\"}",
-              "legendFormat": "{{node}}",
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percentunit",
-              "decimals": 1,
-              "min": 0,
-              "max": 1,
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  },
-                  {
-                    "color": "orange",
-                    "value": 0.6
-                  },
-                  {
-                    "color": "red",
-                    "value": 0.8
-                  }
-                ]
-              }
-            }
-          },
-          "options": {
-            "displayMode": "gradient",
-            "orientation": "horizontal",
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            },
-            "showUnfilled": true
-          }
-        },
-        {
-          "id": 10,
-          "type": "timeseries",
-          "title": "Host RAM % by Node",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 16
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "expr": "homelab:node_host_memory_utilization:ratio{node=~\"$node\"}",
-              "legendFormat": "{{node}}"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percentunit",
-              "decimals": 1,
-              "min": 0,
-              "max": 1
-            }
-          },
-          "options": {
-            "legend": {
-              "displayMode": "table",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
-        },
-        {
-          "id": 11,
-          "type": "timeseries",
-          "title": "Host CPU % by Node",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 12,
-            "y": 16
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "expr": "homelab:node_host_cpu_utilization:ratio{node=~\"$node\"}",
-              "legendFormat": "{{node}}"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percentunit",
-              "decimals": 1,
-              "min": 0,
-              "max": 1
-            }
-          },
-          "options": {
-            "legend": {
-              "displayMode": "table",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
-        },
-        {
-          "id": 12,
-          "type": "bargauge",
-          "title": "Top Workloads by RAM",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 9,
-            "w": 12,
-            "x": 0,
-            "y": 24
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "expr": "topk(15, sum by (namespace, workload) (pod_memory_working_set_bytes{job=\"kubelet\",metrics_path=\"/metrics/resource\",namespace=~\"$namespace\",pod=~\"$pod\"} * on(namespace, pod) group_left(workload) namespace_workload_pod:kube_pod_owner:relabel{namespace=~\"$namespace\",workload=~\"$workload\"} * on(namespace, pod) group_left(node) kube_pod_info{node=~\"$node\"}))",
-              "legendFormat": "{{namespace}}/{{workload}}",
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "bytes",
-              "decimals": 1
-            }
-          },
-          "options": {
-            "displayMode": "basic",
-            "orientation": "horizontal",
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            },
-            "showUnfilled": true
-          }
-        },
-        {
-          "id": 13,
-          "type": "bargauge",
-          "title": "Top Workloads by CPU",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 9,
-            "w": 12,
-            "x": 12,
-            "y": 24
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "expr": "topk(15, sum by (namespace, workload) (rate(pod_cpu_usage_seconds_total{job=\"kubelet\",metrics_path=\"/metrics/resource\",namespace=~\"$namespace\",pod=~\"$pod\"}[5m]) * on(namespace, pod) group_left(workload) namespace_workload_pod:kube_pod_owner:relabel{namespace=~\"$namespace\",workload=~\"$workload\"} * on(namespace, pod) group_left(node) kube_pod_info{node=~\"$node\"}))",
-              "legendFormat": "{{namespace}}/{{workload}}",
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "cores",
-              "decimals": 2
-            }
-          },
-          "options": {
-            "displayMode": "basic",
-            "orientation": "horizontal",
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            },
-            "showUnfilled": true
-          }
-        },
-        {
-          "id": 14,
-          "type": "bargauge",
-          "title": "Top Pods by RAM",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 9,
-            "w": 12,
-            "x": 0,
-            "y": 33
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "expr": "topk(15, sum by (namespace, pod) (pod_memory_working_set_bytes{job=\"kubelet\",metrics_path=\"/metrics/resource\",namespace=~\"$namespace\",pod=~\"$pod\"} * on(namespace, pod) group_left(node) kube_pod_info{node=~\"$node\"}))",
-              "legendFormat": "{{namespace}}/{{pod}}",
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "bytes",
-              "decimals": 1
-            }
-          },
-          "options": {
-            "displayMode": "basic",
-            "orientation": "horizontal",
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            },
-            "showUnfilled": true
-          }
-        },
-        {
-          "id": 15,
-          "type": "bargauge",
-          "title": "Top Pods by CPU",
-          "datasource": {
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 9,
-            "w": 12,
-            "x": 12,
-            "y": 33
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "datasource": {
-                "uid": "$datasource"
-              },
-              "expr": "topk(15, sum by (namespace, pod) (rate(pod_cpu_usage_seconds_total{job=\"kubelet\",metrics_path=\"/metrics/resource\",namespace=~\"$namespace\",pod=~\"$pod\"}[5m]) * on(namespace, pod) group_left(node) kube_pod_info{node=~\"$node\"}))",
-              "legendFormat": "{{namespace}}/{{pod}}",
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "cores",
-              "decimals": 2
-            }
-          },
-          "options": {
-            "displayMode": "basic",
-            "orientation": "horizontal",
-            "reduceOptions": {
-              "calcs": ["lastNotNull"],
-              "values": false
-            },
-            "showUnfilled": true
-          }
+          ]
         }
       ]
     }

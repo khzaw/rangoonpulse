@@ -61,7 +61,7 @@ spec:
             severity: critical
           annotations:
             summary: OpenClaw health on Iris
-            description: Checks cover OpenClaw's gateway process, local readiness and remote health. Recovery requires 3 minutes without a failing check. Inspect the Iris Overview dashboard for individual checks.
+            description: Checks cover OpenClaw's gateway process, local readiness and remote health. Recovery requires 3 minutes without a failing check. Inspect the Iris dashboard for individual checks.
         - alert: IrisHermesUnhealthy
           expr: |
             max(
@@ -80,7 +80,7 @@ spec:
             severity: critical
           annotations:
             summary: Hermes health on Iris
-            description: Checks cover Hermes's gateway, Webapp, component readiness and HTTPS access. Recovery requires 3 minutes without a failing check. Inspect the Iris Overview dashboard for individual checks.
+            description: Checks cover Hermes's gateway, Webapp, component readiness and HTTPS access. Recovery requires 3 minutes without a failing check. Inspect the Iris dashboard for individual checks.
         - alert: IrisWatchdogStale
           expr: (time() - iris_watchdog_last_cycle_timestamp_seconds{job="iris-node"} > 180) or absent(iris_watchdog_last_cycle_timestamp_seconds{job="iris-node"}) or absent(iris_openclaw_ready{job="iris-node"}) or absent(iris_hermes_ready{job="iris-node"}) or absent(iris_hermes_gateway_up{job="iris-node"}) or absent(iris_hermes_dashboard_up{job="iris-node"}) or absent(iris_hermes_status_up{job="iris-node"}) or absent(iris_launchd_service_up{job="iris-node",launchd_service="ai.openclaw.gateway"}) or absent(iris_launchd_service_up{job="iris-node",launchd_service="ai.hermes.gateway"}) or node_textfile_scrape_error{job="iris-node"} != 0
           for: 3m

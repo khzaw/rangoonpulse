@@ -16,7 +16,11 @@ spec:
       app.kubernetes.io/name: cert-manager
       app.kubernetes.io/component: controller
   endpoints:
-    - port: tcp-prometheus-servicemonitor
+    - port: http-metrics
       path: /metrics
       interval: 120s
       scrapeTimeout: 10s
+      metricRelabelings:
+        - action: keep
+          sourceLabels: [__name__]
+          regex: certmanager_(certificate_(expiration_timestamp_seconds|renewal_timestamp_seconds|ready_status)|clusterissuer_ready_status)

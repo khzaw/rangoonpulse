@@ -238,14 +238,9 @@ spec:
         storageClassName: local-path
         size: 1Gi
 
-      downloadDashboards:
-        resources:
-          requests:
-            cpu: 5m
-            memory: 16Mi
-          limits:
-            cpu: 50m
-            memory: 64Mi
+      grafana.ini:
+        dashboards:
+          default_home_dashboard_path: /tmp/dashboards/Operations/homelab-control-room.json
 
       resources:
         requests:
@@ -259,6 +254,14 @@ spec:
       # whenever its 60s watch restarts; a one-core limit keeps that burst
       # out of CFS throttling.
       sidecar:
+        dashboards:
+          # Chart dashboards use this annotation. The six local ConfigMaps
+          # choose Operations or Reports under the same file provider.
+          folderAnnotation: grafana_folder
+          annotations:
+            grafana_folder: Diagnostics
+          provider:
+            foldersFromFilesStructure: true
         resources:
           requests:
             cpu: 10m
@@ -293,19 +296,6 @@ spec:
             hosts:
               - monitoring.${BASE_DOMAIN}
               - grafana.${BASE_DOMAIN}
-
-
-      dashboards:
-
-        default:
-          node-exporter:
-            gnetId: 1860
-            revision: 37
-            datasource: Prometheus
-          kubernetes-pods:
-            gnetId: 6417
-            revision: 1
-            datasource: Prometheus
 
     prometheusOperator:
       resources:

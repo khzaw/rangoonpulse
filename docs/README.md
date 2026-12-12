@@ -55,11 +55,10 @@ All repository documentation is public. These guides retain technical context ne
 - [`controlpanel-pulse.md`](./controlpanel-pulse.md): cockpit node, power, PVC, and pod-placement telemetry
 - [`controlpanel-activity.md`](./controlpanel-activity.md): cockpit timeline of commits, Flux rollouts, operator actions, and job runs
 - [`flux-reconciliation-alerts.md`](./flux-reconciliation-alerts.md): Flux readiness alerts and source, image-publication, rollback, and capacity triage
-- [`homelab-operations-dashboards.md`](./homelab-operations-dashboards.md): Grafana operations dashboard inventory
+- [`homelab-operations-dashboards.md`](./homelab-operations-dashboards.md): Grafana home, operational views, Energy and diagnostic folders
 - [`dashboards-dynacat.md`](./dashboards-dynacat.md): Dynacat configuration and widget constraints
-- [`gitops-change-timeline-dashboard.md`](./gitops-change-timeline-dashboard.md): Flux change timeline
-- [`dns-access-path-dashboard.md`](./dns-access-path-dashboard.md): DNS and ingress observability
-- [`node-capacity-dashboard.md`](./node-capacity-dashboard.md): node fit and capacity
+- [`dns-access-path-dashboard.md`](./dns-access-path-dashboard.md): Access, DNS, ingress traffic, certificates and public shares
+- [`node-capacity-dashboard.md`](./node-capacity-dashboard.md): Workloads, node capacity, placement and Flux reconciliation
 - [`power-estimation-dashboard.md`](./power-estimation-dashboard.md): power models, tariff automation, and monthly cost collection for Kubernetes nodes, Iris, and TrueNAS
 - [`metrics-server-operational-metrics.md`](./metrics-server-operational-metrics.md): live Kubernetes Metrics API
 - [`flux-web-ui.md`](./flux-web-ui.md): Flux Operator UI and controller-manifest caveat
