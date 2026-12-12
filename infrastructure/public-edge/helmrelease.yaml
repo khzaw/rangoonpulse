@@ -25,6 +25,7 @@ spec:
   values:
     defaultPodOptionsStrategy: merge
     defaultPodOptions:
+      priorityClassName: ${NETWORK_PRIORITY_CLASS}
       # One replica per node, so the Tunnel survives one node or its uplink.
       affinity:
         podAntiAffinity:

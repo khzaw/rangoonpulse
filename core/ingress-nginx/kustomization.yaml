@@ -95,6 +95,9 @@ patches:
       - op: add
         path: /spec/template/spec/nodeSelector/kubernetes.io~1hostname
         value: ${PRIMARY_NODE_NAME}
+      - op: add
+        path: /spec/template/spec/priorityClassName
+        value: ${NETWORK_PRIORITY_CLASS}
       - op: replace
         path: /spec/strategy
         value:

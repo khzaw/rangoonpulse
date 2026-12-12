@@ -23,6 +23,7 @@ spec:
       retries: 3
   values:
     controller:
+      priorityClassName: ${NETWORK_PRIORITY_CLASS}
       resources:
         requests:
           cpu: 20m
@@ -31,6 +32,7 @@ spec:
           cpu: 200m
           memory: 256Mi
     speaker:
+      priorityClassName: ${NETWORK_PRIORITY_CLASS}
       frr:
         enabled: false
       resources:
