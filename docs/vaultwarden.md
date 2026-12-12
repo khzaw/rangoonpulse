@@ -3,7 +3,7 @@ title: Vaultwarden Storage and Recovery
 summary: Current Vaultwarden application-data and dedicated PostgreSQL layout, dependencies, and recovery boundaries.
 status: active
 owner: homelab
-last_reviewed: 2026-11-22
+last_reviewed: 2026-12-12
 ---
 
 # Vaultwarden Storage and Recovery
@@ -36,10 +36,15 @@ The repository defines no automated PostgreSQL dump, physical backup, PVC snapsh
 
 ## Verification
 
+After a PostgreSQL restart, check `/alive` through ingress. It needs a database
+connection. The web vault can still load while the connection pool is unavailable.
+If `/alive` keeps timing out, confirm PostgreSQL accepts queries and check the
+Vaultwarden logs for connection errors before restarting the app.
+
 ```bash
 flux get kustomizations -n flux-system | grep vaultwarden
 kubectl get hr,pod,pvc -n default | grep vaultwarden
 kubectl logs -n default deploy/vaultwarden --since=30m
 kubectl logs -n default deploy/vaultwarden-postgres --since=30m
-curl -I --max-time 20 https://passwords.khzaw.dev/
+curl -fsS --max-time 10 https://passwords.khzaw.dev/alive
 ```
