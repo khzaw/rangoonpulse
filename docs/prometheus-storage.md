@@ -48,6 +48,8 @@ Alertmanager keeps silences and its notification log on a 1Gi `local-path` PVC o
 
 The volume is local rather than NFS so that alert delivery does not depend on the NAS it alerts about. A local-path volume is node-bound: moving Alertmanager to another node means moving or dropping this claim.
 
+The primary-node kubelet cannot create a subPath directory that does not yet exist in a local-path volume (`CreateContainerConfigError: failed to create subPath directory`). Alertmanager therefore mounts the volume root (`storage.disableMountSubPath: true`). The Prometheus claim's `prometheus-db` subPath already exists; a recreated Prometheus claim would hit the same error and needs the same setting.
+
 The StatefulSet's claim template name and the PVC name match, so a recreated StatefulSet reattaches the same claim. Changing `alertmanagerSpec.storage` makes the operator delete and recreate the StatefulSet, which restarts the pod once. Losing the volume loses only silences and notification history; routing and rules come from Git.
 
 ## Backup Status
