@@ -1,3 +1,4 @@
+      const fx = window.Fx;
       const loadStateEl = document.getElementById('loadState');
       const overviewMetaEl = document.getElementById('overviewMeta');
       const overviewDigestEl = document.getElementById('overviewDigest');
@@ -164,7 +165,7 @@
       const updatesUi = { query: '', kind: 'all', open: { unchecked: false, current: false }, painted: {} };
       let dashboardState = {
         services: [],
-        audit: [],
+        audit: null,
         vpn: null,
         renovate: null,
         updates: null,
@@ -220,7 +221,7 @@
         loadStateEl.textContent = isError && /^unavailable\.?$/i.test(text) ? 'Retry' : text || '';
         loadStateEl.classList.toggle('is-error', Boolean(isError));
         if (isError) {
-          document.getElementById('overviewHeadline').textContent = 'Unavailable';
+          fx.swapText(document.getElementById('overviewHeadline'), 'Unavailable');
           loadStateEl.closest('.hero').dataset.tone = 'warning';
         }
       }
@@ -313,17 +314,30 @@
         } else {
           window.scrollTo({ top: 0, behavior: 'auto' });
         }
-        if (nextPage === 'secrets' && hasLoadedDashboard && !dashboardState.secrets) {
-          secretsListEl.innerHTML = skeletonTableRows(1, 5);
-          loadSecrets();
+        void loadInventory(nextPage);
+      }
+
+      // A direct link and a click during startup take the same path. Never
+      // make an inventory wait for the slowest unrelated dashboard request.
+      async function loadInventory(page, refresh = false) {
+        const inventory = inventories[page];
+        if (!inventory) return;
+        const { key, list, summary, button, load } = inventory;
+        if (list.getAttribute('aria-busy') === 'true') return;
+        if (dashboardState[key]) {
+          if (refresh) await load({ force: true });
+          return;
         }
-        if (nextPage === 'jobs' && hasLoadedDashboard && !dashboardState.jobs) {
-          jobsListEl.innerHTML = '<div class="table-shell"><table><tbody>' + skeletonTableRows(4, 3) + '</tbody></table></div>';
-          loadJobs();
-        }
-        if (nextPage === 'deploy' && hasLoadedDashboard && !dashboardState.siteDeployments) {
-          siteDeployListEl.innerHTML = '<div class="table-shell"><table><tbody>' + skeletonTableRows(4, 3) + '</tbody></table></div>';
-          loadSiteDeployments();
+        list.setAttribute('aria-busy', 'true');
+        button.disabled = true;
+        summary.textContent = 'Loading…';
+        list.innerHTML = inventorySkeleton(page);
+        try {
+          await load({ force: refresh });
+          if (dashboardState[key]) fx.replay(list, 'is-revealing');
+        } finally {
+          list.removeAttribute('aria-busy');
+          button.disabled = false;
         }
       }
 
@@ -518,11 +532,34 @@
         return '<span class="skeleton-line" style="width:' + (width || '80%') + ';height:' + (height || '13px') + '"></span>';
       }
 
+      const inventories = {
+        jobs: { key: 'jobs', list: jobsListEl, summary: jobsSummaryEl, button: jobsRefreshBtn, load: loadJobs },
+        deploy: { key: 'siteDeployments', list: siteDeployListEl, summary: siteDeploySummaryEl, button: siteDeployRefreshBtn, load: loadSiteDeployments },
+        secrets: { key: 'secrets', list: secretsListEl, summary: secretsSummaryEl, button: secretsRefreshBtn, load: loadSecrets },
+      };
+
+      function inventorySkeleton(page) {
+        return [57, 73, 46, 62].map((width) => {
+          const title = skeletonLine(width + '%');
+          const detail = skeletonLine('82%', '10px');
+          if (page === 'secrets') return '<div class="secret-list-item" aria-hidden="true">' + title + detail + '</div>';
+          if (page === 'jobs') return '<div class="job-card" aria-hidden="true">' +
+            '<div class="job-head">' + skeletonLine(width / 2 + '%', '18px') + skeletonLine('64px') + '</div>' +
+            '<div class="job-brief">' + skeletonLine('38%') + '</div>' + skeletonLine('120px') + '</div>';
+          return '<div class="deploy-row" aria-hidden="true"><div class="deploy-name">' + title + '</div>' +
+            '<div class="pill">' + skeletonLine('44px') + '</div><div class="site-deploy-tag">' + detail + title + '</div>' +
+            '<div class="site-deploy-tag">' + detail + title + '</div><div class="deploy-scanned">' + skeletonLine('52px') +
+            '</div><div class="deploy-actions">' + skeletonLine('96px') + '</div></div>';
+        }).join('');
+      }
+
       function skeletonShareRows(count) {
         let html = '';
         for (let i = 0; i < count; i++) {
           html += '<li class="access-row is-skeleton" aria-hidden="true"><div class="access-line"><div class="access-id">' +
-            skeletonLine('38%') + skeletonLine('52%', '10px') + '</div></div></li>';
+            skeletonLine('38%') + skeletonLine('52%', '10px') + '</div>' +
+            '<div class="access-facts"><span class="access-state">' + skeletonLine('54px', '11px') + '</span></div>' +
+            '<div class="access-actions">' + skeletonLine('36px') + '</div></div></li>';
         }
         return html;
       }
@@ -535,7 +572,7 @@
             const w = c === 0 ? '70%' : (c % 2 === 0 ? '50%' : '60%');
             tds.push('<td>' + skeletonLine(w) + '</td>');
           }
-          html += '<tr>' + tds.join('') + '</tr>';
+          html += '<tr aria-hidden="true">' + tds.join('') + '</tr>';
         }
         return html;
       }
@@ -710,8 +747,8 @@
           row('Travel', state.travel, state.travel === 'ready' ? '' : 'warning', '#travel'));
         for (const [page, count] of [['exposure', state.shares], ['updates', state.updates]]) {
           const badge = document.querySelector('[data-nav-count="' + page + '"]');
-          badge.textContent = String(count);
           badge.hidden = !count;
+          fx.swapText(badge, count ? String(count) : '', 'is-popping');
         }
       }
 
@@ -765,6 +802,7 @@
         }
       }
       for (const button of machines) {
+        fx.tilt(button);
         button.onclick = () => {
           button.focus({ preventScroll: true });
           selectedMachine = selectedMachine === button ? null : button;
@@ -896,7 +934,7 @@
         const waiting = !pulseMetric('node_ready');
         const offline = loadStateEl.classList.contains('is-error');
         checks.parentElement.dataset.tone = offline ? 'warning' : waiting ? 'neutral' : checks.querySelector('[data-tone="danger"]') ? 'danger' : attention ? 'warning' : 'status';
-        document.getElementById('overviewHeadline').textContent = offline ? 'Unavailable' : waiting ? 'Checking…' : attention ? attention + ' to check' : 'All clear';
+        fx.swapText(document.getElementById('overviewHeadline'), offline ? 'Unavailable' : waiting ? 'Checking…' : attention ? attention + ' to check' : 'All clear');
 
         const meta = [];
         if (tuning && tuning.fetch) meta.push('<span>advisor ' + fmtAgo(tuning.fetch.lastRunAt) + '</span>');
@@ -913,7 +951,6 @@
           travel: travelState,
         });
         exposureMetaEl.textContent = activeExposures + ' public';
-        auditMetaEl.textContent = String((dashboardState.audit || []).length);
       }
 
       function jobTone(status) {
@@ -1665,7 +1702,7 @@
           },
           fail: 'Couldn\'t open ' + label,
         }), 'go');
-        const name = () => { go.textContent = draft.hours === null ? 'Share until stopped' : 'Share for ' + fmtShareHours(draft.hours); };
+        const name = () => fx.swapText(go, draft.hours === null ? 'Share until stopped' : 'Share for ' + fmtShareHours(draft.hours));
         name();
         const expiry = segmented('Expires', SHARE_HOURS.map((hours) => [hours, fmtShareHours(hours)]), draft.hours, (hours) => {
           draft.hours = hours;
@@ -1888,8 +1925,8 @@
           host.textContent = svc.publicHost || '';
         }
         row.querySelector('.access-state .lamp').className = 'lamp ' + (live ? 'status' : 'off');
-        row.querySelector('[data-share-state]').textContent = state;
-        row.querySelector('.access-who').textContent = live ? accessLabel(svc.authMode) : '';
+        fx.swapText(row.querySelector('[data-share-state]'), state);
+        fx.swapText(row.querySelector('.access-who'), live ? accessLabel(svc.authMode) : '');
         const time = row.querySelector('.access-time');
         const expiryNode = time.querySelector('.expiry');
         const meter = time.querySelector('.access-meter');
@@ -2026,6 +2063,11 @@
       }
 
       function renderAudit(entries) {
+        auditMetaEl.textContent = entries ? String(entries.length) : 'Unavailable';
+        if (!entries) {
+          auditRowsEl.innerHTML = '<tr><td colspan="4" class="empty-state">Audit unavailable.</td></tr>';
+          return;
+        }
         if (!entries.length) {
           auditRowsEl.innerHTML = '<tr><td colspan="4" class="empty-state">Nothing yet.</td></tr>';
           return;
@@ -2098,8 +2140,8 @@
           button.disabled = !target;
           if (target) target.tabIndex = -1;
         }
-        document.getElementById('updatesImageCount').textContent = c.images ? String(c.images) : '';
-        document.getElementById('updatesChartCount').textContent = c.charts ? String(c.charts) : '';
+        fx.swapText(document.getElementById('updatesImageCount'), c.images ? String(c.images) : '', 'is-popping');
+        fx.swapText(document.getElementById('updatesChartCount'), c.charts ? String(c.charts) : '', 'is-popping');
         const freshness = updatesFreshness();
         updatesMetaEl.textContent = freshness.text;
         updatesMetaEl.title = freshness.title;
@@ -2284,7 +2326,7 @@
           reveal: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
           hide: '<path d="m3 3 18 18M10.6 5.1 12 5c6.5 0 10 7 10 7a19 19 0 0 1-3 3.8M6.3 6.3A21 21 0 0 0 2 12s3.5 7 10 7a11 11 0 0 0 5.7-1.7M10 10a3 3 0 0 0 4 4"/>',
           copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
-          check: '<path d="m5 12 4 4L19 6"/>',
+          check: '<path class="success-check" pathLength="1" d="m5 12 4 4L19 6"/>',
         };
         return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + paths[name] + '</svg>';
       }
@@ -2329,14 +2371,18 @@
       }
 
       function readSecretEditorForm() {
-        const rows = Array.from(secretKeyRowsEl.querySelectorAll('.secret-key-row'));
-        return rows.reduce((acc, row) => {
-          const key = row.querySelector('.secret-key-name').value.trim();
-          const value = row.querySelector('.secret-key-value').value;
-          if (!key) return acc;
-          if (!/^[A-Za-z0-9._-]+$/.test(key)) throw new Error('Unsupported key name: ' + key);
-          return { ...acc, [key]: value };
-        }, {});
+        const entries = [];
+        for (const row of secretKeyRowsEl.querySelectorAll('.secret-key-row:not(.is-removing)')) {
+          const input = row.querySelector('.secret-key-name');
+          const key = input.value.trim();
+          if (!key) continue;
+          if (!/^[A-Za-z0-9._-]+$/.test(key)) {
+            fx.fieldError(input, 'Use only letters, numbers, dots, hyphens and underscores.');
+            return null;
+          }
+          entries.push([key, row.querySelector('.secret-key-value').value]);
+        }
+        return Object.fromEntries(entries);
       }
 
       async function loadSecrets(options) {
@@ -2350,6 +2396,10 @@
           renderSecretsList(payload);
           if (force) setSecretsMsg('');
         } catch (err) {
+          if (!dashboardState.secrets) {
+            secretsSummaryEl.textContent = 'unavailable';
+            secretsListEl.innerHTML = '<div class="empty-state">' + escapeHtml(err.message) + '</div>';
+          }
           setSecretsMsg(err.message, true);
         } finally {
           if (force) setBtnLoading(secretsRefreshBtn, false);
@@ -2374,6 +2424,8 @@
       async function saveSelectedSecret() {
         const secret = dashboardState.selectedSecret;
         if (!secret) return;
+        const stringData = readSecretEditorForm();
+        if (!stringData) return;
         if (!confirm('Commit encrypted changes for ' + secret.namespace + '/' + secret.name + '?')) return;
         try {
           mutationInFlight += 1;
@@ -2381,7 +2433,7 @@
           setSecretsMsg('Committing…');
           await request('/api/secrets/' + encodeURIComponent(secret.namespace) + '/' + encodeURIComponent(secret.name), 'PUT', {
             type: secret.type || 'Opaque',
-            stringData: readSecretEditorForm(),
+            stringData,
           });
           await loadSecrets({ force: true });
           await openSecret(secret.namespace, secret.name);
@@ -2399,7 +2451,7 @@
         const namespace = selectedNamespace === 'all' ? 'default' : selectedNamespace;
         const name = String(newSecretNameEl.value || '').trim();
         if (!namespace || !name) {
-          setSecretsMsg('Name required.', true);
+          fx.fieldError(newSecretNameEl, 'Enter a secret name.');
           return;
         }
         if (!confirm('Create ' + namespace + '/' + name + ' in Git?')) return;
@@ -2862,15 +2914,15 @@
         if (!silent) {
           setLoadState('…');
           setBtnLoading(refreshAllBtn, true);
-          if (!rowsEl.querySelector('[data-service-id]')) rowsEl.innerHTML = skeletonShareRows(4);
-          auditRowsEl.innerHTML = skeletonTableRows(4, 3);
+          if (!hasLoadedDashboard) {
+            rowsEl.setAttribute('aria-busy', 'true');
+            rowsEl.innerHTML = skeletonShareRows(4);
+            auditRowsEl.innerHTML = skeletonTableRows(4, 3);
+          }
         }
 
         try {
-          const includeSecrets = activePage === 'secrets';
-          const includeJobs = activePage === 'jobs';
-          const includeSiteDeployments = activePage === 'deploy';
-          const [svcData, auditData, vpnData, tuningData, updatesData, helmUpdatesData, renovateData, travelData, dnsData, jobsData, siteDeployData, secretsData] = await Promise.allSettled([
+          const [svcData, auditData, vpnData, tuningData, updatesData, helmUpdatesData, renovateData, travelData, dnsData] = await Promise.allSettled([
             exposureClient.list(),
             exposureClient.audit(),
             request('/api/transmission-vpn', 'GET'),
@@ -2880,9 +2932,6 @@
             request('/api/renovate', 'GET'),
             request('/api/travel', 'GET'),
             request('/api/dns-usage', 'GET'),
-            includeJobs ? request('/api/jobs', 'GET') : Promise.resolve(null),
-            includeSiteDeployments ? request('/api/site-deployments', 'GET') : Promise.resolve(null),
-            includeSecrets ? request('/api/secrets', 'GET') : Promise.resolve(null),
           ]);
 
           // Keep tuning evidence independent of unrelated dashboard failures.
@@ -2893,13 +2942,15 @@
             dashboardState.tuning = null;
             renderPlanner(null);
           }
-          if (svcData.status !== 'fulfilled') throw svcData.reason;
+          dashboardState.audit = auditData.status === 'fulfilled' ? auditData.value.entries || [] : null;
+          renderAudit(dashboardState.audit);
+          if (svcData.status !== 'fulfilled') {
+            if (!hasLoadedDashboard) rowsEl.innerHTML = '<li class="access-empty">Services unavailable.</li>';
+            throw svcData.reason;
+          }
           dashboardState.services = svcData.value.services || [];
           renderRows(dashboardState.services);
-          if (auditData.status === 'fulfilled') {
-            dashboardState.audit = auditData.value.entries || [];
-            renderAudit(dashboardState.audit);
-          }
+          if (!hasLoadedDashboard) fx.replay(rowsEl, 'is-revealing');
           if (vpnData.status === 'fulfilled') {
             dashboardState.vpn = vpnData.value;
             renderTransmissionVpn(dashboardState.vpn);
@@ -2944,63 +2995,22 @@
             if (travelData && !silent) setTravelMsg(travelData.reason.message, true);
           }
           dashboardState.dns = dnsData.status === 'fulfilled' ? dnsData.value : { state: 'unavailable', detail: dnsData.reason.message };
-          if (includeJobs) {
-            if (jobsData && jobsData.status === 'fulfilled') {
-              renderJobs(jobsData.value);
-              if (!silent) setJobsMsg('');
-            } else {
-              dashboardState.jobs = null;
-              jobsSummaryEl.textContent = 'unavailable';
-              jobsListEl.innerHTML = '<div class="empty-state">' + escapeHtml(jobsData ? jobsData.reason.message : 'Jobs unavailable.') + '</div>';
-              if (jobsData && !silent) setJobsMsg(jobsData.reason.message, true);
-            }
-          } else if (!dashboardState.jobs) {
-            jobsSummaryEl.textContent = '';
-            jobsListEl.innerHTML = '';
-          }
-          if (includeSiteDeployments) {
-            if (siteDeployData && siteDeployData.status === 'fulfilled') {
-              renderSiteDeployments(siteDeployData.value);
-              if (!silent) setSiteDeployMsg('');
-            } else {
-              dashboardState.siteDeployments = null;
-              siteDeploySummaryEl.textContent = 'unavailable';
-              siteDeployListEl.innerHTML = '<div class="empty-state">' + escapeHtml(siteDeployData ? siteDeployData.reason.message : 'Sites unavailable.') + '</div>';
-              if (siteDeployData && !silent) setSiteDeployMsg(siteDeployData.reason.message, true);
-            }
-          } else if (!dashboardState.siteDeployments) {
-            siteDeploySummaryEl.textContent = '';
-            siteDeployListEl.innerHTML = '';
-          }
-          if (includeSecrets) {
-            if (secretsData && secretsData.status === 'fulfilled') {
-              renderSecretsList(secretsData.value);
-              if (!silent) setSecretsMsg('');
-            } else {
-              renderSecretsList({ configured: false, items: [], namespaces: [], reason: secretsData ? secretsData.reason.message : 'Secrets unavailable.' });
-              if (secretsData && !silent) setSecretsMsg(secretsData.reason.message, true);
-            }
-          } else if (!dashboardState.secrets) {
-            secretsSummaryEl.textContent = '';
-            secretsListEl.innerHTML = '';
-          }
-
           setLoadState('Updated ' + fmtTime(new Date()));
           renderOverview();
           hasLoadedDashboard = true;
-          if (activePage === 'jobs' && !includeJobs && !dashboardState.jobs) void loadJobs();
-          if (activePage === 'deploy' && !includeSiteDeployments && !dashboardState.siteDeployments) void loadSiteDeployments();
-          if (activePage === 'secrets' && !includeSecrets && !dashboardState.secrets) void loadSecrets();
           if (!silent) setMsg('');
         } catch (err) {
           setLoadState(err.message, true);
           if (!silent && activePage !== 'overview') setMsg(err.message, true);
         } finally {
-          if (!silent) setBtnLoading(refreshAllBtn, false);
+          if (!silent) {
+            rowsEl.removeAttribute('aria-busy');
+            setBtnLoading(refreshAllBtn, false);
+          }
         }
       }
 
-      refreshAllBtn.onclick = () => { loadDashboard(); loadVitals(true); };
+      refreshAllBtn.onclick = () => { loadDashboard(); loadVitals(true); void loadInventory(activePage, true); };
       const exposureRefreshBtn = document.getElementById('exposureRefreshBtn');
       if (exposureRefreshBtn) exposureRefreshBtn.onclick = () => loadDashboard();
       updatesRefreshBtn.onclick = () => checkRegistries();
@@ -3016,7 +3026,9 @@
         };
       });
       renovateRunBtn.onclick = () => runRenovate();
-      jobsRefreshBtn.onclick = () => loadJobs({ force: true });
+      for (const [page, inventory] of Object.entries(inventories)) {
+        inventory.button.onclick = () => loadInventory(page, true);
+      }
       feedRefreshBtn.onclick = () => loadActivity({ force: true });
       feedFiltersEl.onclick = (event) => {
         const chip = event.target.closest('[data-feed-view]');
@@ -3031,9 +3043,7 @@
           renderActivity();
         }
       };
-      siteDeployRefreshBtn.onclick = () => loadSiteDeployments({ force: true });
       siteDeployAllBtn.onclick = () => runAllSiteDeployments(siteDeployAllBtn);
-      secretsRefreshBtn.onclick = () => loadSecrets({ force: true });
       newSecretBtn.onclick = () => createSecret();
       secretSaveBtn.onclick = () => saveSelectedSecret();
       secretDeleteBtn.onclick = () => deleteSelectedSecret();
@@ -3058,10 +3068,12 @@
         });
       }
       secretsSearchInputEl.addEventListener('input', () => {
+        if (!dashboardState.secrets) return;
         secretsListEl.classList.add('is-filtering');
         renderSecretsList(dashboardState.secrets);
       });
       secretsNamespaceFilterEl.addEventListener('change', () => {
+        if (!dashboardState.secrets) return;
         secretsListEl.classList.add('is-filtering');
         renderSecretsList(dashboardState.secrets);
       });
@@ -3080,6 +3092,7 @@
           const visible = input.type === 'text';
           input.type = visible ? 'password' : 'text';
           reveal.innerHTML = secretActionIcon(visible ? 'reveal' : 'hide');
+          fx.replay(reveal, 'is-morphing');
           reveal.title = visible ? 'Reveal value' : 'Hide value';
           reveal.setAttribute('aria-label', reveal.title);
         }
@@ -3246,8 +3259,8 @@
 
       /* ------------------------------------------------- presentation */
 
-      const fx = window.Fx;
       heroField = fx.field(document.getElementById('heroField'));
+      document.querySelectorAll('.search-shell input').forEach(fx.clearable);
       fx.spotlight('.tile');
       fx.glide(document.getElementById('navRail'), document.querySelector('.nav-indicator'), '[aria-current="page"]', 'y');
       document.querySelectorAll('.view-switch').forEach((group) => {

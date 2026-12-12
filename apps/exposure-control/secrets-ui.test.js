@@ -37,6 +37,26 @@ test('secret rows have masked values and accessible icon actions', () => {
   assert.match(html, /aria-hidden="true"/);
 });
 
+test('invalid keys get a field error before confirmation, without echoing input or changing valid values', async () => {
+  const key = { value: 'bad key' };
+  const value = { value: '  example\n' };
+  const row = { querySelector: (selector) => selector === '.secret-key-name' ? key : value };
+  const errors = [];
+  const context = vm.createContext({
+    dashboardState: { selectedSecret: { namespace: 'test', name: 'sample' } },
+    secretKeyRowsEl: { querySelectorAll: () => [row] },
+    fx: { fieldError: (field, message) => errors.push({ field, message }) },
+    confirm: () => assert.fail('invalid fields must stop before a write prompt'),
+  });
+  vm.runInContext(source.slice(source.indexOf('      function readSecretEditorForm('), source.indexOf('      async function createSecret(')), context);
+  await context.saveSelectedSecret();
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0].field, key);
+  assert.doesNotMatch(errors[0].message, /bad key|example/);
+  key.value = '  TOKEN  ';
+  assert.equal(context.readSecretEditorForm().TOKEN, value.value);
+});
+
 test('copy preserves the exact current value without revealing it and resets feedback', async () => {
   let copied;
   const { context, button, input, classes, timers, messages } = setup(async (value) => { copied = value; });
@@ -44,6 +64,7 @@ test('copy preserves the exact current value without revealing it and resets fee
   assert.equal(copied, input.value);
   assert.equal(input.type, 'password');
   assert.equal(button['aria-label'], 'Copied');
+  assert.match(button.innerHTML, /class="success-check"/);
   assert.equal(button.disabled, true);
   assert.ok(classes.has('is-copied'));
   assert.equal(messages[0][0], 'Copied.');

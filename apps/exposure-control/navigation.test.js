@@ -38,13 +38,16 @@ function routing() {
     activePage: 'overview', hasLoadedDashboard: true, dashboardState: {},
     mobileNavigation: { matches: true }, navigation: { open: true, close() { this.open = false; } },
     transmissionPanelEl: element(), auditPanelEl: element(),
-    jobsListEl: element(), jobsOverviewStripEl: element(), siteDeployListEl: element(), siteDeployOverviewStripEl: element(), secretsListEl: element(),
+    jobsListEl: element(), jobsSummaryEl: element(), jobsRefreshBtn: element(),
+    siteDeployListEl: element(), siteDeploySummaryEl: element(), siteDeployRefreshBtn: element(),
+    secretsListEl: element(), secretsSummaryEl: element(), secretsRefreshBtn: element(),
     loadVitals: () => loads.push('vitals'), loadPulse: () => loads.push('pulse'), loadActivity: () => loads.push('activity'), loadJobs: () => loads.push('jobs'), loadSecrets: () => loads.push('secrets'), loadSiteDeployments: () => loads.push('deploy'),
-    skeletonTableRows: () => '', skeletonOverviewStrip: () => '',
+    fx: { replay(node, name) { node.classList.toggle(name, true); } },
   };
   vm.createContext(context);
-  vm.runInContext(between('      function normalizePage(', '      const dateTimeFormatter'), context);
-  return { context, nodes, loads };
+  const inventories = vm.runInContext(between('      function normalizePage(', '      const dateTimeFormatter') +
+    between('      function skeletonLine(', '      function skeletonShareRows(') + 'inventories', context);
+  return { context, nodes, loads, inventories };
 }
 
 test('navigation shows one page, marks the current link, closes the mobile menu and focuses the heading', () => {
@@ -183,31 +186,79 @@ test('share rows keep their configured order and their nodes across refreshes', 
   assert.equal(rowsEl.children.at(-1).dataset.shareEmpty, '');
 });
 
-for (const [page, field, loader] of [['jobs', 'jobs', 'loadJobs'], ['deploy', 'siteDeployments', 'loadSiteDeployments'], ['secrets', 'secrets', 'loadSecrets']]) {
-  test('opening ' + page + ' during initial loading completes its lazy request', async () => {
+for (const page of ['jobs', 'deploy', 'secrets']) {
+  test(page + ' starts once while the dashboard loads and reveals its own result immediately', async () => {
+    const { context, inventories } = routing();
     let resolveServices;
     const services = new Promise((resolve) => { resolveServices = resolve; });
-    const loads = [];
-    const context = {
-      activePage: 'overview', hasLoadedDashboard: false, dashboardState: {},
+    Object.assign(context, {
+      hasLoadedDashboard: false,
       exposureClient: { list: () => services, audit: async () => ({ entries: [] }) },
-      request: async () => ({}),
+      request: async () => ({}), rowsEl: element(),
       renderPlanner() {}, renderRows() {}, renderAudit() {}, renderTransmissionVpn() {}, renderUpdates() {}, renderHelmUpdates() {},
       renderRenovateStatus() {}, renderTravel() {}, renderOverview() {}, setLoadState() {}, fmtTime: () => 'now',
-      loadJobs: () => loads.push('loadJobs'), loadSiteDeployments: () => loads.push('loadSiteDeployments'), loadSecrets: () => loads.push('loadSecrets'),
-    };
-    for (const name of ['jobsSummaryEl', 'jobsOverviewStripEl', 'jobsOverviewMetaEl', 'jobsOverviewDetailEl', 'jobsListEl', 'siteDeploySummaryEl', 'siteDeployOverviewStripEl', 'siteDeployListEl', 'secretsSummaryEl', 'secretsListEl']) context[name] = element();
-    vm.createContext(context);
+    });
+    const inventory = inventories[page];
+    const { list, key, button } = inventory;
+    let finish;
+    let requests = 0;
+    inventory.load = () => new Promise((resolve) => {
+      requests++;
+      finish = () => {
+        context.dashboardState[key] = { items: [] };
+        list.innerHTML = 'Loaded';
+        resolve();
+      };
+    });
     vm.runInContext(between('      async function loadDashboard(', '      refreshAllBtn.onclick'), context);
     const pending = context.loadDashboard({ silent: true });
-    context.activePage = page;
+    context.setActivePage(page);
+    assert.equal(list.getAttribute('aria-busy'), 'true');
+    assert.equal(button.disabled, true);
+    assert.match(list.innerHTML, /aria-hidden="true".*skeleton-line/);
+    assert.doesNotMatch(list.innerHTML, /<tr|<button/);
+    context.setActivePage('overview');
+    context.setActivePage(page);
+    assert.equal(requests, 1);
+    finish();
+    await new Promise(setImmediate);
+    assert.equal(context.hasLoadedDashboard, false);
+    assert.equal(list.getAttribute('aria-busy'), undefined);
+    assert.equal(button.disabled, false);
+    assert.equal(list.classList.contains('is-revealing'), true);
     resolveServices({ services: [] });
     await pending;
     assert.equal(context.hasLoadedDashboard, true);
-    assert.deepEqual(loads, [loader]);
-    assert.equal(context.dashboardState[field], undefined, 'the route loader owns its data; do not synthesize an empty result');
+    assert.equal(list.innerHTML, 'Loaded');
+    assert.equal(requests, 1);
   });
 }
+
+test('a failed first inventory load leaves a retryable error and no false snapshot', async () => {
+  const { context, inventories } = routing();
+  const { list, button } = inventories.secrets;
+  inventories.secrets.load = () => { list.innerHTML = 'Unavailable'; };
+  await context.loadInventory('secrets');
+  assert.equal(list.innerHTML, 'Unavailable');
+  assert.equal(list.classList.contains('is-revealing'), false);
+  assert.equal(button.disabled, false);
+  assert.equal(context.dashboardState.secrets, undefined);
+  inventories.secrets.load = () => { context.dashboardState.secrets = {}; list.innerHTML = 'Recovered'; };
+  await context.loadInventory('secrets', true);
+  assert.equal(list.innerHTML, 'Recovered');
+  assert.equal(list.getAttribute('aria-busy'), undefined);
+});
+
+test('an unavailable audit and a successful empty audit have distinct labels and rows', () => {
+  const context = vm.createContext({ auditMetaEl: element(), auditRowsEl: element() });
+  vm.runInContext(between('      function renderAudit(', '      // Each region repaints'), context);
+  context.renderAudit(null);
+  assert.equal(context.auditMetaEl.textContent, 'Unavailable');
+  assert.match(context.auditRowsEl.innerHTML, /Audit unavailable/);
+  context.renderAudit([]);
+  assert.equal(context.auditMetaEl.textContent, '0');
+  assert.match(context.auditRowsEl.innerHTML, /Nothing yet/);
+});
 
 test('Overview binds machines by role and never marks partial readiness as healthy', () => {
   const entry = (node, value) => ({ labels: { node }, values: [[0, value]] });

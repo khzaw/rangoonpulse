@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { test } = require('node:test');
+const vm = require('node:vm');
 const Fx = require('./fx.js');
 
 const read = (file) => fs.readFileSync(__dirname + '/' + file, 'utf8');
@@ -20,6 +21,56 @@ test('palette ranking prefers word starts and keeps the given order without a qu
   assert.deepEqual(Fx.rank('zzz', commands), []);
   assert.equal(Fx.score('x', 'Overview'), 0);
   assert.ok(Fx.score('ov', 'Overview') > Fx.score('ov', 'Remove'));
+});
+
+test('clearing a page search refocuses it and delivers a single input event, including Escape outside IME composition', () => {
+  const button = Object.assign(new EventTarget(), { setAttribute(name, value) { this[name] = value; } });
+  const input = Object.assign(new EventTarget(), {
+    type: 'search', value: 'book', ownerDocument: { createElement: () => button },
+    after(node) { assert.equal(node, button); }, focus() { this.focused = true; },
+  });
+  const changes = [];
+  input.addEventListener('input', (event) => changes.push([input.value, input.focused, event.bubbles]));
+  const escape = (isComposing) => input.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: 'Escape', isComposing }));
+  Fx.clearable(input);
+  assert.equal(button.type, 'button');
+  assert.equal(button['aria-label'], 'Clear search');
+  assert.equal(escape(true), true);
+  assert.equal(input.value, 'book');
+  assert.equal(escape(false), false);
+  assert.equal(escape(false), true, 'empty input leaves Escape alone');
+  input.value = 'music';
+  input.focused = false;
+  button.dispatchEvent(new Event('click'));
+  assert.deepEqual(changes, [['', true, true], ['', true, true]]);
+});
+
+test('first readings start at their measured value, and an unchanged label never replays motion', () => {
+  const effects = [];
+  const node = {
+    isConnected: true,
+    classList: { contains: () => false, add: (name) => effects.push(name) },
+  };
+  let reduced = false;
+  const window = {
+    matchMedia: () => ({ matches: reduced }),
+    document: { documentElement: { classList: node.classList } },
+    setTimeout() {}, requestAnimationFrame() {},
+  };
+  vm.runInNewContext(read('fx.js'), { window });
+  window.Fx.roll(node, '24', '—');
+  assert.match(node.innerHTML, /data-d="2" style="--d:2"/);
+  assert.match(node.innerHTML, /data-d="4" style="--d:4"/);
+  window.Fx.roll(node, '25', '24');
+  assert.match(node.innerHTML, /data-d="5" style="--d:4"/);
+  window.Fx.swapText(node, 'All clear');
+  window.Fx.swapText(node, 'All clear');
+  reduced = true;
+  window.Fx.swapText(node, 'Unavailable');
+  assert.equal(node.textContent, 'Unavailable');
+  window.Fx.roll(node, '32', '25');
+  assert.match(node.innerHTML, /data-d="3" style="--d:3"/);
+  assert.deepEqual(effects, ['is-popping', 'is-swapping-text']);
 });
 
 test('digit roll renders one strip per digit, starts from the previous value and escapes text', () => {

@@ -40,6 +40,78 @@
       .map((entry) => entry.item);
   }
 
+  /* ------------------------------------------------------- interactions */
+
+  // Changes take effect immediately. Only the new label enters the live
+  // region, and identical polling results leave it alone.
+  function swapText(node, text, effect = 'is-swapping-text') {
+    if (node.textContent === text) return;
+    node.textContent = text;
+    if (text && node.isConnected) replay(node, effect);
+  }
+
+  // Use the field's existing input handler so clearing preserves other
+  // filters, open rows and drafts. The palette keeps its native Escape.
+  function clearable(input) {
+    const button = input.ownerDocument.createElement('button');
+    button.type = 'button';
+    button.className = 'search-clear';
+    button.setAttribute('aria-label', 'Clear search');
+    if (input.type === 'search') {
+      button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg>';
+      input.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || event.isComposing || !input.value) return;
+        event.preventDefault();
+        clear();
+      });
+    } else {
+      button.textContent = 'Clear';
+    }
+    function clear() {
+      input.focus({ preventScroll: true });
+      input.value = '';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      replay(input, 'is-clearing');
+    }
+    button.addEventListener('mousedown', (event) => event.preventDefault());
+    button.addEventListener('click', clear);
+    input.after(button);
+  }
+
+  let errorId = 0;
+  function fieldError(input, message) {
+    const row = input.parentElement;
+    let error = row.querySelector('.field-error');
+    if (!error) {
+      error = input.ownerDocument.createElement('span');
+      error.id = 'field-error-' + ++errorId;
+      error.className = 'field-error';
+      row.appendChild(error);
+      input.setAttribute('aria-invalid', 'true');
+      input.setAttribute('aria-describedby', error.id);
+      input.addEventListener('input', () => {
+        input.removeAttribute('aria-invalid');
+        input.removeAttribute('aria-describedby');
+        error.remove();
+      }, { once: true });
+    }
+    error.textContent = message;
+    input.focus();
+    replay(input, 'is-shaking');
+  }
+
+  // The case and its display tilt together inside a stationary hit target.
+  function tilt(button) {
+    const pointer = window.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+    button.addEventListener('pointermove', (event) => {
+      if (!pointer.matches || event.pointerType !== 'mouse') return;
+      const x = event.offsetX / button.clientWidth - .5;
+      const y = event.offsetY / button.clientHeight - .5;
+      button.style.setProperty('--pitch', (-y * 10).toFixed(1) + 'deg');
+      button.style.setProperty('--yaw', (x * 14).toFixed(1) + 'deg');
+    });
+  }
+
   /* --------------------------------------------------------- digit roll */
 
   // Each digit is a ten-row strip moved by --d; `from` supplies the digits a
@@ -59,8 +131,12 @@
     const next = String(text ?? '');
     if (!element) return;
     if (!/\d/.test(next)) { element.textContent = next; return; }
-    const still = previous === next || reducedMotion() || !window?.requestAnimationFrame;
+    // An unknown reading isn't zero. Show the first real value in place,
+    // and roll only between two measured values.
+    const first = !/\d/.test(previous || '');
+    const still = first || previous === next || reducedMotion() || !window?.requestAnimationFrame;
     element.innerHTML = '<span class="sr-only">' + escape(next) + '</span><span aria-hidden="true">' + rollMarkup(next, still ? next : previous) + '</span>';
+    if (first) replay(element, 'is-popping');
     if (still) return;
     const settle = () => element.querySelectorAll('.roll-digit').forEach((digit) => digit.style.setProperty('--d', digit.dataset.d));
     // Two frames: the first paints the starting digits, the second moves them.
@@ -287,7 +363,7 @@
   // ones peeking below it. Hovering or focusing the deck fans it out and
   // pauses every timer.
   const TOAST_ICONS = {
-    done: '<path d="m6.5 12.5 3.5 3.5 7.5-8"/>',
+    done: '<path class="success-check" pathLength="1" d="m4 12 5 5L20 6"/>',
     danger: '<path d="m8 8 8 8M16 8l-8 8"/>',
     warning: '<path d="M12 6.5v7M12 17v.5"/>',
     info: '<circle cx="12" cy="12" r="7"/><path d="M12 8.5V12l2.5 1.5"/>',
@@ -312,10 +388,19 @@
         for (const entry of toasts.values()) (on ? pauseToast : startToast)(entry);
         layoutToasts();
       };
-      host.addEventListener('pointerenter', (event) => { if (event.pointerType === 'mouse') expand(true); });
-      host.addEventListener('pointerleave', () => expand(false));
+      let hovering = false;
+      host.addEventListener('pointerenter', (event) => {
+        if (event.pointerType !== 'mouse') return;
+        hovering = true;
+        expand(true);
+      });
+      host.addEventListener('pointerleave', (event) => {
+        if (event.pointerType !== 'mouse') return;
+        hovering = false;
+        expand(host.contains(window.document.activeElement));
+      });
       host.addEventListener('focusin', () => expand(true));
-      host.addEventListener('focusout', (event) => { if (!host.contains(event.relatedTarget)) expand(false); });
+      host.addEventListener('focusout', (event) => expand(hovering || host.contains(event.relatedTarget)));
       window.document.body.appendChild(host);
     }
     return host;
@@ -367,8 +452,9 @@
     if (!entry) return;
     toasts.delete(scope);
     window.clearTimeout(entry.timer);
+    entry.node.inert = true;
     entry.node.classList.add('is-leaving');
-    if (reducedMotion()) entry.node.remove();
+    if (reducedMotion() || window.document.documentElement.classList.contains('keyboard')) entry.node.remove();
     else window.setTimeout(() => entry.node.remove(), 220);
     if (!toasts.size) {
       deckExpanded = false;
@@ -377,11 +463,16 @@
     layoutToasts();
   }
 
+  const replays = new WeakMap();
   function replay(node, className) {
-    node.classList.remove(className);
-    void node.offsetWidth;
+    if (!window || reducedMotion() || window.document.documentElement.classList.contains('keyboard')) return;
+    if (node.classList.contains(className)) {
+      window.clearTimeout(replays.get(node));
+      node.classList.remove(className);
+      void node.offsetWidth;
+    }
     node.classList.add(className);
-    window.setTimeout(() => node.classList.remove(className), 400);
+    replays.set(node, window.setTimeout(() => node.classList.remove(className), 300));
   }
 
   // One toast per scope, updated in place: "Opening…" becomes "Public" on the
@@ -465,6 +556,7 @@
       '</div>';
     document.body.appendChild(dialog);
     const input = dialog.querySelector('.palette-input');
+    clearable(input);
     const list = dialog.querySelector('.palette-list');
     dialog.querySelector('.palette-close').onclick = () => dialog.close();
     // iOS leaves the layout viewport full-height above the software keyboard.
@@ -605,5 +697,5 @@
     transition.finished.finally(() => document.documentElement.classList.remove('is-theming'));
   }
 
-  return { escape, score, rank, rollMarkup, roll, tickPlan, tick, ecg, fieldLevel, field, spotlight, glide, toast, dismiss, palette, scrub, reveal };
+  return { escape, score, rank, replay, swapText, clearable, fieldError, tilt, rollMarkup, roll, tickPlan, tick, ecg, fieldLevel, field, spotlight, glide, toast, dismiss, palette, scrub, reveal };
 });

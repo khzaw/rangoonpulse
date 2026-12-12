@@ -252,11 +252,15 @@
                 <path d="m74 180 85 32 92-35-85-32zM274 187l132 50 124-47-132-50z" fill="#000" opacity=".23"/>
               </svg>
               <button type="button" class="machine machine-core" data-machine="core" aria-label="Control plane" aria-pressed="false" aria-controls="machineReadout">
-                <svg class="hardware" viewBox="0 0 240 216" aria-hidden="true"><use href="#case-core"/></svg>
-                <canvas id="heroField" class="hero-field" aria-hidden="true"></canvas>
+                <span class="machine-art" aria-hidden="true">
+                  <svg class="hardware" viewBox="0 0 240 216"><use href="#case-core"/></svg>
+                  <canvas id="heroField" class="hero-field"></canvas>
+                </span>
               </button>
               <button type="button" class="machine machine-edge" data-machine="edge" aria-label="Raspberry Pi" aria-pressed="false" aria-controls="machineReadout">
-                <svg class="hardware" viewBox="0 0 170 112" aria-hidden="true"><use href="#case-edge"/></svg>
+                <span class="machine-art" aria-hidden="true">
+                  <svg class="hardware" viewBox="0 0 170 112"><use href="#case-edge"/></svg>
+                </span>
               </button>
             </div>
           </div>
@@ -320,7 +324,10 @@
           </div>
         </div>
         <div class="toolbar">
-          <label class="search-shell"><span class="sr-only">Search services</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><input id="accessSearch" type="search" placeholder="Search" autocomplete="off" /></label>
+          <div class="search-shell">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
+            <input id="accessSearch" type="search" aria-label="Search services" placeholder="Search" autocomplete="off" />
+          </div>
           <div class="view-switch" role="group" aria-label="Filter services"><span class="glide-thumb" aria-hidden="true"></span><button type="button" data-share-view="all" aria-pressed="true">All</button><button type="button" data-share-view="active" aria-pressed="false">Public</button></div>
           <span id="accessCount" class="page-meta toolbar-end" role="status"></span>
         </div>
@@ -388,10 +395,10 @@
         </div>
         <div id="updatesFigures" class="upd-figures"></div>
         <div class="toolbar upd-toolbar">
-          <label class="search-shell" for="updatesSearchInput">
-            <span class="sr-only">Search updates</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
-            <input id="updatesSearchInput" type="search" autocomplete="off" placeholder="Search" />
-          </label>
+          <div class="search-shell">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
+            <input id="updatesSearchInput" type="search" aria-label="Search updates" autocomplete="off" placeholder="Search" />
+          </div>
           <div class="view-switch" role="group" aria-label="Kind"><span class="glide-thumb" aria-hidden="true"></span><button type="button" data-updates-kind="all" aria-pressed="true">All</button><button type="button" data-updates-kind="image" aria-pressed="false">Images<span id="updatesImageCount"></span></button><button type="button" data-updates-kind="chart" aria-pressed="false">Charts<span id="updatesChartCount"></span></button></div>
           <div id="updatesMeta" class="page-meta toolbar-end"></div>
         </div>
@@ -448,7 +455,10 @@
             <button type="button" data-tuning-view="all" aria-pressed="false">All</button>
           </div>
           <div class="tuning-filters">
-            <input id="searchInput" type="search" aria-label="Search tuning workloads" placeholder="Search" />
+            <div class="search-shell">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
+              <input id="searchInput" type="search" aria-label="Search tuning workloads" placeholder="Search" autocomplete="off" />
+            </div>
             <select id="tuningAction" aria-label="Tuning action filter">
               <option value="all">All actions</option>
               <option value="upsize">Increase</option>
@@ -504,10 +514,10 @@
         <div class="secrets-layout">
           <aside class="secrets-list-panel">
             <div class="secrets-toolbar">
-              <label class="search-shell">
-                <span class="sr-only">Search secrets</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
-                <input id="secretsSearchInput" type="search" aria-label="Search secrets" placeholder="Search" />
-              </label>
+              <div class="search-shell">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
+                <input id="secretsSearchInput" type="search" aria-label="Search secrets" placeholder="Search" autocomplete="off" />
+              </div>
               <select id="secretsNamespaceFilter" class="control-select" aria-label="Filter secrets by namespace"></select>
               <button id="secretsRefreshBtn" class="icon-btn" type="button" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh"/></svg></button>
             </div>
