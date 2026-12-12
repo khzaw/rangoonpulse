@@ -23,6 +23,7 @@ spec:
       main:
         strategy: Recreate
         pod:
+          priorityClassName: ${NETWORK_PRIORITY_CLASS}
           nodeSelector:
             kubernetes.io/hostname: ${PRIMARY_NODE_NAME}
         containers:

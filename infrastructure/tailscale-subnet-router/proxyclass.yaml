@@ -8,6 +8,7 @@ spec:
     acceptRoutes: false
   statefulSet:
     pod:
+      priorityClassName: ${NETWORK_PRIORITY_CLASS}
       nodeSelector:
         kubernetes.io/hostname: ${UTILITY_NODE_NAME}
       tailscaleContainer:
