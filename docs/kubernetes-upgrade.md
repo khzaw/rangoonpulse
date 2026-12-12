@@ -3,7 +3,7 @@ title: Kubernetes Upgrades on Talos
 summary: Safe Kubernetes-only upgrades, recovery data, bootstrap ownership, and per-node verification.
 status: active
 owner: homelab
-last_reviewed: 2026-11-22
+last_reviewed: 2026-12-12
 ---
 
 # Kubernetes upgrades on Talos
@@ -107,6 +107,32 @@ annotation alone does not prevent pruning.
 If dependent Flux Kustomizations remain unready, trace the dependency to its
 root and read the kustomize-controller logs. A controller can fail to report status during an API interruption and leave dependencies blocked until a long retry interval expires. Request fresh reconciliation of the affected root objects, then verify their dependents. Do not diagnose a `Building manifests`
 status as an active build without checking the controller's final log message.
+
+## API server auditing
+
+Keep the control plane's `cluster.apiServer.auditPolicy` in sync with the
+[audit policy](../infrastructure/kube-apiserver/audit-policy.yaml). Talos
+loads it outside Flux. Rules match in order. Sensitive reads retain metadata
+before the exclusions for lease activity, kubelet volume lookups and selected
+controller lists and watches. All other requests retain metadata, including
+lease creation and deletion. The initial `RequestReceived` stage is omitted.
+
+For a policy change, compare the live policy first and review a no-reboot
+patch against the control plane only. Replacing the API server static pod can
+briefly interrupt the API.
+
+```sh
+CONTROL_PLANE_IP=$(yq -r '.data.PRIMARY_NODE_IP' flux/cluster-settings.yaml)
+talosctl -n "$CONTROL_PLANE_IP" read /system/config/kubernetes/kube-apiserver/auditpolicy.yaml
+patch=$(yq -o=json infrastructure/kube-apiserver/audit-policy.yaml |
+  jq -c '[{op:"replace",path:"/cluster/apiServer/auditPolicy",value:.}]')
+talosctl -n "$CONTROL_PLANE_IP" patch machineconfig --mode no-reboot --patch "$patch" --dry-run
+```
+
+After review, repeat without `--dry-run` and sync the private control-plane
+source. Verify the rendered policy, static pod readiness, `/readyz` and fresh
+`ResponseComplete` entries for an operator request in
+`/var/log/audit/kube/kube-apiserver.log`. Keep raw audit data private.
 
 ## Verify and sync the local source
 

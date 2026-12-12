@@ -1,0 +1,59 @@
+# Talos cluster.apiServer.auditPolicy, loaded by kube-apiserver outside Flux.
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages:
+  - RequestReceived
+rules:
+  # Keep sensitive reads even for the controllers filtered below.
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: [secrets, configmaps, serviceaccounts]
+      - group: rbac.authorization.k8s.io
+      - group: authentication.k8s.io
+      - group: authorization.k8s.io
+
+  # Heartbeats and leader election. Keep lease creation and deletion.
+  - level: None
+    userGroups: [system:nodes]
+    verbs: [get, update]
+    namespaces: [kube-node-lease]
+    resources:
+      - group: coordination.k8s.io
+        resources: [leases]
+  - level: None
+    users:
+      - system:apiserver
+      - system:kube-controller-manager
+      - system:kube-scheduler
+      - system:serviceaccount:cert-manager:cert-manager
+      - system:serviceaccount:cert-manager:cert-manager-cainjector
+      - system:serviceaccount:democratic-csi:democratic-csi-hdd-controller-sa
+      - system:serviceaccount:democratic-csi:democratic-csi-nvme-controller-sa
+      - system:serviceaccount:flux-system:flux-operator
+      - system:serviceaccount:flux-system:helm-controller
+      - system:serviceaccount:flux-system:image-automation-controller
+      - system:serviceaccount:flux-system:image-reflector-controller
+      - system:serviceaccount:flux-system:kustomize-controller
+      - system:serviceaccount:flux-system:notification-controller
+      - system:serviceaccount:flux-system:source-controller
+      - system:serviceaccount:ingress-nginx:ingress-nginx
+    verbs: [get, update]
+    resources:
+      - group: coordination.k8s.io
+        resources: [leases]
+
+  - level: None
+    userGroups: [system:nodes]
+    verbs: [get]
+    resources:
+      - group: ""
+        resources: [persistentvolumes, persistentvolumeclaims]
+  - level: None
+    users:
+      - system:kube-controller-manager
+      - system:serviceaccount:flux-system:flux-operator
+    verbs: [list, watch]
+
+  # Default to metadata for all other requests, including new identities.
+  - level: Metadata

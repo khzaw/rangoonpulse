@@ -103,6 +103,23 @@ spec:
         globalMounts:
           - path: /root/.local/share/tunarr
 
+      # Meilisearch stages an uncompressed snapshot here before writing the archive to NFS.
+      scratch:
+        enabled: true
+        type: emptyDir
+        medium: Memory
+        sizeLimit: 1536Mi
+        globalMounts:
+          - path: /tmp
+
+      streams:
+        enabled: true
+        type: emptyDir
+        medium: Memory
+        sizeLimit: 384Mi
+        globalMounts:
+          - path: /root/.local/share/tunarr/streams
+
       gpu:
         enabled: true
         type: hostPath
