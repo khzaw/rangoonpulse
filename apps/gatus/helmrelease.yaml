@@ -225,7 +225,7 @@ spec:
                 - name: Grafana
                   link: https://grafana.${BASE_DOMAIN}
             # Interval tiers (docs/gatus.md): 60s for shared dependencies (DNS,
-            # Data services, TrueNAS NFS); 2m for access paths and monitoring
+            # Data services, TrueNAS NFS, Intel VA-API); 2m for access paths and monitoring
             # (Operations, Public sites); 5m for every other check. The
             # `tier: '60s'` extra-label selects an endpoint for the Prometheus
             # Gatus alerts; add or remove it whenever an interval enters or
@@ -851,6 +851,18 @@ spec:
                   timeout: 10s
                 conditions:
                   - '[STATUS] == 200'
+              # Tunarr also returns 200 with an empty body when no GPU is present.
+              - name: Intel VA-API
+                group: TV
+                url: http://tunarr.default.svc.cluster.local:8000/api/system/debug/vaapi
+                interval: 60s
+                extra-labels:
+                  tier: '60s'
+                client:
+                  timeout: 10s
+                conditions:
+                  - '[STATUS] == 200'
+                  - '[BODY] == pat(*/dev/dri/renderD128*VAProfileH264High*VAEntrypointEncSlice*)'
               - name: iSponsorBlockTV
                 group: TV
                 url: https://sponsorblocktv.${BASE_DOMAIN}/

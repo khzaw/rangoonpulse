@@ -57,6 +57,27 @@ After changing these settings, inspect the Meilisearch process for
 inventory after startup; compare resource usage over representative indexing work
 rather than treating a fresh process's lower memory as a sustained saving.
 
+## Intel hardware acceleration
+
+Jellyfin, Nodecast TV and Tunarr share the primary node's Intel UHD 630.
+For a Talos OS upgrade, use the [Image Factory](https://factory.talos.dev/)
+metal installer with `siderolabs/i915`, `siderolabs/mei` and
+`siderolabs/iscsi-tools`. Keep the private control-plane install image and
+the image passed to `talosctl upgrade` aligned. A plain installer drops the
+GPU driver even when the pods still mount `/dev/dri`.
+
+After boot, verify `talosctl get extensions`, then check for the character
+device `/dev/dri/renderD128` inside all three pods. The [Gatus check](./gatus.md#checks)
+runs `vainfo` through Tunarr every minute. Follow it with an actual H.264
+VA-API encode as the application user and decode a segment from a normal
+Tunarr HLS playlist. Tunarr discovers render nodes on startup. Restart it
+if the device appeared after the process started.
+
+Jellyfin uses VA-API on the same render node. Keep AV1 hardware decoding
+and low-power HEVC encoding disabled on this GPU. For temporary use without
+acceleration, Tunarr's HLS Direct v2 requires clients that can decode the
+source formats. Verify that the master playlist lists a playable variant.
+
 ## Inventory
 
 Use `flux/kustomization.yaml` to determine which workloads are desired state. A source directory or advisor mapping alone does not register a service with Flux.

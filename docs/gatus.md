@@ -3,7 +3,7 @@ title: Gatus Service Monitoring
 summary: Git-managed availability checks, 60s-tier Prometheus alerts, shared PostgreSQL history, private access, and operator integrations.
 status: active
 owner: homelab
-last_reviewed: 2026-11-27
+last_reviewed: 2026-12-12
 ---
 
 # Gatus Service Monitoring
@@ -15,7 +15,7 @@ Dynacat, the Control Panel, and Grafana.
 
 ## Checks
 
-The 70 checks comprise 61 HTTP, three DNS, and six TCP checks. The inline
+The 74 checks comprise 65 HTTP, three DNS, and six TCP checks. The inline
 configuration is the authoritative endpoint inventory. Coverage spans all current
 application backends, the six permanent-public Tunnel hostnames, DNS resolution,
 selected data services, and native-host access.
@@ -42,9 +42,9 @@ Check intervals follow blast radius:
 
 | Interval | Checks | Reason |
 |---|---|---|
-| 60 seconds | **DNS** and **Data services** groups, TrueNAS NFS (8) | Shared dependencies whose failure explains many other red checks; Grafana's DNS panels use these results. The only tier that sends [alerts](#alerts) |
-| 2 minutes | **Operations** and **Public sites** groups (12) | Several checks per private-ingress or Cloudflare Tunnel path localize a path-wide failure before app checks catch up; includes Prometheus and Alertmanager readiness |
-| 5 minutes | Every other check (50) | Individual app backends, infrastructure web UIs, and native-host checks |
+| 60 seconds | **DNS** and **Data services** groups, TrueNAS NFS, Intel VA-API (9) | Shared dependencies including the media GPU. The only tier that sends [alerts](#alerts) |
+| 2 minutes | **Operations** and **Public sites** groups (13) | Checks for private ingress, Cloudflare Tunnel, Prometheus and Alertmanager readiness |
+| 5 minutes | Every other check (52) | Individual app backends, infrastructure web UIs, and native-host checks |
 
 Add new checks to the 5-minute tier unless they cover a shared dependency or an
 access path. Each evaluation is a write transaction in the shared PostgreSQL that
@@ -55,6 +55,10 @@ into or out of the 60s tier must add or remove that label in the same change.
 
 Keep known endpoint semantics when changing targets:
 
+- **TV / Intel VA-API** calls Tunarr's internal `/api/system/debug/vaapi`.
+  An empty response can return HTTP 200. Require the render node and H.264
+  encoder capability in the `vainfo` output. On failure, check Tunarr itself
+  and follow the [media hardware checks](./live-tv-services.md#intel-hardware-acceleration).
 - Anki and Jackett use `/health`. Anki's root `404` is expected; Jackett's web
   login redirects through a cookie test that a stateless client can fail.
 - LiveSync uses CouchDB's unauthenticated `/_up` response. Health endpoints with
@@ -233,7 +237,7 @@ Prometheus's Gatus scrape target.
 After changing the 60s tier or the alert rules, run
 `scripts/test_gatus_alerts_promql.py` (CI runs it with promtool). Then confirm
 that the live selection matches the tier (DNS 3, Data services 4,
-Infrastructure 1) and that `GatusEndpointFailing` returns nothing while every
+Infrastructure 1, TV 1) and that `GatusEndpointFailing` returns nothing while every
 check is healthy:
 
 ```sh
