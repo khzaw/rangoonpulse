@@ -112,7 +112,10 @@ unreachable objects temporarily; immediate physical storage reclamation is not
 guaranteed. Force updates must remain permitted on this runtime-state branch (not
 on `master`). A rejected update fails the job and leaves the previous snapshot intact.
 The Control Panel Jobs view exposes the publisher's schedule, last result, and manual
-run action.
+run action. Finished snapshot Jobs use `restartPolicy: Never` and expire after 45
+minutes (`ttlSecondsAfterFinished: 2700`) so failed pod logs remain inspectable without
+accumulating stale runs, and the cluster's `KubeJobFailed` rule ignores CronJob failures
+once a newer scheduled run succeeds.
 
 Snapshots older than 30 minutes fail capacity-changing CI checks. No-change
 builds do not require a snapshot. To refresh immediately:

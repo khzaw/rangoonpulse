@@ -11,19 +11,19 @@ spec:
   timeZone: "${TIMEZONE}"
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 2
-  failedJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
       activeDeadlineSeconds: 120
       backoffLimit: 1
-      ttlSecondsAfterFinished: 21600
+      ttlSecondsAfterFinished: 2700
       template:
         spec:
           serviceAccountName: resource-advisor
           # The secondary node's CNI is currently unhealthy; pin to primary node for reliability.
           nodeSelector:
             kubernetes.io/hostname: ${PRIMARY_NODE_NAME}
-          restartPolicy: OnFailure
+          restartPolicy: Never
           securityContext:
             runAsNonRoot: true
             runAsUser: 65532
