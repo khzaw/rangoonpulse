@@ -3,7 +3,7 @@ title: Comicarr
 summary: Current Comicarr runtime, storage, BookOrbit library handoff, exposure, tuning, and credential ownership.
 status: active
 owner: homelab
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-12
 ---
 
 # Comicarr
@@ -55,6 +55,14 @@ No megapixel limit excludes a page. The script converts the decoded image in pla
   `--keep-originals` hard-links each replaced original into the given directory, so the old bytes stay recoverable without being copied. Delete `/comics/.originals` after verifying the results in BookOrbit. `--dry-run` lists the archives that would change and removes nothing.
 
 Each archive keeps its page order, base entry names, and non-image entries such as `ComicInfo.xml`. The script writes to a dot-prefixed temporary file, verifies it, replaces the archive atomically, and marks it in the ZIP comment with the settings version. It syncs the temporary file every 32 MiB: written data that has not reached the NAS counts against the container's memory limit and cannot be reclaimed, so an unsynced burst of copied entries can get the container OOM-killed. A version bump alone does not redo older archives: WebP pages that need no downscaling are never re-encoded, so restore originals first to redo them from source. BookOrbit's scanner and file watcher ignore dot-prefixed files and directories, so temporary files and `.originals` never enter its catalogue. A replaced archive keeps its path, so BookOrbit treats it as a modified file of the same book.
+
+### Tests
+
+`apps/comicarr/tests/test_optimize_comic.py` covers page sizing, orientation, transparency, archive rewrites, killed and overlapping runs, the backfill, the import hook, and the `config.ini` setup. The tests draw every page in memory, so the repository holds no image fixtures.
+
+`make test-comicarr` runs them inside the image that `apps/comicarr/helmrelease.yaml` names, with the interpreter the import hook uses. The tests then see the same Python and Pillow as the script does in the cluster. The target needs Docker and `yq`. Run it before pushing a change to the script.
+
+The `Comicarr page optimizer` workflow runs the same target, and only when a file under `apps/comicarr/` changes. An image update that breaks the script therefore fails the workflow. The tests are not part of `make validate-all`, which would otherwise pull the image on every CI run.
 
 ## Credentials And TLS
 

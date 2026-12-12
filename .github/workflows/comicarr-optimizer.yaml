@@ -1,0 +1,36 @@
+name: Comicarr page optimizer
+
+on:
+  pull_request:
+    paths:
+      - apps/comicarr/**
+      - .github/workflows/comicarr-optimizer.yaml
+  push:
+    branches: [master]
+    paths:
+      - apps/comicarr/**
+      - .github/workflows/comicarr-optimizer.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: comicarr-optimizer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # The tests run in the image the cluster runs, with the interpreter the import hook
+      # uses. They then see the same Python and Pillow as the script does, and an image
+      # update that breaks the script fails here.
+      - name: Test the page optimizer in the Comicarr image
+        run: make test-comicarr

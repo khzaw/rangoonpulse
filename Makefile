@@ -2,7 +2,7 @@
 .PHONY: reconcile reconcile-all deploy-blog deploy-mmcal deploy-ericaknight deploy-itvp deploy-retirement deploy-rangoon-mapper deploy-docs deploy-static-sites
 .PHONY: image-repos image-policies image-updates
 .PHONY: talos-dashboard logs
-.PHONY: validate check-capacity check-git-capacity validate-kustomize validate-all check-docs check-node check-shell check-rust build-exposure-cli test-python
+.PHONY: validate check-capacity check-git-capacity validate-kustomize validate-all check-docs check-node check-shell check-rust build-exposure-cli test-python test-comicarr
 .PHONY: diagrams check-diagrams badges docs-dev docs-build
 
 # Use this cluster's credentials when available; preserve explicit overrides and
@@ -205,5 +205,12 @@ test-python: ## Run Python unit tests
 	python3 -m unittest discover -s scripts/tests -p 'test_power_tariff*.py'
 	python3 -m unittest discover -s scripts/tests -p 'test_truenas*.py'
 	python3 scripts/update_power_tariff.py --check
+
+test-comicarr: ## Run the Comicarr page optimizer tests in the image the cluster runs (needs Docker and yq)
+	image="$$(yq '.spec.values.controllers.main.containers.main.image | .repository + ":" + .tag' apps/comicarr/helmrelease.yaml)" && \
+	echo "Testing in $$image" && \
+	docker run --rm --network none --volume "$(CURDIR)/apps/comicarr:/comicarr:ro" \
+		--entrypoint /opt/comicarr/.venv/bin/python3 "$$image" \
+		-B -m unittest discover -s /comicarr/tests -p 'test_*.py'
 
 validate-all: check-docs check-diagrams test-python check-rust check-node check-shell validate-kustomize ## Run all repository checks safe for local/CI use
