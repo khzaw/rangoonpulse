@@ -55,7 +55,7 @@ spec:
             env:
               TZ: "${TIMEZONE}"
               LOG_LEVEL: "info"
-              NODE_OPTIONS: "--dns-result-order=ipv4first"
+              NODE_OPTIONS: "--dns-result-order=ipv4first --require=/etc/seerrng/private-login.cjs"
             resources:
               # Interactive use stays below 100m; the limit absorbs library sync
               # and cross-media metadata bursts. Resource Advisor treats this
@@ -136,7 +136,48 @@ spec:
               - seerr.${BASE_DOMAIN}
               - entertainment.${BASE_DOMAIN}
 
+    configMaps:
+      private-login:
+        enabled: true
+        data:
+          private-login.cjs: |
+            // SeerrNG has no production setting for its shared API and sign-in limits.
+            // Only change those two skip predicates, in memory, during server startup.
+            if (process.argv[1] !== '/app/dist/index.js') return;
+            const { registerHooks } = require('node:module');
+            const targets = new Map([
+              ['file:///app/dist/index.js', 'API_RATE_LIMIT'],
+              ['file:///app/dist/routes/auth.js', 'authRateLimit'],
+            ]);
+            // Ingress preserves Host. The share proxy sets Host to the internal Service.
+            const skip = `skip: (req) => (!req.headers['x-api-key'] &&
+              ['seerr.${BASE_DOMAIN}', 'entertainment.${BASE_DOMAIN}'].includes(req.headers.host)) ||`;
+            const hook = registerHooks({
+              load(url, context, nextLoad) {
+                const loaded = nextLoad(url, context);
+                const name = targets.get(url);
+                if (!name) return loaded;
+                targets.delete(url);
+                if (!targets.size) hook.deregister();
+                const source = loaded.source.toString();
+                const declaration = new RegExp('const ' + name + ' = [^;]+;');
+                const updated = source.replace(declaration, block => block.replace('skip: () =>', skip));
+                if (updated === source) {
+                  console.error('SeerrNG limiter changed, keeping upstream defaults for', name);
+                  return loaded;
+                }
+                return { ...loaded, source: updated };
+              },
+            });
+
     persistence:
+      private-login:
+        enabled: true
+        type: configMap
+        identifier: private-login
+        globalMounts:
+          - path: /etc/seerrng
+            readOnly: true
       config:
         enabled: true
         type: persistentVolumeClaim

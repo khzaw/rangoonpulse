@@ -3,7 +3,7 @@ title: SeerrNG
 summary: Current SeerrNG runtime, storage, cross-media integrations, exposure, tuning, and credential ownership.
 status: active
 owner: homelab
-last_reviewed: 2026-12-09
+last_reviewed: 2026-12-12
 ---
 
 # SeerrNG
@@ -34,6 +34,26 @@ Image and resource values are authoritative in `apps/seerrng/helmrelease.yaml` a
 
 - application credentials: none committed to Git — SeerrNG authenticates users against Jellyfin and persists provider API keys (Jellyfin, Sonarr, Radarr, Prowlarr, SABnzbd, Audiobookshelf) inside `/app/config/settings.json` and `/app/config/db/db.sqlite3`.
 - managed TLS: cert-manager `Certificate` and Secret `default/seerr-tls` issued by `letsencrypt-prod` for `seerr.khzaw.dev` and `entertainment.khzaw.dev`.
+
+## Private Sign-In
+
+Requests to the two private ingress hosts without an API key skip SeerrNG's
+shared API and sign-in rate limits. Both limits otherwise count traffic from
+the same ingress address together. Lumen displays a sign-in warning for a
+429 from either limit. Password verification, the local account cooldown,
+password reset limits and endpoint-specific quotas still apply.
+
+The HelmRelease mounts `private-login.cjs` and loads it at Node startup.
+It changes only the two middleware skip functions in memory. It checks the
+HTTP `Host` header because ingress preserves the private host and the share
+proxy rewrites it to the internal Service. API key clients and temporary
+shares keep the upstream limits. Keep SeerrNG in production mode so sessions
+and background tasks continue to work.
+
+After image upgrades, check both private hosts with an unauthenticated
+`GET /api/v1/settings/public`. Expect HTTP 200 without the shared
+`RateLimit-Policy` header. If an upstream limiter declaration changes,
+the startup hook logs `SeerrNG limiter changed` and leaves that limit in place.
 
 ## Integration
 
