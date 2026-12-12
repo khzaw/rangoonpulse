@@ -92,7 +92,37 @@ spec:
             hosts:
               - tunarr.${BASE_DOMAIN}
 
+    configMaps:
+      ffmpeg:
+        enabled: true
+        data:
+          ffmpeg: |
+            #!/bin/sh
+            # PGS can reveal its full 1080p canvas after VA-API has allocated a
+            # smaller surface for a cropped film. Set the size before decoding.
+            previous=
+            for arg do
+              if [ "$previous" = -filter_complex ]; then
+                case "$arg" in
+                  *'pad_vaapi=w=1920:h=1080:'*'hwupload[sub];[v][sub]overlay_vaapi='*)
+                    exec /usr/local/bin/ffmpeg -canvas_size:s 1920x1080 "$@"
+                    ;;
+                esac
+              fi
+              previous=$arg
+            done
+            exec /usr/local/bin/ffmpeg "$@"
+
     persistence:
+      ffmpeg:
+        enabled: true
+        type: configMap
+        identifier: ffmpeg
+        defaultMode: 0555
+        globalMounts:
+          - path: /opt/tunarr-ffmpeg
+            readOnly: true
+
       config:
         enabled: true
         type: persistentVolumeClaim

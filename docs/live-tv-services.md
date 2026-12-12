@@ -38,6 +38,16 @@ encoding. A test that skips scaling can pass with the limited driver.
 
 Tunarr's NFS-backed application state is relocatable, but active media processing still depends on compatible node hardware.
 
+Set Tunarr's FFmpeg executable to `/opt/tunarr-ffmpeg/ffmpeg` in its persistent
+FFmpeg settings. The HelmRelease mounts this wrapper from a ConfigMap. It sets
+the image subtitle canvas before decoding when the VA-API filter graph pads
+cropped video to 1920×1080 and uploads subtitles for a hardware overlay.
+Otherwise a full-height PGS subtitle can exceed the surface allocated from
+the cropped video height and `hwupload` fails with error `-22`.
+When upgrading Tunarr, check that the real binary is still at
+`/usr/local/bin/ffmpeg` and test a cropped movie with image subtitles as well
+as a channel without subtitles. Check for advancing segments beyond startup.
+
 The `tunarr` claim at `/root/.local/share/tunarr` holds the database, channel
 lineups, search index and completed Meilisearch snapshots. Two memory-backed
 `emptyDir` volumes hold disposable files and count against the 4 GiB container
