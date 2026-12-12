@@ -142,11 +142,12 @@ spec:
         data:
           private-login.cjs: |
             // SeerrNG has no production setting for its shared API and sign-in limits.
-            // Only change those two skip predicates, in memory, during server startup.
+            // Only change their skip predicates in memory during server startup.
             if (process.argv[1] !== '/app/dist/index.js') return;
             const { registerHooks } = require('node:module');
             const targets = new Map([
               ['file:///app/dist/index.js', 'API_RATE_LIMIT'],
+              ['file:///app/dist/middleware/auth.js', 'authenticatedRouteRateLimit'],
               ['file:///app/dist/routes/auth.js', 'authRateLimit'],
             ]);
             // Ingress preserves Host. The share proxy sets Host to the internal Service.

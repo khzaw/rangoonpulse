@@ -38,20 +38,21 @@ Image and resource values are authoritative in `apps/seerrng/helmrelease.yaml` a
 ## Private Sign-In
 
 Requests to the two private ingress hosts without an API key skip SeerrNG's
-shared API and sign-in rate limits. Both limits otherwise count traffic from
-the same ingress address together. Lumen displays a sign-in warning for a
-429 from either limit. Password verification, the local account cooldown,
-password reset limits and endpoint-specific quotas still apply.
+shared rate limits at API entry, user lookup and sign-in. Each counts
+traffic from the same ingress address together. Lumen displays a sign-in
+warning for a 429 from any of them. Password verification, the local account
+cooldown, password reset limits and endpoint-specific quotas still apply.
 
 The HelmRelease mounts `private-login.cjs` and loads it at Node startup.
-It changes only the two middleware skip functions in memory. It checks the
+It changes only the three middleware skip functions in memory. It checks the
 HTTP `Host` header because ingress preserves the private host and the share
 proxy rewrites it to the internal Service. API key clients and temporary
 shares keep the upstream limits. Keep SeerrNG in production mode so sessions
 and background tasks continue to work.
 
 After image upgrades, check both private hosts with an unauthenticated
-`GET /api/v1/settings/public`. Expect HTTP 200 without the shared
+`GET /api/v1/settings/public` and a signed-in `GET /api/v1/user/<id>/settings/main`.
+Discover needs both category lists. Expect HTTP 200 without the shared
 `RateLimit-Policy` header. If an upstream limiter declaration changes,
 the startup hook logs `SeerrNG limiter changed` and leaves that limit in place.
 
