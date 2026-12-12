@@ -3,7 +3,7 @@ title: Cluster DNS Reliability
 summary: Current separation between LAN DNS and cluster/node DNS, plus Flux timeout diagnostics.
 status: active
 owner: homelab
-last_reviewed: 2026-11-22
+last_reviewed: 2026-12-12
 ---
 
 # Cluster DNS Reliability
@@ -32,7 +32,11 @@ lookback windows for 10m. An isolated recovered error ages out before notificati
 Sustained Flux readiness failures are covered separately by the
 [Flux reconciliation alerts](./flux-reconciliation-alerts.md).
 
-CoreDNS currently forwards to `1.1.1.1`, `1.0.0.1`, and `8.8.8.8`, with upstream health checks, random selection, and short connection expiry. Node-level Talos nameservers are a separate setting; changing this ConfigMap does not update them.
+CoreDNS and [both AdGuards](./adguard-dns-stack-overview.md#upstream-transport)
+use `DNS_UPSTREAM_IPS` from `flux/cluster-settings.yaml`. CoreDNS forwards
+directly to these addresses on port 53 with random selection, health checks
+and short connection expiry. The first address has no extra priority.
+Talos node nameservers are configured separately.
 
 ## CoreDNS Ownership And Placement
 

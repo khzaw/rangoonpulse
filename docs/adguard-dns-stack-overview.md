@@ -132,19 +132,17 @@ space before treating a high PVC percentage as an imminent disk-full condition.
 
 ### Upstream transport
 
-Both instances use Cloudflare DNS-over-HTTPS on TCP `443`. HTTPS upstreams avoid
-depending on plain UDP/TCP `53` forwarding. DNS transport does not establish
-that the underlying network path is loss-free.
+Both AdGuards and [CoreDNS](./dns-reliability.md) read `DNS_UPSTREAM_IPS`
+from `flux/cluster-settings.yaml`. On each start AdGuard replaces its default
+upstreams with `https://<IP>/dns-query` entries in the configured order. This
+applies to new and existing PVCs. Domain-specific routes, per-client settings,
+bootstrap resolvers, filters and user rules remain independent.
 
-Both startup scripts convert plain Cloudflare upstream entries (`1.1.1.1` /
-`1.0.0.1`, including their `.2` and `.3` filtering variants) to the corresponding
-`https://<IP>/dns-query` endpoints. Existing resolver choices, custom upstreams,
-bootstrap settings, filters, and user rules are preserved. New state
-starts with `https://1.1.1.1/dns-query` and `https://1.0.0.1/dns-query`.
-IP-literal HTTPS upstreams avoid a bootstrap DNS dependency and retain certificate
-verification. The Pi retains HTTPS forwarding to reduce the impact of packet
-loss on its external network path; it remains a degraded fallback until that
-network path is repaired.
+AdGuard queries the defaults in parallel over HTTPS on TCP `443` with
+certificate verification. The first entry, `1.1.1.2`, uses
+[Cloudflare malware filtering](https://developers.cloudflare.com/1.1.1.1/ip-addresses/).
+Other upstreams can answer first, so the list cannot guarantee that filtering.
+AdGuard's own filters still apply.
 
 ### Private DNS burst policy
 
@@ -258,7 +256,7 @@ AdGuard.
 Current seeded baseline:
 - web UI on `0.0.0.0:80`
 - DNS on `0.0.0.0:53`
-- upstreams `https://1.1.1.1/dns-query` and `https://1.0.0.1/dns-query` on both instances
+- DNS-over-HTTPS upstreams from `DNS_UPSTREAM_IPS` on both instances
 - query log and statistics enabled
 - DHCP disabled
 
@@ -298,6 +296,13 @@ Use that split to avoid restarting both DNS services in the same rollout window.
 2. verify `dig @10.0.0.234 ...` and pod health
 3. reconcile `adguard-primary`
 4. verify `dig @10.0.0.233 ...` and pod health
+
+Changing `DNS_UPSTREAM_IPS` requeues all three consumers. Before publishing
+that setting, use `flux suspend kustomization` on the active consumers and
+record their initial states. Reconcile the root and verify the live
+`cluster-settings` value. Resume and check the two AdGuards in the order
+above, then resume `dns-reliability` and verify both CoreDNS replicas
+reloaded the Corefile. Leave previously suspended consumers suspended.
 
 ### 8) Probes Must Catch Wizard Mode
 AdGuard uses startup, readiness, and liveness probes that require:

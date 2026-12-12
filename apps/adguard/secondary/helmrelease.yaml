@@ -60,9 +60,6 @@ spec:
                     '    - 0.0.0.0' \
                     '  port: 53' \
                     '  ratelimit: 0' \
-                    '  upstream_dns:' \
-                    '    - https://1.1.1.1/dns-query' \
-                    '    - https://1.0.0.1/dns-query' \
                     '  upstream_mode: parallel' \
                     '  fastest_timeout: 1s' \
                     '  cache_size: 16777216' \
@@ -118,27 +115,34 @@ spec:
                 mv "$TMP" "$CFG"
                 trap - EXIT
 
-                # Keep secondary Cloudflare upstreams on HTTPS and disable shared-client rate limiting.
-                # Preserve resolver variants, custom upstreams, and all other runtime settings.
+                # Keep default resolvers in sync with CoreDNS on new and existing PVCs.
+                # Preserve AdGuard domain-specific routes and disable shared-client rate limiting.
                 TMP="$(mktemp "$DATA/conf/.dns-upstreams.XXXXXX")"
                 trap 'rm -f "$TMP"' EXIT
-                awk '
-                  /^dns:/ { in_dns = 1; print; print "  ratelimit: 0"; next }
-                  in_dns && /^[^[:space:]]/ && !/^dns:/ { in_dns = 0 }
-                  in_dns && /^  ratelimit:/ { next }
-                  in_dns && /^  upstream_dns:/ { in_upstreams = 1; print; next }
-                  in_upstreams && (/^  [^[:space:]]/ || /^[^[:space:]]/) { in_upstreams = 0 }
-                  in_dns && in_upstreams && /^    - / {
-                    upstream = $2
-                    gsub(/["\047]/, "", upstream)
-                    sub(/^(udp|tcp):\/\//, "", upstream)
-                    sub(/:53$/, "", upstream)
-                    if (upstream ~ /^1\.(1\.1|0\.0)\.[123]$/) {
-                      print "    - https://" upstream "/dns-query"
-                      next
-                    }
+                awk -v upstreams='${DNS_UPSTREAM_IPS}' '
+                  BEGIN {
+                    count = split(upstreams, ips, " ")
+                    if (!count) exit 1
                   }
+                  function write_upstreams() {
+                    print "  upstream_dns:"
+                    for (i = 1; i <= count; i++) print "    - https://" ips[i] "/dns-query"
+                    written = 1
+                  }
+                  /^dns:/ { in_dns = 1; print; print "  ratelimit: 0"; next }
+                  in_dns && /^[^[:space:]]/ {
+                    if (!written) write_upstreams()
+                    in_dns = 0
+                  }
+                  in_dns && /^  ratelimit:/ { next }
+                  in_dns && /^  upstream_dns:/ { write_upstreams(); in_upstreams = 1; next }
+                  in_dns && in_upstreams && /^    - / {
+                    if ($2 ~ /^["\047]?\[\//) print
+                    next
+                  }
+                  /^  [^[:space:]]/ { in_upstreams = 0 }
                   { print }
+                  END { if (in_dns && !written) write_upstreams() }
                 ' "$CFG" > "$TMP"
                 mv "$TMP" "$CFG"
                 trap - EXIT

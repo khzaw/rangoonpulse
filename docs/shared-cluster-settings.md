@@ -23,6 +23,8 @@ Current keys cover:
   between Prometheus rules and the monthly collector)
 - NAS and router IPs, plus the immutable TrueNAS power/cost enrollment timestamp
 - AdGuard primary and secondary IPs
+- `DNS_UPSTREAM_IPS`, the space-separated list of default resolver addresses
+  for [CoreDNS](./dns-reliability.md) and [both AdGuards](./adguard-dns-stack-overview.md#upstream-transport)
 - LAN, Pod, and Service CIDRs
 
 Add a key only when multiple reconciled components need one shared value. App-local values belong with the app.
