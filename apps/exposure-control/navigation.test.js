@@ -39,7 +39,7 @@ function routing() {
     mobileNavigation: { matches: true }, navigation: { open: true, close() { this.open = false; } },
     transmissionPanelEl: element(), auditPanelEl: element(),
     jobsListEl: element(), jobsOverviewStripEl: element(), siteDeployListEl: element(), siteDeployOverviewStripEl: element(), secretsListEl: element(),
-    loadPulse: () => loads.push('pulse'), loadActivity: () => loads.push('activity'), loadJobs: () => loads.push('jobs'), loadSecrets: () => loads.push('secrets'), loadSiteDeployments: () => loads.push('deploy'),
+    loadVitals: () => loads.push('vitals'), loadPulse: () => loads.push('pulse'), loadActivity: () => loads.push('activity'), loadJobs: () => loads.push('jobs'), loadSecrets: () => loads.push('secrets'), loadSiteDeployments: () => loads.push('deploy'),
     skeletonTableRows: () => '', skeletonOverviewStrip: () => '',
   };
   vm.createContext(context);
@@ -80,7 +80,7 @@ test('page navigation loads lazy inventories but reuses an existing snapshot', (
   context.setActivePage('jobs');
   context.setActivePage('deploy');
   context.setActivePage('secrets');
-  assert.deepEqual(loads, ['jobs', 'deploy', 'secrets']);
+  assert.deepEqual(loads, ['jobs', 'vitals', 'deploy', 'secrets']);
 });
 
 test('telemetry pages load on entry and not again while they stay on screen', () => {
@@ -208,3 +208,64 @@ for (const [page, field, loader] of [['jobs', 'jobs', 'loadJobs'], ['deploy', 's
     assert.equal(context.dashboardState[field], undefined, 'the route loader owns its data; do not synthesize an empty result');
   });
 }
+
+test('Overview binds machines by role and never marks partial readiness as healthy', () => {
+  const entry = (node, value) => ({ labels: { node }, values: [[0, value]] });
+  const metrics = {
+    node_role: { series: [{ labels: { node: 'server', role: 'control-plane' } }] },
+    node_ready: { series: [entry('pi', 1), entry('server', 1)] },
+    node_cpu: { series: [entry('server', 0), entry('pi', .4)] },
+  };
+  const context = { window: { Pulse: require('./pulse') }, pulseMetric: (name) => metrics[name] };
+  vm.createContext(context);
+  vm.runInContext(between('      function overviewNodes()', '      const machines ='), context);
+  const nodes = context.overviewNodes();
+  assert.equal(nodes.nodeCount, '2/2');
+  assert.equal(nodes.nodeTone, 'status');
+  assert.equal(nodes.core.name, 'server');
+  assert.equal(nodes.edge.name, 'pi');
+  assert.equal(nodes.core.cpu.values[0][1], 0);
+  for (const name of ['server', 'pi']) {
+    metrics.node_ready.series = [entry(name, 1)];
+    assert.equal(context.overviewNodes().nodeTone, 'warning');
+    assert.equal(context.overviewNodes().nodeCount, '1 ready');
+  }
+  metrics.node_ready.series = [entry('server', 0), entry('pi', 1)];
+  assert.equal(context.overviewNodes().nodeTone, 'danger');
+  delete metrics.node_role;
+  assert.equal(context.overviewNodes().core.name, undefined);
+  delete metrics.node_ready;
+  assert.equal(context.overviewNodes().nodeCount, '—');
+});
+
+test('Overview and Pulse share pending metrics and drop readings on failure', async () => {
+  const requests = [];
+  let finish;
+  const context = {
+    activePage: 'overview', document: { hidden: false }, hasLoadedDashboard: true,
+    dashboardState: { metrics: {} }, renderVitals() {}, renderOverview() {},
+    window: { Pulse: { fetch: (names) => {
+      requests.push(names);
+      return new Promise((resolve) => { finish = resolve; });
+    } } },
+  };
+  vm.createContext(context);
+  vm.runInContext(between('      let vitalsAt =', '      function vitalSeries(') +
+    between('      const pulseMetric =', '      const strip =') +
+    between('      async function loadMetrics(', '      function renderOverview()'), context);
+  const first = context.loadVitals();
+  context.activePage = 'pulse';
+  assert.equal(context.loadVitals(true), first);
+  assert.equal(requests.length, 1);
+  finish({ metrics: Object.fromEntries(requests[0].map((name) => [name, { state: 'live', series: [{}] }])) });
+  await first;
+  context.activePage = 'overview';
+  context.loadVitals();
+  assert.equal(requests.length, 1);
+  context.window.Pulse.fetch = async () => { throw new Error('offline'); };
+  await context.loadVitals(true);
+  assert.equal(context.dashboardState.metrics['node_ready|24h'].state, 'degraded');
+  assert.equal(context.dashboardState.metrics['node_cpu|24h'].series.length, 0);
+  context.document.hidden = true;
+  assert.equal(context.loadVitals(true), undefined);
+});

@@ -18,6 +18,14 @@
       return number(value / 1024 ** unit) + '\u00a0' + ['B', 'Ki', 'Mi', 'Gi', 'Ti'][unit];
     },
   };
+  // A scrape can be absent from just one metric. Join by timestamp so a gap
+  // never shifts the next observation under a different point on the cursor.
+  function alignSeries(series) {
+    const samples = series.map((item) => new Map(item?.values || []));
+    const times = [...new Set(samples.flatMap((map) => [...map.keys()].filter(numeric)))].sort((a, b) => a - b);
+    return { times, histories: samples.map((map) => times.map((at) => numeric(map.get(at)) ? map.get(at) : null)) };
+  }
+
   let svgId = 0;
   function sparkline(input, options = {}) {
     const data = input.map((value) => numeric(value) ? value : null);
@@ -71,6 +79,18 @@
     return '<svg class="twin-silhouette ' + (pi ? 'is-pi' : 'is-tower') + '" viewBox="0 0 120 132" role="img" aria-label="' + label + '" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="square" stroke-linejoin="round">' + drawing.replace(/<(path|rect|circle)\b/g, '<$1 vector-effect="non-scaling-stroke"') + '</svg>';
   }
 
+  function machineDrawing(model) {
+    const pi = model.arch === 'arm64';
+    const label = pi ? 'Raspberry Pi' : 'Server';
+    const schematic = label + ' schematic · ' + model.name;
+    return '<button class="twin-machine" type="button" data-node="' + esc(model.name) + '" aria-pressed="' + Boolean(model.schematic) + '" aria-label="' + esc(schematic) + '" title="Toggle schematic">' +
+      '<span class="twin-art" aria-hidden="true">' +
+        '<svg class="twin-case" viewBox="' + (pi ? '0 0 170 112' : '0 0 240 216') + '"><use href="#case-' + (pi ? 'edge' : 'core') + '"/>' +
+        (pi ? '' : '<path transform="matrix(1 .375 0 1 0 42)" d="M14 25h16l6-4 3 5 5-13 6 19 4-8h22" fill="none" stroke="currentColor" stroke-width="2"/>') + '</svg>' +
+        silhouette(model.arch) +
+      '</span><span class="twin-machine-label">' + label + '</span></button>';
+  }
+
   function twinCard(model) {
     const ready = model.ready === 1 || model.ready === true;
     const status = ready ? 'ready' : model.ready === 0 || model.ready === false ? 'not ready' : 'readiness unavailable';
@@ -95,7 +115,7 @@
     const history = ready ? sparkline(values(model.wattsSeries), { fill: true, dot: true, label: 'Estimated power over 24 hours for ' + model.name }) : '<span class="pulse-no-series">Node readings unavailable</span>';
     return '<article class="node-twin' + (!ready ? ' is-down' : '') + '" aria-label="' + esc(model.name + ', ' + status) + '">' +
       '<header class="twin-header"><div class="twin-identity"><h3>' + esc(model.name) + '</h3><div class="twin-meta">' + esc(model.arch || 'architecture unavailable') + (roles ? ' · ' + esc(roles) : '') + '</div></div>' + alarm + '</header>' +
-      '<div class="twin-body"><div class="twin-machine">' + silhouette(model.arch) + '<span class="twin-machine-label">' + (model.arch === 'arm64' ? 'Raspberry Pi' : 'Workload node') + '</span></div><div class="twin-readings">' +
+      '<div class="twin-body">' + machineDrawing(model) + '<div class="twin-readings">' +
       reading('CPU', model.cpu, fmt.pct, model.reqCpu ?? null) + reading('Memory', model.mem, fmt.pct, model.reqMem ?? null) + reading('Est. power', model.watts, fmt.watts, undefined, maxWatts) + '</div></div>' +
       '<div class="twin-history"><span class="twin-history-label">Estimated power · 24 h</span>' + history + '</div>' +
       '<footer class="twin-footer"><span>' + (ready ? number(model.pods, 0) : unavailable) + ' pods</span><span>kernel ' + esc(model.kernel || '—') + '</span><span class="twin-state">' + status + '</span></footer></article>';
@@ -422,7 +442,7 @@
   }
 
   const Pulse = {
-    numeric, esc, clamp, values, last, byLabel, fmt, number, sparkline, silhouette, twinCard, power, monthlyLedger, dayTicks, projectFull, joinPvcs, halftoneDefs, tankSvg, treemap, joinPods, placementSvg,
+    numeric, esc, clamp, values, last, byLabel, fmt, number, alignSeries, sparkline, silhouette, twinCard, power, monthlyLedger, dayTicks, projectFull, joinPvcs, halftoneDefs, tankSvg, treemap, joinPods, placementSvg,
     inkStep: (ratio) => !numeric(ratio) ? 0 : ratio < .25 ? 1 : ratio < .5 ? 2 : ratio < .75 ? 3 : ratio <= 1 ? 4 : 5,
     async fetch(names, range = '24h') {
       const response = await root.fetch('/api/metrics?' + new URLSearchParams({ names: names.join(','), range }), { signal: AbortSignal.timeout(20000) });

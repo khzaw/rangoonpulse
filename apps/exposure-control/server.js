@@ -4220,18 +4220,17 @@ async function buildTravelSnapshot() {
     {
       level: "info",
       code: "client-tailnet-required",
-      message: "Private hostnames require a Tailscale-connected client device.",
+      message: "Connect to Tailscale for private hosts.",
     },
     {
       level: "info",
       code: "client-exit-node-required",
-      message: "Exit-node use is selected on the client device, not by the control panel.",
+      message: "Select the exit node on your device.",
     },
     transmission && transmission.placeholderConfig && {
       level: transmission.desiredMode === "vpn" ? "warn" : "info",
       code: "transmission-placeholder-vpn",
-      message:
-        "Transmission VPN wiring exists, but the current repo still uses placeholder WireGuard values until real provider credentials are added.",
+      message: "Transmission needs WireGuard credentials.",
     },
     activeShares.length > 0 && {
       level: "warn",
@@ -4245,8 +4244,7 @@ async function buildTravelSnapshot() {
     connector.state !== "ready" && {
       level: "warn",
       code: "connector-degraded",
-      message:
-        "If remote access is unstable, verify ConnectorReady and re-check the advertised /32 routes in Tailscale.",
+      message: "Check ConnectorReady and advertised /32 routes.",
     },
   ].filter(Boolean);
 
@@ -5179,7 +5177,7 @@ function renderCombinedCockpitHtml(template) {
       escapeHtml(TRANSMISSION_VPN_WEBUI_URL),
     )
     .replace(
-      /(?:\/assets\/(?:styles\.css|thinking-orb\.js|pulse\.js|tuning\.js|fx\.js|feed\.js|exposure-client\.js|app\.js)|\/apple-touch-icon\.png|\/manifest\.webmanifest)/g,
+      /(?:\/assets\/(?:styles\.css|thinking-orb\.js|update-policy\.js|updates-view\.js|pulse\.js|tuning\.js|fx\.js|feed\.js|exposure-client\.js|app\.js)|\/apple-touch-icon\.png|\/manifest\.webmanifest)/g,
       (match) => {
         const asset = CONTROL_PANEL_ASSETS.get(match);
         if (!asset) return match;

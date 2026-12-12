@@ -176,6 +176,14 @@ test("markup escapes report text and opens outside links in a new tab", () => {
   }
 });
 
+test("an unchecked registry cannot make the report look current", () => {
+  const m = model({ images: { items: [image("offline", { status: "unknown", latestVersion: null })] }, charts: { items: [] } });
+  assert.equal(m.counts.unchecked, 1);
+  const html = View.bodyMarkup(m);
+  assert.match(html, /No confirmed updates/);
+  assert.doesNotMatch(html, /All current/);
+});
+
 test("reports a failed report instead of claiming everything is current", () => {
   const m = View.buildModel({ images: { items: [], error: "registry down" }, charts: { items: [] }, renovate, activity: null });
   const html = View.bodyMarkup(m, {});

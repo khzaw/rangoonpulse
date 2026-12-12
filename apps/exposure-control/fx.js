@@ -105,6 +105,7 @@
       current.className = 'tick-glyph is-leaving';
       current.style.animationDelay = delay;
       current.addEventListener('animationend', () => current.remove(), { once: true });
+      current.addEventListener('animationcancel', () => current.remove(), { once: true });
       slot.insertAdjacentHTML('beforeend', glyph(step.char, 'is-entering'));
       const entering = slot.lastElementChild;
       entering.style.animationDelay = delay;
@@ -122,135 +123,103 @@
     return 0.13 * bump(0.2, 0.045) - 0.16 * bump(0.335, 0.014) + bump(0.37, 0.016) - 0.26 * bump(0.405, 0.016) + 0.27 * bump(0.6, 0.06);
   }
 
-  // Brightness (0–1) of one cell: a monitor trace that is strongest at the
-  // sweep head and decays behind it, plus a soft swell under the pointer.
-  function fieldLevel(x, y, o) {
+  function sweep(x, o) {
     const loop = o.width + o.gap;
     const age = (((o.head - x) % loop) + loop) % loop;
-    let level = 0;
-    if (age < o.tail) {
-      // Distance to the stroke between this column and the previous one, so a
-      // steep spike stays a continuous line instead of two stray cells.
-      const at = (px) => o.mid - o.amp * (o.flat ? 0 : ecg((((px / o.period) % 1) + 1) % 1));
-      const a = at(x - o.step);
-      const b = at(x);
-      const distance = (y < Math.min(a, b) ? Math.min(a, b) - y : y > Math.max(a, b) ? y - Math.max(a, b) : 0) / o.sigma;
-      level = (1 - age / o.tail) ** 1.6 * Math.exp(-distance * distance);
-    }
-    if (o.px != null) {
-      const dx = x - o.px;
-      const dy = y - o.py;
-      level += 0.5 * Math.exp(-(dx * dx + dy * dy) / 9800);
-    }
-    return Math.min(1, level);
+    return age < o.tail ? (1 - age / o.tail) ** 1.6 : 0;
   }
 
+  // Measure to the whole segment so a steep spike stays continuous.
+  function fieldLevel(x, y, o) {
+    const at = (px) => o.mid - o.amp * (o.flat ? 0 : ecg((((px / o.period) % 1) + 1) % 1));
+    const a = at(x - o.step);
+    const b = at(x);
+    const distance = Math.max(0, Math.min(a, b) - y, y - Math.max(a, b)) / o.sigma;
+    return sweep(x, o) * Math.exp(-distance * distance);
+  }
+
+  // The tiny front-panel display has a fixed pixel grid. The case scales it
+  // with the rest of the drawing, without remeasuring on every frame.
   function field(canvas) {
     if (!canvas?.getContext || !window) return { setVitals() {}, destroy() {} };
     const context = canvas.getContext('2d');
-    const step = 8;
-    const PERIOD = 340;
-    const state = { bpm: 58, flat: true, px: null, py: null, head: 0, width: 0, height: 0, visible: true, last: 0, frame: 0 };
-    let bed = null;
-    let ink = '#888';
+    const width = 70;
+    const height = 24;
+    const step = 1.5;
+    canvas.width = width * 2;
+    canvas.height = height * 2;
+    context.scale(2, 2);
+    const signal = { width, step, gap: 0, head: width * .8, tail: width, period: width, amp: 12, mid: 16, sigma: 1.1, flat: true };
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let visible = true;
+    let frame = 0;
+    let last = 0;
+    let bpm = 0;
 
-    function resize() {
-      const ratio = Math.min(2, window.devicePixelRatio || 1);
-      const bounds = canvas.getBoundingClientRect();
-      state.width = Math.max(1, Math.round(bounds.width));
-      state.height = Math.max(1, Math.round(bounds.height));
-      canvas.width = state.width * ratio;
-      canvas.height = state.height * ratio;
-      context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      ink = window.getComputedStyle(canvas).color || ink;
-      // The resting dots never change, so they are drawn once and blitted.
-      bed = window.document.createElement('canvas');
-      bed.width = canvas.width;
-      bed.height = canvas.height;
-      const bedContext = bed.getContext('2d');
-      bedContext.setTransform(ratio, 0, 0, ratio, 0, 0);
-      bedContext.fillStyle = ink;
-      bedContext.globalAlpha = 0.17;
-      for (let y = step / 2; y < state.height; y += step) for (let x = step / 2; x < state.width; x += step) bedContext.fillRect(x - 0.5, y - 0.5, 1, 1);
-      draw();
+    // Only brightness changes between frames. Rasterize each shape once
+    // and skip dark pixels, including the empty space above the trace.
+    function trace(flat) {
+      const columns = [];
+      for (let x = 1; x < width; x += step) {
+        const cells = [];
+        const peak = { ...signal, flat, head: x };
+        for (let y = 1; y < height; y += step) {
+          const level = fieldLevel(x, y, peak);
+          if (level >= .05) cells.push({ y, level });
+        }
+        columns.push({ x, cells });
+      }
+      return columns;
     }
+    const baseline = trace(true);
+    const heartbeat = trace(false);
 
     function draw() {
-      const { width, height } = state;
       context.clearRect(0, 0, width, height);
-      if (bed) context.drawImage(bed, 0, 0, width, height);
-      // On a narrow stage the headline owns the lower half, so the trace rides above it.
-      const compact = width < 560;
-      const options = { width, step, gap: 120, head: state.head, tail: width * 0.72, period: compact ? PERIOD * 0.6 : PERIOD, amp: height * (compact ? 0.2 : 0.44), mid: height * (compact ? 0.27 : 0.66), sigma: 5, flat: state.flat, px: state.px, py: state.py };
-      context.fillStyle = ink;
-      for (let y = step / 2; y < height; y += step) {
-        for (let x = step / 2; x < width; x += step) {
-          const level = fieldLevel(x, y, options);
-          if (level < 0.03) continue;
-          const size = 1 + level * 4.4;
-          context.globalAlpha = 0.17 + level * 0.83;
-          context.fillRect(x - size / 2, y - size / 2, size, size);
+      for (const { x, cells } of signal.flat ? baseline : heartbeat) {
+        const brightness = .44 + sweep(x, signal) * .56;
+        for (const { y, level } of cells) {
+          context.globalAlpha = level * brightness;
+          context.fillRect(x - .65, y - .65, 1.3, 1.3);
         }
       }
-      context.globalAlpha = 1;
     }
 
     function tick(now) {
-      state.frame = 0;
-      if (!state.visible || window.document.hidden) return;
-      const elapsed = Math.min(80, now - (state.last || now));
-      // ~30 fps is plenty for a slow sweep and halves the paint cost.
-      if (elapsed >= 30 || !state.last) {
-        state.last = now;
-        state.head = (state.head + (PERIOD * state.bpm / 60) * (elapsed / 1000)) % (state.width + 120);
+      const elapsed = Math.min(80, now - last);
+      if (elapsed >= 40) {
+        last = now;
+        signal.head = (signal.head + width * bpm * elapsed / 60000) % width;
         draw();
       }
-      state.frame = window.requestAnimationFrame(tick);
+      frame = window.requestAnimationFrame(tick);
     }
 
-    function start() {
-      if (state.frame) return;
-      if (reducedMotion()) { state.head = state.width * 0.82; draw(); return; }
-      state.last = 0;
-      state.frame = window.requestAnimationFrame(tick);
+    function sync() {
+      window.cancelAnimationFrame(frame);
+      context.fillStyle = window.getComputedStyle(canvas).color;
+      draw();
+      if (visible && !window.document.hidden && !signal.flat && !motion.matches) frame = window.requestAnimationFrame(tick);
     }
 
-    const sizeObserver = window.ResizeObserver ? new window.ResizeObserver(resize) : null;
-    sizeObserver?.observe(canvas);
-    const viewObserver = window.IntersectionObserver ? new window.IntersectionObserver(([entry]) => { state.visible = entry.isIntersecting; if (state.visible) start(); }) : null;
-    viewObserver?.observe(canvas);
-    const onVisibility = () => { if (!window.document.hidden) start(); };
-    const onMove = (event) => {
-      const bounds = canvas.getBoundingClientRect();
-      const inside = event.clientX >= bounds.left && event.clientX <= bounds.right && event.clientY >= bounds.top && event.clientY <= bounds.bottom;
-      state.px = inside ? event.clientX - bounds.left : null;
-      state.py = inside ? event.clientY - bounds.top : null;
-      if (reducedMotion()) draw();
-    };
-    const themeObserver = new window.MutationObserver(resize);
-    themeObserver.observe(window.document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    const scheme = window.matchMedia('(prefers-color-scheme: dark)');
-    scheme.addEventListener('change', resize);
-    window.document.addEventListener('visibilitychange', onVisibility);
-    if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) window.addEventListener('pointermove', onMove, { passive: true });
-    resize();
-    start();
-
+    const observer = window.IntersectionObserver ? new window.IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      sync();
+    }) : null;
+    observer?.observe(canvas);
+    motion.addEventListener('change', sync);
+    window.document.addEventListener('visibilitychange', sync);
     return {
-      // Heart rate follows load; a missing reading is a flat line, not a guess.
       setVitals({ load, live }) {
-        state.flat = !live;
-        state.bpm = live && Number.isFinite(load) ? 46 + Math.max(0, Math.min(1, load)) * 94 : 40;
-        if (reducedMotion()) draw();
+        signal.flat = !live;
+        bpm = live && Number.isFinite(load) ? 46 + Math.max(0, Math.min(1, load)) * 94 : 0;
+        sync();
       },
       destroy() {
-        window.cancelAnimationFrame(state.frame);
-        sizeObserver?.disconnect();
-        viewObserver?.disconnect();
-        themeObserver.disconnect();
-        scheme.removeEventListener('change', resize);
-        window.document.removeEventListener('visibilitychange', onVisibility);
-        window.removeEventListener('pointermove', onMove);
+        window.cancelAnimationFrame(frame);
+        observer?.disconnect();
+        motion.removeEventListener('change', sync);
+        window.document.removeEventListener('visibilitychange', sync);
       },
     };
   }
@@ -302,7 +271,11 @@
       if (!placed) { void indicator.offsetWidth; indicator.style.transition = ''; placed = true; }
     }
     new window.MutationObserver(sync).observe(container, { subtree: true, attributes: true, attributeFilter: ['aria-current', 'aria-selected', 'aria-pressed', 'open'] });
-    if (window.ResizeObserver) new window.ResizeObserver(sync).observe(container);
+    if (window.ResizeObserver) {
+      // Changing the rail can also change the window's scrollbar. Measure
+      // after the current layout settles, outside the observer callback.
+      new window.ResizeObserver(() => window.requestAnimationFrame(sync)).observe(container);
+    }
     window.document.fonts?.ready.then(sync);
     sync();
     return sync;
@@ -339,7 +312,7 @@
         for (const entry of toasts.values()) (on ? pauseToast : startToast)(entry);
         layoutToasts();
       };
-      host.addEventListener('pointerenter', () => expand(true));
+      host.addEventListener('pointerenter', (event) => { if (event.pointerType === 'mouse') expand(true); });
       host.addEventListener('pointerleave', () => expand(false));
       host.addEventListener('focusin', () => expand(true));
       host.addEventListener('focusout', (event) => { if (!host.contains(event.relatedTarget)) expand(false); });
@@ -367,6 +340,7 @@
     const host = window.document.getElementById('toasts');
     if (!host) return;
     const deck = [...toasts.values()].sort((a, b) => b.order - a.order);
+    if (!deck.length) { host.style.height = '0px'; return; }
     const heights = deck.map((entry) => entry.node.offsetHeight);
     const frontHeight = heights[0] || 0;
     let offset = 0;
@@ -394,7 +368,8 @@
     toasts.delete(scope);
     window.clearTimeout(entry.timer);
     entry.node.classList.add('is-leaving');
-    window.setTimeout(() => entry.node.remove(), 220);
+    if (reducedMotion()) entry.node.remove();
+    else window.setTimeout(() => entry.node.remove(), 220);
     if (!toasts.size) {
       deckExpanded = false;
       window.document.getElementById('toasts')?.classList.remove('is-expanded');
@@ -443,7 +418,7 @@
     const detailNode = node.querySelector('.toast-detail');
     detailNode.textContent = detail;
     detailNode.hidden = !detail;
-    node.querySelector('.toast-main').setAttribute('aria-label', text + (detail ? ', ' + detail : '') + ' — dismiss');
+    node.querySelector('.toast-main').setAttribute('aria-label', text + (detail ? ', ' + detail : '') + '. Dismiss');
     if (entry.tone !== tone) {
       node.querySelector('.toast-icon svg').innerHTML = TOAST_ICONS[tone] || TOAST_ICONS.done;
       if (entry.tone) replay(node.querySelector('.toast-icon'), 'is-morphing');
@@ -482,15 +457,19 @@
     dialog.className = 'palette';
     dialog.setAttribute('aria-label', 'Command palette');
     dialog.innerHTML =
-      '<div class="palette-box">' +
+      '<div class="palette-content">' +
         '<div class="palette-field"><span class="palette-prompt" aria-hidden="true">›</span>' +
-        '<input class="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="paletteList" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="' + escape(placeholder || 'Go to or run…') + '" />' +
-        '<kbd>esc</kbd></div>' +
+        '<input class="palette-input" aria-label="Search commands" type="text" role="combobox" aria-expanded="true" aria-controls="paletteList" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="' + escape(placeholder || 'Search commands') + '" />' +
+        '<button type="button" class="palette-close icon-btn" aria-label="Close search"><kbd>esc</kbd><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button></div>' +
         '<div id="paletteList" class="palette-list" role="listbox" aria-label="Commands"></div>' +
       '</div>';
     document.body.appendChild(dialog);
     const input = dialog.querySelector('.palette-input');
     const list = dialog.querySelector('.palette-list');
+    dialog.querySelector('.palette-close').onclick = () => dialog.close();
+    // iOS leaves the layout viewport full-height above the software keyboard.
+    const fitKeyboard = () => dialog.style.setProperty('--visible-height', window.visualViewport.height + 'px');
+    dialog.addEventListener('close', () => window.visualViewport?.removeEventListener('resize', fitKeyboard));
     let commands = [];
     let visible = [];
     let active = 0;
@@ -531,10 +510,15 @@
       active = 0;
       paint();
       dialog.showModal();
+      if (window.visualViewport) {
+        fitKeyboard();
+        window.visualViewport.addEventListener('resize', fitKeyboard);
+      }
+      list.scrollTop = 0;
       input.focus();
     }
 
-    input.addEventListener('input', () => { active = 0; paint(); });
+    input.addEventListener('input', () => { active = 0; paint(); list.scrollTop = 0; });
     input.addEventListener('keydown', (event) => {
       if (event.key === 'ArrowDown') { event.preventDefault(); move(1); }
       else if (event.key === 'ArrowUp') { event.preventDefault(); move(-1); }
@@ -545,6 +529,7 @@
       if (option) run(Number(option.dataset.index));
     });
     list.addEventListener('pointermove', (event) => {
+      if (event.pointerType === 'touch') return;
       const option = event.target.closest('[data-index]');
       if (option && Number(option.dataset.index) !== active) move(Number(option.dataset.index) - active);
     });
@@ -552,48 +537,52 @@
     return { open, close: () => dialog.close(), toggle: () => (dialog.open ? dialog.close() : open()) };
   }
 
-  /* ----------------------------------------------------------- crosshair */
-
-  // Hover/keyboard readout for a rendered line plot. `plot` is re-rendered
-  // on refresh, so listeners live on the stable host and resolve it lazily.
-  function crosshair(host, { plot, getPoints, format }) {
-    if (!host) return;
-    function show(area, index) {
-      const points = getPoints();
-      const point = points[index];
-      if (!point) return hide(area);
-      let line = area.querySelector('.crosshair');
-      if (!line) {
-        line = window.document.createElement('div');
-        line.className = 'crosshair';
-        line.innerHTML = '<span class="crosshair-chip"></span>';
-        area.appendChild(line);
-      }
-      const x = points.length > 1 ? index / (points.length - 1) : 0.5;
-      line.style.left = (x * 100).toFixed(3) + '%';
-      line.dataset.side = x > 0.5 ? 'left' : 'right';
-      line.querySelector('.crosshair-chip').textContent = format(point);
-      area.dataset.index = String(index);
+  // One slider may span multiple plots. Keep the initial plot during a
+  // drag so crossing the gutter never jumps back to the previous day.
+  function scrub(slider, plot, inspect) {
+    let dragPlot = null;
+    const end = () => Number(slider.getAttribute('aria-valuemax'));
+    const current = () => Number(slider.getAttribute('aria-valuenow'));
+    const enabled = () => slider.getAttribute('aria-disabled') === 'false';
+    function read(event) {
+      const area = dragPlot || event.target.closest(plot);
+      if (!area || !enabled()) return;
+      const { left, width } = area.getBoundingClientRect();
+      const index = Math.round(Math.max(0, Math.min(1, (event.clientX - left) / width)) * end());
+      if (index !== current() || !slider.classList.contains('is-inspecting')) inspect(index);
     }
-    function hide(area) { area?.querySelector('.crosshair')?.remove(); }
-    host.addEventListener('pointermove', (event) => {
-      const area = event.target.closest(plot);
-      if (!area) return;
-      const bounds = area.getBoundingClientRect();
-      const points = getPoints();
-      show(area, Math.round(Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)) * (points.length - 1)));
+    function reset() {
+      dragPlot = null;
+      if (slider.classList.contains('is-inspecting')) inspect(-1);
+    }
+    slider.addEventListener('pointerdown', (event) => {
+      if (!enabled() || !event.isPrimary) return;
+      dragPlot = event.target.closest(plot);
+      if (!dragPlot) return;
+      dragPlot.setPointerCapture(event.pointerId);
+      slider.focus({ preventScroll: true });
+      read(event);
     });
-    host.addEventListener('pointerleave', () => hide(host.querySelector(plot)), true);
-    host.addEventListener('keydown', (event) => {
-      const area = event.target.closest(plot);
-      if (!area || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
+    slider.addEventListener('pointermove', read);
+    slider.addEventListener('pointerup', () => { dragPlot = null; });
+    slider.addEventListener('pointercancel', reset);
+    slider.addEventListener('pointerleave', (event) => {
+      if (!dragPlot && event.pointerType === 'mouse') reset();
+    });
+    slider.addEventListener('blur', reset);
+    slider.addEventListener('keydown', (event) => {
+      if (!enabled()) return;
+      if (event.key === 'Escape') return reset();
+      const index = current();
+      const page = Math.max(1, Math.round(end() / 24));
+      const keys = {
+        ArrowLeft: index - 1, ArrowDown: index - 1, ArrowRight: index + 1, ArrowUp: index + 1,
+        Home: 0, End: end(), PageDown: index - page, PageUp: index + page,
+      };
+      if (!Object.hasOwn(keys, event.key)) return;
       event.preventDefault();
-      const points = getPoints();
-      const current = Number(area.dataset.index ?? points.length - 1);
-      const stride = Math.max(1, Math.round(points.length / 48));
-      show(area, Math.max(0, Math.min(points.length - 1, current + (event.key === 'ArrowLeft' ? -stride : stride))));
+      inspect(Math.max(0, Math.min(end(), keys[event.key])));
     });
-    host.addEventListener('focusout', (event) => hide(event.target.closest(plot)));
   }
 
   /* -------------------------------------------------------- theme reveal */
@@ -611,10 +600,10 @@
     const transition = document.startViewTransition(apply);
     transition.ready.then(() => document.documentElement.animate(
       { clipPath: ['circle(0px at ' + x + 'px ' + y + 'px)', 'circle(' + radius + 'px at ' + x + 'px ' + y + 'px)'] },
-      { duration: 520, easing: 'cubic-bezier(0.645, 0.045, 0.355, 1)', pseudoElement: '::view-transition-new(root)' },
+      { duration: 280, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', pseudoElement: '::view-transition-new(root)' },
     )).catch(() => {});
     transition.finished.finally(() => document.documentElement.classList.remove('is-theming'));
   }
 
-  return { escape, score, rank, rollMarkup, roll, tickPlan, tick, ecg, fieldLevel, field, spotlight, glide, toast, dismiss, palette, crosshair, reveal };
+  return { escape, score, rank, rollMarkup, roll, tickPlan, tick, ecg, fieldLevel, field, spotlight, glide, toast, dismiss, palette, scrub, reveal };
 });

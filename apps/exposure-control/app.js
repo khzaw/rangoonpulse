@@ -69,7 +69,23 @@
       const feedRefreshBtn = document.getElementById('feedRefreshBtn');
       const feedListEl = document.getElementById('feedList');
       const pageSections = Array.from(document.querySelectorAll('[data-page-section]'));
-      const pageLinks = Array.from(document.querySelectorAll('[data-page-link]'));
+      // Quick navigation reuses the rail's icons and destinations. Only the rail
+      // supplies commands, so each route occurs once in search.
+      const navLinks = Array.from(document.querySelectorAll('[data-page-link]'));
+      const dockMenu = document.getElementById('dockMenuBtn');
+      const shortcuts = navLinks.slice(0, 4).map((source) => {
+        const link = document.createElement('a');
+        link.href = source.getAttribute('href');
+        link.dataset.pageTitle = source.dataset.pageTitle;
+        link.append(source.querySelector('svg').cloneNode(true), source.dataset.pageTitle);
+        dockMenu.before(link);
+        return link;
+      });
+      const pageLinks = navLinks.concat(shortcuts);
+
+      // Keyboard navigation is immediate, including commands that trigger clicks.
+      document.addEventListener('keydown', () => document.documentElement.classList.add('keyboard'), true);
+      document.addEventListener('pointerdown', () => document.documentElement.classList.remove('keyboard'), true);
 
       const navigation = document.getElementById('navigation');
       const navMenuBtn = document.getElementById('navMenuBtn');
@@ -85,8 +101,7 @@
         navMenuBtn.setAttribute('aria-expanded', String(!mobileNavigation.matches && !navFolded()));
       }
 
-      // One control: it opens the drawer on narrow screens and folds the rail
-      // to icons on wide ones. The fold is remembered per browser.
+      // Wide screens remember the folded rail. Small screens use a modal menu.
       function navFolded() {
         return document.documentElement.dataset.nav === 'folded';
       }
@@ -104,24 +119,23 @@
         window.dispatchEvent(new Event('resize'));
       }
 
-      function toggleNavigation() {
+      function toggleNavigation(event) {
         if (!mobileNavigation.matches) {
           setNavFolded(!navFolded());
           return;
         }
+        // Tapped buttons don't take focus in WebKit. Give the dialog a
+        // return target before opening it from either navigation control.
+        event?.currentTarget?.focus({ preventScroll: true });
         navigation.showModal();
         navMenuBtn.setAttribute('aria-expanded', 'true');
         navigation.querySelector('[aria-current="page"]')?.focus();
       }
       navMenuBtn.onclick = toggleNavigation;
+      dockMenu.onclick = toggleNavigation;
       document.getElementById('navCloseBtn').onclick = () => navigation.close();
       navigation.addEventListener('close', () => {
         if (mobileNavigation.matches) navMenuBtn.setAttribute('aria-expanded', 'false');
-      });
-      navigation.addEventListener('click', (event) => {
-        if (event.target !== navigation || !mobileNavigation.matches) return;
-        const bounds = navigation.getBoundingClientRect();
-        if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) navigation.close();
       });
       mobileNavigation.addEventListener('change', syncNavigation);
       syncNavigation();
@@ -197,53 +211,18 @@
         });
       }
 
-      /* ------------------------------------------------ segmented switches */
-
-      function setupSegSwitch(container) {
-        const thumb = container.querySelector('.seg-thumb');
-        const buttons = Array.from(container.querySelectorAll('button'));
-        if (!thumb || !buttons.length) return;
-        let positioned = false;
-        function sync() {
-          container.classList.toggle('is-busy', buttons.some((b) => b.classList.contains('is-loading')));
-          const active = buttons.find((b) => b.classList.contains('active') || b.classList.contains('mode-active')) || null;
-          if (!active) {
-            container.classList.remove('seg-ready');
-            positioned = false;
-            return;
-          }
-          if (!positioned) thumb.style.transition = 'none';
-          thumb.style.transform = 'translateX(' + active.offsetLeft + 'px)';
-          thumb.style.width = active.offsetWidth + 'px';
-          if (!positioned) {
-            void thumb.offsetWidth;
-            thumb.style.transition = '';
-            positioned = true;
-          }
-          container.classList.add('seg-ready');
-        }
-        const classObserver = new MutationObserver(sync);
-        buttons.forEach((b) => classObserver.observe(b, { attributes: true, attributeFilter: ['class'] }));
-        if (window.ResizeObserver) {
-          const sizeObserver = new ResizeObserver(sync);
-          sizeObserver.observe(container);
-          buttons.forEach((b) => sizeObserver.observe(b));
-        } else {
-          window.addEventListener('resize', sync);
-        }
-        sync();
-      }
-
-      document.querySelectorAll('.seg-switch').forEach((el) => setupSegSwitch(el));
-
       // Transient feedback is one toast per area, updated in place.
       function setMessage(scope, text, isError) {
         window.Fx.toast(scope, text || '', { error: Boolean(isError) });
       }
 
       function setLoadState(text, isError) {
-        loadStateEl.textContent = text || '';
+        loadStateEl.textContent = isError && /^unavailable\.?$/i.test(text) ? 'Retry' : text || '';
         loadStateEl.classList.toggle('is-error', Boolean(isError));
+        if (isError) {
+          document.getElementById('overviewHeadline').textContent = 'Unavailable';
+          loadStateEl.closest('.hero').dataset.tone = 'warning';
+        }
       }
 
       function setMsg(text, isError) {
@@ -298,6 +277,7 @@
         const replace = Boolean(options && options.replace);
         const previousPage = activePage;
         activePage = nextPage;
+        if (nextPage === 'overview') loadVitals();
         if (nextPage === 'pulse' && previousPage !== 'pulse') loadPulse({ silent: true });
         if ((nextPage === 'activity' || nextPage === 'updates') && previousPage !== nextPage) loadActivity();
         pageSections.forEach((section) => {
@@ -597,25 +577,6 @@
         }
       }
 
-      // One stat tile. State shows as a lamp beside the label; the figure stays
-      // ink, and a meter appears only when the value is a share of a whole.
-      function overviewSegment(label, value, subtitle, options) {
-        const o = options || {};
-        const hasBar = o.barPct !== undefined && o.barPct !== null;
-        const barPct = hasBar ? Math.max(0, Math.min(100, Number(o.barPct) || 0)) : 0;
-        const href = o.href ? escapeHtml(o.href) : '';
-        const tag = href ? 'a' : 'section';
-        return (
-          '<' + tag + ' class="tile"' + (href ? ' href="' + href + '"' : '') + ' data-tone="' + (o.tone || 'neutral') + '">' +
-            '<div class="tile-label"><span>' + label + '</span>' + (href ? '<svg class="tile-arrow" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg>' : '') + '</div>' +
-            '<div class="tile-value" data-roll="' + attrText(value) + '">' + value + '</div>' +
-            (o.series ? '<div class="tile-spark">' + window.Pulse.sparkline(o.series, { dot: true, label: label + ', 24 hours' }) + '</div>' : '') +
-            (subtitle ? '<div class="tile-sub">' + subtitle + '</div>' : '') +
-            (hasBar ? '<div class="tile-meter"><span style="width:' + barPct.toFixed(1) + '%"></span></div>' : '') +
-          '</' + tag + '>'
-        );
-      }
-
       function travelTone(state) {
         const normalized = String(state || '').toLowerCase();
         if (normalized === 'ready') return 'status';
@@ -638,28 +599,43 @@
       // Targets inside a bundle: a quiet lamp when ready, a pill only when something deviates.
       function travelTargetMark(state) {
         if (String(state || '').toLowerCase() === 'ready') {
-          return '<span class="lamp status" title="ready" aria-label="ready"></span>';
+          return '<span class="lamp status" title="ready"><span class="sr-only">Ready</span></span>';
         }
         return travelStatusPill(state);
       }
 
-      // Three open columns: what wants updating, what is public, and what
-      // tuning proposes. Each leads with its count and lists the items below.
+      // A telemetry refresh can arrive while someone is tabbing through
+      // the links. Preserve focus even if the counts or order change.
+      const linkMarkup = new WeakMap();
+      function paintLinks(region, markup) {
+        if (linkMarkup.get(region) === markup) return;
+        const focused = region.contains(document.activeElement) ? document.activeElement : null;
+        region.innerHTML = markup;
+        linkMarkup.set(region, markup);
+        if (focused) {
+          const links = Array.from(region.querySelectorAll('a'));
+          const match = links.find((link) => link.href === focused.href && link.className === focused.className);
+          (match || links.find((link) => link.href === focused.href))?.focus({ preventScroll: true });
+        }
+      }
+
+      // Keep action items ahead of held versions, as on Updates.
       function renderOverviewDigest(services, updateItems, helmUpdateItems) {
         if (!overviewDigestEl) return;
-        const tuning = dashboardState.tuning || null;
         const activeServices = services.filter((svc) => svc.enabled && !isAgent(svc));
         const images = updateItems.filter((item) => item && item.status === 'update');
         const charts = helmUpdateItems.filter((item) => item && item.status === 'update');
-        const pending = images.map((item) => ({
-          name: item.name || item.id || 'service',
-          detail: window.UpdatesView ? window.UpdatesView.changeLabel(item) : (item.currentVersion || '?') + ' → ' + (item.latestVersion || '?'),
-        })).concat(charts.map((item) => ({
-          name: item.name || item.release || item.id || 'release',
-          detail: 'chart ' + (item.currentVersion || '?') + ' → ' + (item.latestVersion || '?'),
-        })));
+        const model = window.UpdatesView.buildModel({
+          images: dashboardState.updates,
+          charts: dashboardState.helmUpdates,
+          renovate: dashboardState.renovate,
+        });
+        const pending = model.lanes.flatMap((lane) => lane.rows).map((row) => ({
+          name: row.name,
+          detail: window.UpdatesView.changeLabel({ currentVersion: row.from, latestVersion: row.to }),
+        }));
         const reportsAvailable = Boolean(dashboardState.updates && dashboardState.helmUpdates && !dashboardState.updates.error && !dashboardState.helmUpdates.error);
-        const preview = tuning && tuning.applyPreflight && Date.parse(tuning.applyPreflight.builtAt) > 0 ? tuning.applyPreflight : null;
+        const preview = tuningView.preview;
         const proposals = preview && Array.isArray(preview.selected) ? preview.selected : [];
         const audit = (dashboardState.audit || []).slice(0, 4);
 
@@ -668,16 +644,18 @@
           return '<ul class="rows">' + items.map((item) =>
             '<li class="row"' + (item.title ? ' title="' + attrText(item.title) + '"' : '') + '>' +
               (item.href ? '<a class="row-main" href="' + escapeHtml(item.href) + '" target="_blank" rel="noreferrer">' + escapeHtml(item.name) + '</a>' : '<span class="row-main">' + escapeHtml(item.name) + '</span>') +
-              '<span class="row-sub">' + escapeHtml(item.detail) + '</span>' +
+              '<span class="row-sub" title="' + attrText(item.detail) + '">' + escapeHtml(item.detail) + '</span>' +
             '</li>'
           ).join('') + '</ul>';
         }
 
-        function column(title, href, figure, sub, body) {
-          return '<section class="column"><div class="column-head"><h2 class="eyebrow">' + title + '</h2>' +
-            '<a class="link" href="' + href + '" aria-label="Open ' + title.toLowerCase() + '"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg></a></div>' +
-            '<div class="column-figure" data-roll="' + attrText(figure) + '">' + figure + '</div>' +
-            '<div class="column-sub">' + sub + '</div>' + body + '</section>';
+        function column(title, href, figure, sub, body, more = 0) {
+          return '<section class="digest-part">' +
+            '<a class="digest-head" href="' + href + '"><h2>' + title + '</h2>' +
+            '<span class="count" data-roll="' + attrText(figure) + '">' + figure + '</span>' +
+            '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg></a>' +
+            '<div class="digest-sub">' + sub + '</div>' + body +
+            (more > 0 ? '<a class="digest-extra" href="' + href + '">+' + more + ' more</a>' : '') + '</section>';
         }
 
         // Zero kinds drop out of the breakdown: "4 images", not "4 images · 0 charts".
@@ -685,7 +663,7 @@
           .filter(([count]) => count)
           .map(([count, noun]) => count + ' ' + noun + (count === 1 ? '' : 's'));
         const recent = audit.map((entry) => ({
-          name: (entry.action || '') + (entry.serviceId ? ' ' + entry.serviceId : ''),
+          name: (entry.serviceId ? entry.serviceId + ' · ' : '') + ({ enable: 'opened', disable: 'closed' }[entry.action] || entry.action || ''),
           detail: fmtAgo(entry.ts),
           title: fmtDateTime(entry.ts),
         }));
@@ -696,36 +674,40 @@
               name: svc.publicHost || svc.name || svc.id,
               href: svc.publicUrl,
               detail: (svc.authMode === 'cloudflare-access' ? 'cf-access' : (svc.authMode || 'none')) + ' · ' + fmtExpiry(svc.expiresAt, svc.enabled).text,
-            })), '') + (recent.length ? '<div class="eyebrow column-kicker">Recent</div>' + list(recent, '') : '')
+            })), '') + (recent.length ? '<div class="eyebrow digest-kicker">Recent</div>' + list(recent, '') : '')
           : list(recent, '');
 
-        overviewDigestEl.innerHTML =
+        if (model.counts.unchecked) updateParts.push(model.counts.unchecked + ' unchecked');
+        paintLinks(overviewDigestEl,
           column('Updates', '#updates',
             reportsAvailable ? String(pending.length) : (pending.length ? pending.length + '+' : '—'),
             !reportsAvailable ? 'partial' : updateParts.length ? updateParts.join(' · ') : 'up to date',
-            list(pending.slice(0, 7), '')) +
+            list(pending.slice(0, 4), ''), pending.length - 4) +
           column('Public access', '#exposure', String(activeServices.length), activeServices.length ? 'live' : 'all private', accessBody) +
           column('Tuning', '#tuning',
             preview ? String(Number(preview.selectedCount ?? proposals.length)) : '—',
             !preview ? 'no preview' : preview.hardFitOk === false ? 'fit blocked' : 'proposed',
-            list(proposals.slice(0, 7).map((row) => {
+            list(proposals.slice(0, 4).map((row) => {
               const current = (row.current && row.current.requests) || {};
               const next = (row.recommended && row.recommended.requests) || {};
+              if (current.memory === next.memory && current.cpu === next.cpu) {
+                return { name: row.workload || row.release || 'workload', detail: 'limits only' };
+              }
               const resource = current.memory !== next.memory ? 'memory' : 'cpu';
               return { name: row.workload || row.release || 'workload', detail: (current[resource] || '?') + ' → ' + (next[resource] || '?') };
-            }), ''));
+            }), ''), proposals.length - 4));
       }
 
       // Compact posture under the sidebar nav, visible from every page.
       function renderNavHealth(state) {
         const el = document.getElementById('navHealth');
         if (!el) return;
-        function row(label, value, tone) {
-          return '<div class="nav-health-row' + (tone ? ' ' + tone : '') + '"><span>' + label + '</span><span>' + escapeHtml(String(value)) + '</span></div>';
+        function row(label, value, tone, href) {
+          return '<a href="' + href + '" class="nav-health-row' + (tone ? ' ' + tone : '') + '"><span>' + label + '</span><span>' + escapeHtml(String(value)) + '</span></a>';
         }
-        el.innerHTML =
-          row('route', state.route, state.route === 'unknown' ? 'warning' : '') +
-          row('travel', state.travel, state.travel === 'ready' ? '' : 'warning');
+        paintLinks(el,
+          row('Route', state.route, state.route === 'unknown' ? 'warning' : '', '#transmission') +
+          row('Travel', state.travel, state.travel === 'ready' ? '' : 'warning', '#travel'));
         for (const [page, count] of [['exposure', state.shares], ['updates', state.updates]]) {
           const badge = document.querySelector('[data-nav-count="' + page + '"]');
           badge.textContent = String(count);
@@ -733,49 +715,141 @@
         }
       }
 
-      let heroField = null;
-      let vitalsAt = 0;
-
-      function primarySeries(name) {
-        const primary = pulseMetric('node_role')?.series?.find((series) => series.labels.role === 'control-plane')?.labels.node || 'talos-7nf-osf';
-        return pulseMetric(name)?.series?.find((series) => series.labels.node === primary);
+      // Overview and Pulse share a snapshot. Identify machines by role, never by
+      // the order Prometheus happens to return the two series.
+      function overviewNodes() {
+        const P = window.Pulse;
+        const primary = pulseMetric('node_role')?.series?.find((series) => series.labels.role === 'control-plane')?.labels.node;
+        const byNode = (metric) => P.byLabel(pulseMetric(metric), 'node');
+        const ready = byNode('node_ready');
+        const cpu = byNode('node_cpu');
+        const memory = byNode('node_mem');
+        const other = [...ready.keys()].filter((name) => name && name !== primary);
+        const read = (name) => name ? {
+          name,
+          ready: P.last(ready.get(name)),
+          cpu: cpu.get(name),
+          memory: memory.get(name),
+        } : {};
+        const core = read(primary);
+        const edge = read(primary && other.length === 1 ? other[0] : undefined);
+        const states = [...ready.values()].map(P.last);
+        const online = states.filter((value) => value === 1).length;
+        const incomplete = !P.numeric(core.ready) || !P.numeric(edge.ready);
+        const nodeCount = incomplete ? (ready.size ? online + ' ready' : '—') : online + '/' + ready.size;
+        const nodeTone = states.includes(0) ? 'danger' : incomplete ? 'warning' : 'status';
+        return { core, edge, nodeCount, nodeTone, incomplete };
       }
 
-      // Four live readings under the hero. The trace behind the headline beats
-      // with CPU load and goes flat when the reading is missing.
+      const machines = document.querySelectorAll('[data-machine]');
+      const readout = document.getElementById('machineReadout');
+      let selectedMachine = null;
+      function renderMachines(nodes) {
+        const P = window.Pulse;
+        const detail = document.getElementById('machineDetail');
+        document.getElementById('checkSummary').hidden = Boolean(selectedMachine);
+        readout.hidden = !selectedMachine;
+        for (const button of machines) {
+          const node = nodes[button.dataset.machine];
+          const active = selectedMachine === button;
+          const state = node.ready === 1 ? 'Ready' : node.ready === 0 ? 'Not ready' : 'Unavailable';
+          button.dataset.tone = node.ready === 1 ? 'status' : node.ready === 0 ? 'danger' : 'neutral';
+          button.setAttribute('aria-pressed', String(active));
+          button.title = button.getAttribute('aria-label') + ' · ' + state;
+          if (!active) continue;
+          const cpu = P.fmt.pct(node.ready === 1 ? P.last(node.cpu) : null);
+          const memory = P.fmt.pct(node.ready === 1 ? P.last(node.memory) : null);
+          detail.innerHTML = '<div class="hero-label eyebrow">' + state + '</div>' +
+            '<strong>' + escapeHtml(node.name || button.getAttribute('aria-label')) + '</strong>' +
+            '<div class="machine-vitals"><span>CPU <b>' + cpu + '</b></span><span>Memory <b>' + memory + '</b></span></div>';
+        }
+      }
+      for (const button of machines) {
+        button.onclick = () => {
+          button.focus({ preventScroll: true });
+          selectedMachine = selectedMachine === button ? null : button;
+          renderMachines(overviewNodes());
+        };
+      }
+      function closeReadout() {
+        selectedMachine?.focus({ preventScroll: true });
+        selectedMachine = null;
+        renderMachines(overviewNodes());
+      }
+      document.getElementById('closeReadout').onclick = closeReadout;
+      document.querySelector('.hero').addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && selectedMachine) closeReadout();
+      });
+
+      let heroField = null;
+      let vitalsAt = 0;
+      let vitalsPending = null;
+
+      function vitalSeries(nodes) {
+        const P = window.Pulse;
+        const core = nodes.core.ready === 1 ? nodes.core : {};
+        return [
+          ['CPU', core.cpu, P.fmt.pct, .7],
+          ['Memory', core.memory, P.fmt.pct, .8],
+          ['Power', pulseMetric('cluster_watts')?.series?.[0], P.fmt.watts, Infinity],
+          ['Restarts', pulseMetric('restarts_1h')?.series?.[0], (value) => P.number(value, 0), 0],
+        ];
+      }
+
       function renderVitals() {
         const P = window.Pulse;
-        const cpu = primarySeries('node_cpu');
-        const cells = [
-          ['CPU', cpu, P.fmt.pct],
-          ['Memory', primarySeries('node_mem'), P.fmt.pct],
-          ['Power', pulseMetric('cluster_watts')?.series?.[0], P.fmt.watts],
-          ['Restarts', pulseMetric('restarts_1h')?.series?.[0], (value) => P.number(value, 0)],
-        ];
-        document.getElementById('overviewVitals').innerHTML = cells.map(([label, series, format]) => {
-          const history = P.values(series);
+        const nodes = overviewNodes();
+        renderMachines(nodes);
+        const cells = vitalSeries(nodes);
+        const vitals = document.getElementById('overviewVitals');
+        const { histories } = P.alignSeries(cells.map(([, series]) => series));
+        cells.forEach(([label, series, format, threshold], index) => {
+          const history = histories[index];
           const value = format(P.last(series));
-          return '<a class="vital" href="#pulse" aria-label="' + label + ' ' + attrText(value) + '"><span class="eyebrow">' + label + '</span>' +
+          let link = vitals.children[index];
+          if (!link) {
+            link = document.createElement('a');
+            link.className = 'vital';
+            link.href = '#pulse';
+            vitals.appendChild(link);
+          }
+          link.dataset.tone = P.last(series) > threshold ? 'warning' : 'neutral';
+          const caption = label === 'Restarts' ? 'Restarts · 1h' : label;
+          link.setAttribute('aria-label', caption + ' ' + value + ' · Pulse');
+          link.innerHTML = '<span class="vital-label"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-' + label.toLowerCase() + '"/></svg>' + caption +
+            '<svg class="vital-link" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg></span>' +
             '<span class="vital-value" data-roll="' + attrText(value) + '">' + value + '</span>' +
-            '<span class="vital-spark">' + (history.some(P.numeric) ? P.sparkline(history, { dot: true, label: label + ', 24 hours' }) : '') + '</span></a>';
-        }).join('');
-        const load = P.last(cpu);
+            '<span class="vital-spark">' + (history.some(P.numeric) ? P.sparkline(history, { width: 240, height: 36, dot: true, fill: true, label: label + ', 24 hours' }) : '') + '</span>';
+        });
+        const load = nodes.core.ready === 1 ? P.last(nodes.core.cpu) : null;
         heroField?.setVitals({ load, live: P.numeric(load) });
       }
 
-      // The overview reads a small slice of Pulse telemetry; the server caches
-      // each named query for 30 seconds, so faster repeats would add nothing.
-      async function loadVitals(force) {
-        if (!force && Date.now() - vitalsAt < 30000) return;
-        vitalsAt = Date.now();
+      // The two views share one in-flight request. A late response from
+      // Overview must never overwrite a newer Pulse reading (or vice versa).
+      async function loadMetrics(names, range) {
+        let metrics;
         try {
-          const snapshot = await window.Pulse.fetch(['node_cpu', 'node_mem', 'cluster_watts', 'restarts_1h', 'node_role', 'node_ready'], '24h');
-          for (const [name, metric] of Object.entries(snapshot.metrics)) dashboardState.metrics[name + '|24h'] = metric;
+          metrics = (await window.Pulse.fetch(names, range)).metrics;
         } catch {
-          vitalsAt = 0;
+          // A missed reading must not leave a green lamp or yesterday's values.
+          metrics = {};
         }
-        renderVitals();
-        if (hasLoadedDashboard) renderOverview();
+        for (const name of names) {
+          dashboardState.metrics[name + '|' + range] = metrics[name] || { state: 'degraded', series: [] };
+        }
+      }
+
+      function loadVitals(force) {
+        if (vitalsPending) return vitalsPending;
+        if (!['overview', 'pulse'].includes(activePage) || document.hidden || (!force && Date.now() - vitalsAt < 30000)) return;
+        const names = ['node_cpu', 'node_mem', 'cluster_watts', 'restarts_1h', 'node_role', 'node_ready'];
+        vitalsPending = loadMetrics(names, '24h').then(() => {
+          vitalsAt = pulseMetric('node_ready').state === 'live' ? Date.now() : 0;
+          renderVitals();
+          if (hasLoadedDashboard) renderOverview();
+        }).finally(() => { vitalsPending = null; });
+        return vitalsPending;
       }
 
       function renderOverview() {
@@ -796,8 +870,7 @@
         const travelState = travel && travel.summary ? travel.summary.state : 'unknown';
         const travelHeadline = travel && travel.summary ? travel.summary.headline : 'travel snapshot unavailable';
 
-        const nodes = pulseMetric('node_ready')?.series || [];
-        const nodesReady = nodes.filter((series) => window.Pulse.last(series) === 1).length;
+        const { nodeCount, nodeTone, incomplete } = overviewNodes();
         const travelChipTone = travelState === 'ready' ? 'status' : travelTone(travelState) === 'danger' ? 'danger' : 'warning';
         function chip(label, value, href, tone, detail, external) {
           return '<a class="chip" href="' + escapeHtml(href) + '"' + (external ? ' target="_blank" rel="noreferrer"' : '') + ' data-tone="' + tone + '" title="' + attrText(detail) + '">' + label + ' <strong>' + escapeHtml(value) + '</strong></a>';
@@ -806,20 +879,24 @@
         const dns = dashboardState.dns && dashboardState.dns.state !== 'unconfigured' ? dashboardState.dns : null;
         const dnsKnown = Boolean(dns && Number.isInteger(dns.records));
         const dnsShare = dnsKnown && dns.quota ? dns.records / dns.quota : 0;
-        const dnsTone = !dnsKnown ? 'warning' : dnsShare >= 0.95 ? 'danger' : dnsShare >= 0.8 ? 'warning' : 'status';
+        const dnsTone = dnsShare >= 0.95 ? 'danger' : !dnsKnown || dns.state === 'stale' || dnsShare >= 0.8 ? 'warning' : 'status';
         const dnsDetail = !dns ? '' : dnsKnown
           ? dns.zone + ' · ' + dns.records + ' of ' + (dns.quota || '?') + ' Cloudflare DNS records' + (dns.state === 'stale' ? ' · last refresh failed: ' + dns.detail : '')
           : 'DNS record usage unavailable: ' + (dns.detail || 'unknown');
-        document.getElementById('overviewPosture').innerHTML =
-          (nodes.length ? chip('Nodes', nodesReady + '/' + nodes.length, '#pulse', nodesReady === nodes.length ? 'status' : 'danger', 'Kubernetes nodes ready') : '') +
+        const checks = document.getElementById('overviewPosture');
+        paintLinks(checks,
+          chip('Nodes', nodeCount, '#pulse', nodeTone, incomplete ? 'Missing machine data' : 'Kubernetes nodes ready') +
           chip('Travel', travelState, '#travel', travelChipTone, travelHeadline) +
           chip('Route', runningMode, '#transmission', runningMode === 'unknown' ? 'warning' : 'status', 'Transmission · desired ' + desiredMode) +
           chip('Advisor', fetchState === 'live' ? 'live' : 'offline', '#tuning', fetchState === 'live' ? 'status' : 'warning', fetchDetail) +
-          (dns ? chip('DNS', dnsKnown ? dns.records + (dns.quota ? '/' + dns.quota : '') : 'offline', dns.dashboardUrl || '#overview', dnsTone, dnsDetail, Boolean(dns.dashboardUrl)) : '');
+          (dns ? chip('DNS', dnsKnown ? (dns.state === 'stale' ? 'stale' : dns.records + (dns.quota ? '/' + dns.quota : '')) : 'offline', dns.dashboardUrl || '#overview', dnsTone, dnsDetail, Boolean(dns.dashboardUrl)) : ''));
 
         // The headline counts states that need a look; the chips say which.
-        const attention = [nodes.length && nodesReady !== nodes.length, travelState !== 'ready', runningMode === 'unknown', fetchState !== 'live', dns && dnsTone !== 'status'].filter(Boolean).length;
-        document.getElementById('overviewHeadline').textContent = attention ? attention + ' to check' : 'All clear';
+        const attention = checks.querySelectorAll('[data-tone="warning"], [data-tone="danger"]').length;
+        const waiting = !pulseMetric('node_ready');
+        const offline = loadStateEl.classList.contains('is-error');
+        checks.parentElement.dataset.tone = offline ? 'warning' : waiting ? 'neutral' : checks.querySelector('[data-tone="danger"]') ? 'danger' : attention ? 'warning' : 'status';
+        document.getElementById('overviewHeadline').textContent = offline ? 'Unavailable' : waiting ? 'Checking…' : attention ? attention + ' to check' : 'All clear';
 
         const meta = [];
         if (tuning && tuning.fetch) meta.push('<span>advisor ' + fmtAgo(tuning.fetch.lastRunAt) + '</span>');
@@ -867,7 +944,7 @@
           running ? running + ' running' : '',
           suspended ? suspended + ' suspended' : '',
           failedRuns ? failedRuns + ' failed' : '',
-          'checked ' + fmtAgo(data.checkedAt),
+          fmtAgo(data.checkedAt),
         ].filter(Boolean).join(' · ');
 
         if (!items.length) {
@@ -898,16 +975,16 @@
                 '<div><h3 class="card-title">' + escapeHtml(job.title || job.id) + '</h3><div class="meta-line">' + escapeHtml(job.namespace || '') + '/' + escapeHtml(job.cronJob || '') + '</div></div>' +
                 '<div class="job-status">' +
                   (!job.found ? '<span class="pill" data-tone="danger">missing</span>' : '') +
-                  '<span class="pill" data-tone="' + (status.suspend ? 'warning' : 'ok') + '">' + (status.suspend ? 'suspended' : 'scheduled') + '</span>' +
+                  (job.found ? '<span class="pill" data-tone="' + (status.suspend ? 'warning' : 'ok') + '">' + (status.suspend ? 'suspended' : 'scheduled') + '</span>' : '') +
                 '</div>' +
               '</div>' +
               '<div class="job-brief">' +
                 '<span>' + escapeHtml(status.schedule || 'no schedule') + ' <span class="muted">' + escapeHtml(status.timeZone || '') + '</span></span>' +
                 (recent.length ? '<span class="run-dots" role="img" aria-label="' + attrText('Recent runs, oldest first: ' + recent.map((run) => run.status || 'unknown').reverse().join(', ')) + '">' + recent.map((run) => '<i data-status="' + escapeHtml(run.status || 'unknown') + '"></i>').join('') + '</span>' : '') +
                 '<span class="muted">' + (latest ? escapeHtml(latest.status || 'unknown') + ' · ' + fmtAgo(latest.startedAt) : 'no runs') + '</span>' +
-                '<button type="button" data-job-run="' + id + '">Run</button>' +
+                '<button type="button" data-job-run="' + id + '" aria-label="Run ' + escapeHtml(job.title || job.id) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-play"/></svg>Run</button>' +
               '</div>' +
-              '<details class="job-details"' + (openJobs.has(job.id) ? ' open' : '') + '><summary>Schedule &amp; history</summary>' +
+              '<details class="job-details"' + (openJobs.has(job.id) ? ' open' : '') + '><summary><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron"/></svg>Schedule &amp; history</summary>' +
                 '<div class="job-config-grid">' +
                   '<label><span class="eyebrow">Schedule</span><input class="job-input" data-job-schedule="' + id + '" type="text" value="' + escapeHtml(status.schedule || '') + '" /></label>' +
                   '<label><span class="eyebrow">Timezone</span><input class="job-input" data-job-timezone="' + id + '" type="text" value="' + escapeHtml(status.timeZone || '') + '" /></label>' +
@@ -956,9 +1033,9 @@
         return text.length <= 26 ? text : text.slice(0, 25) + '…';
       }
 
-      function deployTag(label, value) {
+      function deployTag(label, value, matched = false) {
         const full = String(value || 'n/a');
-        return '<span class="site-deploy-tag has-full-tooltip" title="' + attrText(full) + '" data-full-tooltip="' + attrText(full) + '"><span>' + escapeHtml(label) + '</span><strong>' + escapeHtml(shortHash(full)) + '</strong></span>';
+        return '<span class="site-deploy-tag has-full-tooltip" title="' + attrText(full) + '" data-full-tooltip="' + attrText(full) + '"><span>' + escapeHtml(label) + '</span><strong>' + (matched ? 'Matches' : escapeHtml(shortHash(full))) + '</strong></span>';
       }
 
       function syncSiteDeploymentActivity() {
@@ -968,7 +1045,7 @@
         const beamOperation = allPending ? null : pendingOperations.filter((operation) => operation.beaming).at(-1);
         const anyPending = pendingOperations.length > 0;
         siteDeployAllBtn.disabled = anyPending;
-        siteDeployAllBtn.textContent = allPending ? 'Reconciling all…' : 'Deploy all';
+        siteDeployAllBtn.lastElementChild.textContent = allPending ? 'Reconciling all…' : 'Deploy all';
         siteDeployMsgEl.classList.toggle('is-deploying', allPending);
         siteDeployMsgEl.classList.toggle('is-beaming', Boolean(allPending && all.beaming));
         siteDeployListEl.querySelectorAll('[data-site-id]').forEach((card) => {
@@ -978,7 +1055,7 @@
           card.classList.toggle('is-beaming', Boolean(pending && operation === beamOperation));
           const button = card.querySelector('[data-site-deploy-run]');
           button.disabled = pending || allPending;
-          button.textContent = pending ? 'Reconciling…' : 'Deploy';
+          button.firstElementChild.textContent = pending ? 'Reconciling…' : 'Deploy';
           const progress = card.querySelector('.deploy-progress');
           progress.textContent = operation ? operation.label : '';
           progress.classList.toggle('is-error', Boolean(operation && operation.error));
@@ -1021,7 +1098,7 @@
         dashboardState.siteDeployments = data;
         const readyCount = items.filter((item) => item && item.ready).length;
         const errorCount = items.filter((item) => item && item.errors && item.errors.length).length;
-        siteDeploySummaryEl.textContent = readyCount + '/' + items.length + ' ready' + (errorCount ? ' · ' + errorCount + ' with errors' : '') + ' · checked ' + fmtTime(data.checkedAt);
+        siteDeploySummaryEl.textContent = readyCount + '/' + items.length + ' ready' + (errorCount ? ' · ' + errorCount + ' with errors' : '') + ' · ' + fmtTime(data.checkedAt);
 
         if (!items.length) {
           siteDeployListEl.innerHTML = '<div class="empty-state">No sites.</div>';
@@ -1044,11 +1121,11 @@
               '</div>' +
               '<span class="pill" data-tone="' + (ready ? 'ok' : 'warning') + '" title="' + attrText(readyDetail) + '">' + (ready ? 'ready' : 'check') + '</span>' +
               deployTag('current', item.currentTag || 'n/a') +
-              deployTag('policy', item.latestTag || 'n/a') +
+              deployTag('policy', item.latestTag || 'n/a', item.latestTag && item.latestTag === item.currentTag) +
               '<span class="deploy-scanned" title="' + attrText('Scanned ' + fmtDateTime(item.lastScanTime)) + '">' + escapeHtml(fmtTime(item.lastScanTime)) + '</span>' +
               '<div class="deploy-actions">' +
                 link +
-                '<button type="button" data-site-deploy-run="' + attrText(item.id) + '">Deploy</button>' +
+                '<button type="button" data-site-deploy-run="' + attrText(item.id) + '" aria-label="Deploy ' + attrText(item.title || item.id) + '"><span>Deploy</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-launch"/></svg></button>' +
               '</div>' +
             '</article>'
           );
@@ -1167,7 +1244,7 @@
         try {
           const payload = await request('/api/jobs/' + encodeURIComponent(jobId) + '/runs/' + encodeURIComponent(jobName) + '/logs', 'GET');
           if (output) output.textContent = payload.logs || 'No logs.';
-          output?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          output?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
         } catch (err) {
           if (output) output.textContent = err.message;
           setJobsMsg(err.message, true);
@@ -1214,9 +1291,9 @@
         travelSummaryEl.innerHTML = travelStatusPill(travelData.summary ? travelData.summary.state : '');
         travelSummaryEl.title = travelData.summary && travelData.summary.headline ? travelData.summary.headline : '';
         travelOverviewStripEl.innerHTML =
-          fact('Private path', travelStateLabel(privateAccess.state), String(privateAccess.ready || 0) + ' ready · ' + String(privateAccess.degraded || 0) + ' degraded', travelTone(privateAccess.state)) +
+          fact('Private path', travelStateLabel(privateAccess.state), String(privateAccess.ready || 0) + ' ready' + (privateAccess.degraded ? ' · ' + privateAccess.degraded + ' degraded' : ''), travelTone(privateAccess.state)) +
           fact('Exit node', travelStateLabel(exitNode.state), connector.name || 'connector', travelTone(exitNode.state)) +
-          fact('Transmission', transmission.desiredMode || 'unknown', 'running ' + (transmission.effectiveMode || 'unknown') + (transmission.placeholderConfig ? ' · placeholder config' : ''), transmission.rolloutPending || transmission.desiredMode === 'vpn' ? 'warning' : 'status') +
+          fact('Transmission', transmission.desiredMode || 'unknown', [(transmission.desiredMode !== transmission.effectiveMode ? 'running ' + (transmission.effectiveMode || 'unknown') : ''), (transmission.placeholderConfig ? 'VPN unconfigured' : '')].filter(Boolean).join(' · '), transmission.rolloutPending || transmission.desiredMode === 'vpn' ? 'warning' : 'status') +
           fact('Public access', String(activeShareCount), activeShareCount ? 'public now' : 'all private', activeShareCount > 0 ? 'warning' : 'status');
         travelOverviewMetaEl.innerHTML =
           '<span>checked ' + fmtAgo(travelData.checkedAt) + '</span>' +
@@ -1227,7 +1304,7 @@
           const items = targets.length
             ? targets.map((target) =>
               '<li class="row">' +
-                '<a class="row-main" href="' + escapeHtml(target.url || '#') + '" target="_blank" rel="noreferrer">' + escapeHtml(target.name || target.id || 'target') + '</a>' +
+                '<a class="row-main" href="' + escapeHtml(target.url || '#') + '" target="_blank" rel="noreferrer">' + escapeHtml(target.name || target.id || 'target') + '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg></a>' +
                 travelTargetMark(target.state) +
                 (target.state !== 'ready' ? '<div class="travel-target-meta">' + escapeHtml(target.detail || 'Probe unavailable') + '</div>' : '') +
               '</li>'
@@ -1324,7 +1401,10 @@
           if (!row.hidden) visible += 1;
         });
         const empty = rowsEl.querySelector('[data-share-empty]');
-        if (empty) empty.hidden = visible > 0;
+        if (empty) {
+          empty.hidden = visible > 0;
+          empty.textContent = shareView === 'active' && !sharesSearch.value.trim() ? 'No public shares' : 'No match';
+        }
         document.getElementById('accessCount').textContent = visible + ' / ' + services.length;
         shareViewButtons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.shareView === shareView)));
       }
@@ -1518,6 +1598,8 @@
           option.dataset.focusKey = key + ':' + String(value);
           option.setAttribute('aria-pressed', String(value === current));
           option.onclick = () => {
+            // WebKit doesn't focus tapped buttons. Keep Escape and Tab in this editor.
+            option.focus({ preventScroll: true });
             if (option.getAttribute('aria-pressed') === 'true') return;
             group.querySelectorAll('button').forEach((item) => item.setAttribute('aria-pressed', String(item === option)));
             onPick(value);
@@ -1664,7 +1746,7 @@
       }
 
       function sharePanelOf(row) {
-        return Array.from(row.children).find((node) => node.classList.contains('access-panel') && !node.classList.contains('is-closing')) || null;
+        return row.querySelector('.access-panel');
       }
 
       // Repaints an open panel for the share's current state. When a share
@@ -1672,7 +1754,6 @@
       function renderSharePanel(row, svc, options) {
         const panel = sharePanelOf(row);
         if (!panel) return;
-        const inner = panel.firstElementChild;
         const live = Boolean(svc.enabled);
         panel.setAttribute('aria-label', (live ? 'Edit ' : 'Share ') + (svc.name || svc.id));
         // A pressed button is disabled while its request runs, which drops
@@ -1680,24 +1761,12 @@
         const active = document.activeElement;
         const lost = !active || active === document.body;
         const focusKey = active && panel.contains(active) ? active.dataset.focusKey : lost ? panel.dataset.focusKey : null;
-        const morph = Boolean(options && options.morph) && panel.classList.contains('is-settled');
-        const from = morph ? inner.offsetHeight : 0;
+        const morph = Boolean(options && options.morph);
+        const restoreFocus = lost || panel.contains(active);
         const body = live ? manageBody(svc) : composeBody(svc);
-        inner.replaceChildren(body);
-        if (morph) {
-          body.classList.add('is-entering');
-          const to = inner.offsetHeight;
-          if (from && to && from !== to) {
-            inner.style.overflow = 'hidden';
-            inner.style.height = from + 'px';
-            void inner.offsetHeight;
-            inner.style.transition = 'height 240ms var(--ease-out)';
-            inner.style.height = to + 'px';
-            setTimeout(() => { inner.style.height = ''; inner.style.transition = ''; inner.style.overflow = ''; }, 260);
-          }
-        }
+        panel.replaceChildren(body);
         const target = (!morph && focusKey && body.querySelector('[data-focus-key="' + focusKey + '"]')) ||
-          (morph && (lost || panel.contains(active)) ? body.querySelector('[data-autofocus]') : null);
+          (morph && restoreFocus ? body.querySelector('[data-autofocus]') : null);
         if (target) target.focus({ preventScroll: true });
       }
 
@@ -1714,12 +1783,7 @@
           toggle.setAttribute('aria-expanded', 'false');
           if (options && options.focus) toggle.focus({ preventScroll: true });
         }
-        const panel = sharePanelOf(row);
-        if (!panel) return;
-        panel.classList.add('is-closing');
-        panel.classList.remove('is-open', 'is-settled');
-        // Reduced motion has no transition to wait for; the timer covers both.
-        setTimeout(() => panel.remove(), 260);
+        sharePanelOf(row)?.remove();
       }
 
       // The panel opens under its row, so no column ever changes width.
@@ -1736,7 +1800,6 @@
         panel.className = 'access-panel';
         panel.id = 'access-panel-' + id;
         panel.setAttribute('role', 'region');
-        panel.innerHTML = '<div class="access-panel-inner"></div>';
         panel.addEventListener('keydown', (event) => {
           if (event.key !== 'Escape') return;
           event.stopPropagation();
@@ -1747,16 +1810,8 @@
         });
         row.appendChild(panel);
         renderSharePanel(row, svc);
-        void panel.offsetHeight;
-        panel.classList.add('is-open');
-        const first = panel.querySelector('[data-autofocus]');
-        if (first) first.focus({ preventScroll: true });
-        // Once open, stop clipping so focus rings show; then keep it in view.
-        setTimeout(() => {
-          if (!panel.isConnected || panel.classList.contains('is-closing')) return;
-          panel.classList.add('is-settled');
-          panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        }, 260);
+        panel.querySelector('[data-autofocus]')?.focus({ preventScroll: true });
+        panel.scrollIntoView({ block: 'nearest' });
       }
 
       function toggleSharePanel(id) {
@@ -1885,7 +1940,6 @@
         const empty = document.createElement('li');
         empty.className = 'access-empty';
         empty.dataset.shareEmpty = '';
-        empty.textContent = 'No match.';
         rowsEl.appendChild(empty);
         filterShares();
         tickExpiryCountdowns();
@@ -2039,6 +2093,11 @@
         paintUpdates(updatesFiguresEl, 'figures', V.figuresMarkup(model));
         paintUpdates(updatesBodyEl, 'body', V.bodyMarkup(model, { now, open: updatesUi.open }));
 
+        for (const button of updatesFiguresEl.querySelectorAll('[data-updates-jump]')) {
+          const target = document.getElementById(button.dataset.updatesJump);
+          button.disabled = !target;
+          if (target) target.tabIndex = -1;
+        }
         document.getElementById('updatesImageCount').textContent = c.images ? String(c.images) : '';
         document.getElementById('updatesChartCount').textContent = c.charts ? String(c.charts) : '';
         const freshness = updatesFreshness();
@@ -2182,11 +2241,12 @@
               '</button>'
             );
           }).join('');
+          if (count === 1 && group.appName === group.secrets[0].name) return children;
           return (
             '<section class="secret-app-group">' +
               '<div class="secret-app-head">' +
                 '<span class="secret-app-name">' + escapeHtml(group.appName) + '</span>' +
-                '<span class="secret-app-meta">' + (count > 1 ? count + ' · ' : '') + totalKeys + (totalKeys === 1 ? ' key' : ' keys') + '</span>' +
+                (count > 1 ? '<span class="secret-app-meta">' + count + ' · ' + totalKeys + (totalKeys === 1 ? ' key' : ' keys') + '</span>' : '') +
               '</div>' +
               '<div class="secret-app-children">' + children + '</div>' +
             '</section>'
@@ -2198,13 +2258,15 @@
       function renderSecretEditor(secret) {
         dashboardState.selectedSecret = secret || null;
         const hasSecret = Boolean(secret);
+        document.querySelector('.secret-editor-actions').hidden = !hasSecret;
+        document.querySelector('.secret-editor-panel').classList.toggle('has-selection', hasSecret);
         secretAddKeyBtn.disabled = !hasSecret;
         secretSaveBtn.disabled = !hasSecret;
         secretDeleteBtn.disabled = !hasSecret;
         if (!hasSecret) {
-          secretEditorTitleEl.textContent = 'No secret selected';
+          secretEditorTitleEl.textContent = 'Select a secret';
           secretEditorMetaEl.textContent = '';
-          secretKeyRowsEl.innerHTML = '<div class="empty-state">Pick a secret.</div>';
+          secretKeyRowsEl.innerHTML = '';
           renderSecretsList(dashboardState.secrets);
           return;
         }
@@ -2253,7 +2315,7 @@
       function secretKeyRowHtml(key, value) {
         return (
           '<div class="secret-key-row">' +
-            '<input class="secret-key-name" type="text" value="' + escapeHtml(key) + '" placeholder="KEY_NAME" autocomplete="off" />' +
+            '<input class="secret-key-name" aria-label="Key name" type="text" value="' + escapeHtml(key) + '" placeholder="KEY_NAME" autocomplete="off" />' +
             '<div class="secret-value-control">' +
               '<input class="secret-key-value" type="password" value="' + escapeHtml(value) + '" placeholder="value" aria-label="Secret value" autocomplete="off" />' +
               '<div class="secret-value-actions">' +
@@ -2299,6 +2361,10 @@
         try {
           const secret = await request('/api/secrets/' + encodeURIComponent(namespace) + '/' + encodeURIComponent(name), 'GET');
           renderSecretEditor(secret);
+          if (activePage === 'secrets' && window.matchMedia('(max-width: 760px)').matches) {
+            secretEditorTitleEl.focus({ preventScroll: true });
+            secretEditorTitleEl.closest('.secret-editor-panel').scrollIntoView({ block: 'start' });
+          }
           setSecretsMsg('');
         } catch (err) {
           setSecretsMsg(err.message, true);
@@ -2390,12 +2456,12 @@
         dashboardState.services = payload.services || [];
         renderRows(dashboardState.services);
         renderOverview();
-        setLoadState(fmtTime(new Date()));
+        setLoadState('Updated ' + fmtTime(new Date()));
       }
 
       let pulseRequest = null;
       const pulseBatches = [
-        { range: '24h', names: ['node_cpu', 'node_mem', 'cluster_watts', 'homelab_watts', 'restarts_1h', 'node_watts', 'node_req_cpu', 'node_req_mem', 'node_info', 'node_role', 'node_hardware', 'node_ready', 'node_pods', 'rpi_low_voltage'] },
+        { range: '24h', names: ['homelab_watts', 'node_watts', 'node_req_cpu', 'node_req_mem', 'node_info', 'node_hardware', 'node_pods', 'rpi_low_voltage'] },
         { range: '7d', names: ['homelab_watts', 'tariff'] },
         { range: '24h', names: ['pvc_class', 'pvc_util', 'pvc_used', 'pvc_capacity', 'pvc_requested'] },
         { range: '7d', names: ['pvc_util_7d'] },
@@ -2403,25 +2469,58 @@
       ];
       const pulseMetric = (name, range = '24h') => dashboardState.metrics[name + '|' + range];
 
+      const strip = document.getElementById('pulseStrip');
+      const pulseRange = document.getElementById('pulseRange');
+      let stripTimes = [];
+      let stripReadings = [];
+      let inspectedAt = null;
+
       function renderPulseStrip() {
         const P = window.Pulse;
-        const definitions = [
-          ['CPU', primarySeries('node_cpu'), P.fmt.pct, .7, true],
-          ['Memory', primarySeries('node_mem'), P.fmt.pct, .8, true],
-          ['Power', pulseMetric('cluster_watts')?.series?.[0], P.fmt.watts, Infinity, false],
-          ['Restarts', pulseMetric('restarts_1h')?.series?.[0], (value) => P.number(value, 0), 0, false],
-        ];
-        document.getElementById('pulseStrip').innerHTML = definitions.map(([label, series, format, threshold, share]) => {
-          const current = P.last(series);
-          const history = P.values(series);
+        const cells = vitalSeries(overviewNodes());
+        const { times, histories } = P.alignSeries(cells.map(([, series]) => series));
+        stripTimes = times;
+        stripReadings = cells.map(([name, series, format, threshold], i) => ({
+          label: name === 'Restarts' ? 'Restarts · 1h' : name,
+          current: P.last(series), history: histories[i], format, threshold,
+        }));
+        strip.innerHTML = stripReadings.map(({ label, current, history, format }) => {
           const finite = history.filter(P.numeric);
-          const subtitle = finite.length ? format(Math.min(...finite)) + ' – ' + format(Math.max(...finite)) + ' · 24 h' : 'no data';
-          return overviewSegment(label, format(current), subtitle, { series: finite.length ? history : null, tone: current > threshold ? 'warning' : 'neutral', barPct: share && P.numeric(current) ? current * 100 : null });
+          const range = finite.length ? format(Math.min(...finite)) + ' – ' + format(Math.max(...finite)) : 'No data';
+          const chart = finite.length ? P.sparkline(history, { width: 240, height: 40, dot: true, label }) : '';
+          return '<div class="tile"><div class="tile-label">' + label + '</div>' +
+            '<div class="tile-value" data-roll="' + attrText(format(current)) + '">' + format(current) + '</div>' +
+            '<div class="tile-spark">' + chart + '</div><div class="tile-sub">' + range + '</div></div>';
         }).join('');
+        strip.tabIndex = times.length ? 0 : -1;
+        strip.setAttribute('aria-disabled', String(!times.length));
+        strip.setAttribute('aria-valuemax', String(Math.max(0, times.length - 1)));
+        inspectSample(times.indexOf(inspectedAt));
+      }
+
+      function inspectSample(index) {
+        const inspecting = index >= 0 && index < stripTimes.length;
+        inspectedAt = inspecting ? stripTimes[index] : null;
+        const time = inspecting ? crosshairTime.format(new Date(inspectedAt * 1000)) : 'Last 24h';
+        pulseRange.textContent = time;
+        strip.classList.toggle('is-inspecting', inspecting);
+        const position = stripTimes.length > 1 ? index / (stripTimes.length - 1) : .5;
+        strip.style.setProperty('--cursor', (position * 100) + '%');
+        const readings = stripReadings.map(({ label, current, history, format, threshold }, i) => {
+          const tile = strip.children[i];
+          const value = inspecting ? history[index] : current;
+          tile.dataset.tone = value > threshold ? 'warning' : 'neutral';
+          const number = tile.querySelector('.tile-value');
+          if (inspecting || number.dataset.rolled) number.textContent = format(value);
+          if (inspecting) number.dataset.rolled = '1';
+          return label + ' ' + format(value);
+        });
+        strip.setAttribute('aria-valuenow', String(inspecting ? index : Math.max(0, stripTimes.length - 1)));
+        strip.setAttribute('aria-valuetext', [time, ...readings].join(', '));
       }
 
       function pulseSectionHeader(title, detail) {
-        return '<div class="block-head"><h2 class="block-title">' + escapeHtml(title) + '</h2><div class="page-meta">' + escapeHtml(detail) + '</div></div>';
+        return '<div class="block-head"><h2 class="block-title" tabindex="-1">' + escapeHtml(title) + '</h2><div class="page-meta">' + escapeHtml(detail) + '</div></div>';
       }
 
       // Drawing width inside a padded pulse block. An empty block is not laid
@@ -2432,7 +2531,15 @@
         return Math.max(280, outer - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
       }
 
+      const nodeTwins = document.getElementById('nodeTwins');
+      nodeTwins.addEventListener('click', (event) => {
+        const button = event.target.closest('.twin-machine');
+        if (button) button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
+      });
+
       function renderNodeTwins() {
+        const schematics = new Set(Array.from(nodeTwins.querySelectorAll('[aria-pressed="true"]'), (button) => button.dataset.node));
+        const focused = nodeTwins.contains(document.activeElement) ? document.activeElement.dataset.node : null;
         const P = window.Pulse;
         const info = pulseMetric('node_info')?.series || [];
         const lookup = (name, node) => P.byLabel(pulseMetric(name), 'node').get(node);
@@ -2442,23 +2549,22 @@
           const machine = lookup('node_hardware', name)?.labels.machine;
           const arch = machine === 'aarch64' ? 'arm64' : machine === 'x86_64' ? 'amd64' : machine || 'unknown';
           const roles = (pulseMetric('node_role')?.series || []).filter((entry) => entry.labels.node === name).map((entry) => entry.labels.role);
-          return { name, arch, roles, ready: value('node_ready'), cpu: value('node_cpu'), mem: value('node_mem'), watts: value('node_watts'), reqCpu: value('node_req_cpu'), reqMem: value('node_req_mem'), pods: value('node_pods'), kernel: series.labels.kernel_version, lowVoltage: value('rpi_low_voltage') === 1, wattsSeries: lookup('node_watts', name) };
+          return { name, arch, roles, schematic: schematics.has(name), ready: value('node_ready'), cpu: value('node_cpu'), mem: value('node_mem'), watts: value('node_watts'), reqCpu: value('node_req_cpu'), reqMem: value('node_req_mem'), pods: value('node_pods'), kernel: series.labels.kernel_version, lowVoltage: value('rpi_low_voltage') === 1, wattsSeries: lookup('node_watts', name) };
         }).sort((a, b) => Number(b.roles.includes('control-plane')) - Number(a.roles.includes('control-plane')) || a.name.localeCompare(b.name));
         const ready = models.filter((model) => model.ready === 1).length;
         const pods = models.every((model) => P.numeric(model.pods)) ? models.reduce((sum, model) => sum + model.pods, 0) : null;
-        document.getElementById('nodeTwins').innerHTML = pulseSectionHeader('Machines', models.length ? ready + '/' + models.length + ' ready · ' + P.number(pods, 0) + ' pods' : 'unavailable') +
+        nodeTwins.innerHTML = pulseSectionHeader('Machines', models.length ? ready + '/' + models.length + ' ready · ' + P.number(pods, 0) + ' pods' : 'unavailable') +
           (models.length ? '<div class="node-twins-grid">' + models.map(P.twinCard).join('') + '</div><div class="pulse-reading-key"><span class="key-halftone"></span> usage <span class="key-request"></span> requested</div>' : '<p class="pulse-empty">No node data.</p>');
+        if (focused) Array.from(nodeTwins.querySelectorAll('.twin-machine')).find((button) => button.dataset.node === focused)?.focus({ preventScroll: true });
       }
 
-      let powerPoints = [];
       function renderPowerTicker() {
         const P = window.Pulse;
         const series = pulseMetric('homelab_watts', '7d')?.series?.[0];
         const tariff = P.last(pulseMetric('tariff', '7d')?.series?.[0]);
         const power = P.power(series, tariff);
         const ticks = P.dayTicks(series);
-        // Same order and length as the plotted values, for the hover readout.
-        powerPoints = (series?.values || []).map(([at, watts]) => ({ at, watts }));
+        const points = series?.values || [];
         const stats = [
           [P.fmt.watts(P.last(pulseMetric('homelab_watts')?.series?.[0])), 'now'],
           [P.numeric(power.kwh24h) ? P.number(power.kwh24h, 2) + ' kWh' : '—', '24 h'],
@@ -2469,9 +2575,35 @@
         const width = pulseInnerWidth(el);
         el.innerHTML = pulseSectionHeader('Power', '7 d · ' + (P.numeric(tariff) ? 'S$ ' + tariff.toFixed(4) + '/kWh' : 'no tariff')) +
           '<div class="power-ticker"><div class="ticker-stats">' + stats.map(([value, label]) => '<div class="ticker-stat"><div class="ticker-value">' + value + '</div><div class="ticker-label">' + label + '</div></div>').join('') + '</div>' +
-          '<div class="ticker-wave" tabindex="0" role="group" aria-label="Estimated homelab power, seven days. Arrow keys read values.">' + P.sparkline(P.values(series), { fill: true, pattern: true, ticks, width, height: 84, label: 'Estimated homelab power over seven days' }) + '</div>' +
+          '<div class="ticker-wave" role="slider" aria-label="Power, last seven days" aria-valuemin="0">' + P.sparkline(P.values(series), { fill: true, pattern: true, ticks, width, height: 84, label: 'Estimated homelab power over seven days' }) + '</div>' +
           '<div class="ticker-days">' + ticks.filter((tick) => tick.x > .015 && tick.x < .985).map((tick) => '<span style="left:' + tick.x * 100 + '%">' + escapeHtml(tick.label) + '</span>').join('') + '</div>' +
-          '<div class="ticker-note"><span>Estimated · Kubernetes nodes + Iris + nas</span>' + (power.kwh24h === null ? '<span>awaiting history</span>' : '') + '</div></div>' + P.monthlyLedger(dashboardState.monthlyPower);
+          '<div class="ticker-note"><span>Estimate · Kubernetes nodes + Iris + nas</span>' + (power.kwh24h === null ? '<span>awaiting history</span>' : '') + '</div></div>' + P.monthlyLedger(dashboardState.monthlyPower);
+
+        const wave = el.querySelector('.ticker-wave');
+        const max = Math.max(0, points.length - 1);
+        wave.tabIndex = points.length ? 0 : -1;
+        wave.setAttribute('aria-disabled', String(!points.length));
+        wave.setAttribute('aria-valuemax', String(max));
+        const line = document.createElement('div');
+        line.className = 'crosshair';
+        line.innerHTML = '<span class="crosshair-chip"></span>';
+        wave.appendChild(line);
+        function inspectPower(index) {
+          const inspecting = index >= 0;
+          const point = points[inspecting ? index : max];
+          const text = point ? crosshairTime.format(new Date(point[0] * 1000)) + ' · ' + P.fmt.watts(point[1]) : 'No data';
+          wave.setAttribute('aria-valuenow', String(inspecting ? index : max));
+          wave.setAttribute('aria-valuetext', text);
+          wave.classList.toggle('is-inspecting', inspecting);
+          line.hidden = !inspecting;
+          if (!inspecting) return;
+          const position = max ? index / max : .5;
+          line.style.setProperty('--cursor', (position * 100) + '%');
+          line.dataset.side = position > .5 ? 'left' : 'right';
+          line.firstElementChild.textContent = text;
+        }
+        inspectPower(-1);
+        fx.scrub(wave, '.ticker-wave', inspectPower);
       }
 
       const expandedStorageGroups = new Set();
@@ -2549,7 +2681,7 @@
         const el = document.getElementById('placementMap');
         const focused = el.contains(document.activeElement) ? { pod: document.activeElement.dataset.podKey, namespace: document.activeElement.dataset.namespace, node: document.activeElement.closest('[data-placement-node]')?.dataset.placementNode } : null;
         const width = pulseInnerWidth(el);
-        const stacked = window.innerWidth <= 720;
+        const stacked = width < 690;
         const chartHeight = stacked ? 300 : Math.max(260, Math.min(420, width * .36));
         const namespaceCount = new Set(placementPods.map((pod) => pod.namespace)).size;
         el.innerHTML = pulseSectionHeader('Placement', placementPods.length ? placementPods.length + ' pods · ' + namespaceCount + ' namespaces' : 'unavailable') +
@@ -2560,7 +2692,7 @@
             const requested = pods.reduce((sum, pod) => sum + (pod.request || 0), 0);
             return '<section class="placement-node" data-placement-node="' + escapeHtml(name) + '"><div class="placement-node-heading"><h3>' + escapeHtml(name) + '</h3><span>' + pods.length + ' pods · ' + P.fmt.bytes(requested) + '</span></div>' + P.placementSvg(pods, nodeWidth, chartHeight, { collapsed, flashing }) + '</section>';
           }).join('') + '</div>' + (placementPods.length ? '' : '<p class="pulse-empty">No pod data.</p>') +
-          '<div id="placementDetail" class="placement-detail" role="status">Hover a pod · click a namespace to fold</div><div class="placement-note"><span>Square: restarts · Red: over request · Checkered: not running</span></div>';
+          '<div id="placementDetail" class="placement-detail" role="status">Select a pod or fold a namespace</div><div class="placement-note"><span>■ Restarted · Red outline over request · Checkered if inactive</span></div>';
         if (focused) {
           const target = [...el.querySelectorAll('[data-pod-key], [data-namespace]')].find((element) => focused.pod ? element.dataset.podKey === focused.pod : element.dataset.namespace === focused.namespace && element.closest('[data-placement-node]')?.dataset.placementNode === focused.node);
           target?.focus({ preventScroll: true });
@@ -2596,7 +2728,17 @@
       placementMapEl.addEventListener('click', togglePlacementNamespace);
       placementMapEl.addEventListener('keydown', togglePlacementNamespace);
 
+      const pulseJump = document.getElementById('pulseJump');
+      pulseJump.addEventListener('click', (event) => {
+        const button = event.target.closest('[aria-controls]');
+        if (!button) return;
+        const target = document.getElementById(button.getAttribute('aria-controls'));
+        target.querySelector('h2')?.focus({ preventScroll: true });
+        target.scrollIntoView({ block: 'start' });
+      });
+
       function renderPulse() {
+        pulseJump.hidden = false;
         renderPulseStrip();
         renderNodeTwins();
         renderPowerTicker();
@@ -2608,14 +2750,7 @@
         if (pulseRequest) return pulseRequest;
         const status = document.getElementById('pulseStatus');
         pulseRequest = (async () => {
-          await Promise.all([...pulseBatches.map(async ({ names, range }) => {
-            try {
-              const snapshot = await window.Pulse.fetch(names, range);
-              for (const [name, metric] of Object.entries(snapshot.metrics)) dashboardState.metrics[name + '|' + range] = metric;
-            } catch (error) {
-              for (const name of names) dashboardState.metrics[name + '|' + range] = { state: 'degraded', series: [] };
-            }
-          }), (async () => {
+          await Promise.all([loadVitals(true), ...pulseBatches.map(({ names, range }) => loadMetrics(names, range)), (async () => {
             try {
               dashboardState.monthlyPower = await request('/api/power-cost-ledger', 'GET');
             } catch {
@@ -2808,7 +2943,7 @@
             renderTravel(null);
             if (travelData && !silent) setTravelMsg(travelData.reason.message, true);
           }
-          dashboardState.dns = dnsData.status === 'fulfilled' ? dnsData.value : null;
+          dashboardState.dns = dnsData.status === 'fulfilled' ? dnsData.value : { state: 'unavailable', detail: dnsData.reason.message };
           if (includeJobs) {
             if (jobsData && jobsData.status === 'fulfilled') {
               renderJobs(jobsData.value);
@@ -2850,16 +2985,16 @@
             secretsListEl.innerHTML = '';
           }
 
+          setLoadState('Updated ' + fmtTime(new Date()));
           renderOverview();
           hasLoadedDashboard = true;
           if (activePage === 'jobs' && !includeJobs && !dashboardState.jobs) void loadJobs();
           if (activePage === 'deploy' && !includeSiteDeployments && !dashboardState.siteDeployments) void loadSiteDeployments();
           if (activePage === 'secrets' && !includeSecrets && !dashboardState.secrets) void loadSecrets();
-          setLoadState(fmtTime(new Date()));
           if (!silent) setMsg('');
         } catch (err) {
           setLoadState(err.message, true);
-          if (!silent) setMsg(err.message, true);
+          if (!silent && activePage !== 'overview') setMsg(err.message, true);
         } finally {
           if (!silent) setBtnLoading(refreshAllBtn, false);
         }
@@ -2909,11 +3044,11 @@
         secretKeyRowsEl.insertAdjacentHTML('beforeend', secretKeyRowHtml('', ''));
       };
       themeModeButtons.forEach((button) => {
-        button.addEventListener('click', () => {
+        button.addEventListener('click', (event) => {
           const next = button.dataset.themeMode;
           const apply = () => applyThemeMode(next);
           // Reveal only when the page will actually change colour.
-          if (resolvedThemeMode(next) === resolvedThemeMode(storedThemeMode())) apply();
+          if (!event.detail || resolvedThemeMode(next) === resolvedThemeMode(storedThemeMode())) apply();
           else window.Fx.reveal(button, apply);
         });
       });
@@ -3018,16 +3153,16 @@
       async function setTransmissionVpnMode(mode) {
         const nextMode = mode === 'vpn' ? 'vpn' : 'direct';
         const prompt = nextMode === 'vpn'
-          ? 'Route Transmission through the VPN sidecar?'
-          : 'Route Transmission directly through the normal network path?';
+          ? 'Route Transmission through the VPN?'
+          : 'Route Transmission directly?';
         if (!confirm(prompt)) return;
         try {
           mutationInFlight += 1;
           setBtnLoading(vpnSwitch, true);
-          setVpnMsg('Applying ' + nextMode + ' mode...');
+          setVpnMsg('Requesting ' + nextMode + '…');
           const payload = await request('/api/transmission-vpn', 'POST', { mode: nextMode });
           renderTransmissionVpn(payload);
-          setVpnMsg('Transmission desired route set to ' + nextMode + '. Flux will roll the pod if needed.');
+          setVpnMsg('Route requested · ' + nextMode);
           await loadDashboard({ silent: true });
         } catch (err) {
           setVpnMsg(err.message, true);
@@ -3080,13 +3215,11 @@
           if (!target) return;
           event.preventDefault();
           setActivePage(target, { focus: true });
-          if (target === 'overview') loadVitals();
         });
       });
 
       window.addEventListener('hashchange', () => {
         setActivePage(window.location.hash, { replace: true, focus: true });
-        if (activePage === 'overview') loadVitals();
       });
 
       let pulseResizeTimer;
@@ -3117,22 +3250,18 @@
       heroField = fx.field(document.getElementById('heroField'));
       fx.spotlight('.tile');
       fx.glide(document.getElementById('navRail'), document.querySelector('.nav-indicator'), '[aria-current="page"]', 'y');
-      document.querySelectorAll('.tabs, .view-switch').forEach((group) => {
+      document.querySelectorAll('.view-switch').forEach((group) => {
         const thumb = group.querySelector('.glide-thumb');
         if (thumb) fx.glide(group, thumb, '[aria-selected="true"], [aria-pressed="true"]', 'x');
       });
       const crosshairTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Singapore', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-      fx.crosshair(document.getElementById('powerTicker'), {
-        plot: '.ticker-wave',
-        getPoints: () => powerPoints,
-        format: (point) => crosshairTime.format(new Date(point.at * 1000)) + ' · ' + window.Pulse.fmt.watts(point.watts),
-      });
+      fx.scrub(strip, '.tile', inspectSample);
 
       // Figures roll to a new value and stay still when it has not changed.
       const rolledFigures = new Map();
       function rollFigures() {
         document.querySelectorAll('[data-roll]:not([data-rolled])').forEach((node) => {
-          const key = (node.closest('[id]')?.id || '') + '|' + (node.parentElement.querySelector('.tile-label, .eyebrow')?.textContent || '');
+          const key = (node.closest('[id]')?.id || '') + '|' + (node.parentElement.querySelector('.tile-label, .eyebrow, .vital-label, h2')?.textContent || '');
           node.dataset.rolled = '1';
           fx.roll(node, node.dataset.roll, rolledFigures.get(key));
           rolledFigures.set(key, node.dataset.roll);
@@ -3179,7 +3308,7 @@
       // Everything reachable by pointer is reachable from the palette.
       const commandPalette = fx.palette({
         getCommands() {
-          const commands = pageLinks.map((link) => ({
+          const commands = navLinks.map((link) => ({
             group: 'Go to',
             label: link.dataset.pageTitle,
             run: () => setActivePage(link.getAttribute('href'), { focus: true }),
@@ -3258,4 +3387,3 @@
       applyThemeMode(storedThemeMode());
       setActivePage(window.location.hash || '#overview', { replace: true });
       loadDashboard();
-      loadVitals();

@@ -62,6 +62,7 @@ function harness(fetch) {
       cards = [...value.matchAll(/<article[^>]+data-site-id="([^"]+)"/g)].map((match) => {
         const card = node({ siteId: match[1] });
         card.button = node({ siteDeployRun: match[1] });
+        card.button.firstElementChild = node();
         card.button.focus = () => { document.activeElement = card.button; };
         card.progress = node();
         card.querySelector = (selector) => selector === '.deploy-progress' ? card.progress : card.button;
@@ -84,10 +85,9 @@ function harness(fetch) {
     siteDeployOperations: new Map(),
     controlActivityEl: node(), controlActivityLabelEl: node(),
     controlActivityOrb: { paused: true, setPaused(paused) { this.paused = paused; }, setState(state) { this.state = state; } },
-    siteDeployAllBtn: node(), siteDeployRefreshBtn: node(), siteDeployMsgEl: node(),
+    siteDeployAllBtn: { ...node(), lastElementChild: node() }, siteDeployRefreshBtn: node(), siteDeployMsgEl: node(),
     siteDeploySummaryEl: node(), siteDeployOverviewStripEl: node(), siteDeployListEl: list,
     dashboardState: {},
-    overviewSegment: () => '',
     fmtTime: (value) => value || 'n/a', fmtDateTime: (value) => value || 'n/a',
     setBtnLoading(button, on) { button.disabled = on; },
     setSiteDeployMsg(message, error) { context.siteDeployMsgEl.textContent = message; context.siteDeployMsgEl.error = Boolean(error); },
@@ -103,6 +103,17 @@ function harness(fetch) {
 
 const ok = (data = {}) => ({ ok: true, json: async () => data });
 const targets = { items: [{ id: 'blog', title: 'Blog', ready: true }, { id: 'docs', title: 'Docs', ready: true }] };
+
+test('the deployment list keeps the full policy tag and only labels exact matches', () => {
+  const { context } = harness();
+  const currentTag = '20261212-a123456789abcdef';
+  const item = { ...targets.items[0], currentTag, latestTag: currentTag };
+  context.renderSiteDeployments({ items: [item] });
+  assert.match(context.siteDeployListEl.innerHTML, /<strong>Matches<\/strong>/);
+  assert.ok(context.siteDeployListEl.innerHTML.includes('title="' + currentTag + '"'));
+  context.renderSiteDeployments({ items: [{ ...item, latestTag: currentTag + '1' }, targets.items[1]] });
+  assert.doesNotMatch(context.siteDeployListEl.innerHTML, /Matches/);
+});
 
 test('quick requests never reveal the orb and clear their delayed callbacks', async () => {
   const pending = deferred();

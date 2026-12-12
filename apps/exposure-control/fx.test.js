@@ -69,9 +69,58 @@ test('the signal trace is brightest at the sweep head, fades behind it and flatt
   assert.ok(Fx.fieldLevel(spikeX, base.mid - base.amp * 0.6, live) > 0.4);
   assert.ok(Fx.fieldLevel(spikeX, base.mid - base.amp * 0.6, { ...live, flat: true }) < 1e-6);
 
-  const nearPointer = Fx.fieldLevel(100, 40, { ...base, px: 100, py: 40 });
-  assert.ok(nearPointer > 0.4 && nearPointer <= 1);
+  assert.equal(onLine(400), 1, 'the cached trace uses each column at peak brightness');
+  assert.ok(onLine(790, { head: 10, gap: 0 }) > 0.9, 'the sweep wraps at the right edge');
   assert.ok(Math.abs(Fx.ecg(0.37) - 1) < 0.05);
+});
+
+test('the chart cursor stays on its original trace during a drag and supports touch and keys', () => {
+  const events = {};
+  const props = { 'aria-valuemax': 288, 'aria-valuenow': 288, 'aria-disabled': 'false' };
+  const slider = {
+    addEventListener(name, fn) { events[name] = fn; },
+    getAttribute: (name) => props[name],
+    classList: { contains: () => inspecting },
+    focus() {},
+  };
+  let inspecting = false;
+  Fx.scrub(slider, '.trace', (index) => {
+    inspecting = index !== -1;
+    props['aria-valuenow'] = inspecting ? index : 288;
+  });
+  const plot = (left) => ({
+    closest() { return this; },
+    setPointerCapture() {},
+    getBoundingClientRect: () => ({ left, width: 100 }),
+  });
+  const key = (key) => events.keydown({ key, preventDefault() {} });
+  events.pointerdown({ isPrimary: true, target: plot(0), clientX: 50 });
+  assert.equal(props['aria-valuenow'], 144);
+  events.pointermove({ target: plot(120), clientX: 120 });
+  assert.equal(props['aria-valuenow'], 288);
+  events.pointerup();
+  events.pointerleave({ pointerType: 'touch' });
+  assert.equal(inspecting, true);
+  key('Home');
+  key('ArrowLeft');
+  assert.equal(props['aria-valuenow'], 0);
+  key('PageUp');
+  key('ArrowRight');
+  assert.equal(props['aria-valuenow'], 13);
+  key('Escape');
+  assert.equal(inspecting, false);
+  props['aria-disabled'] = 'true';
+  key('Home');
+  events.pointermove({ target: plot(0), clientX: 20 });
+  assert.equal(inspecting, false);
+});
+
+test('browser scripts keep their JavaScript variables through Flux substitution', () => {
+  const scripts = [...read('index.html').matchAll(/<script src="\/assets\/([^"]+\.js)"/g)];
+  assert.ok(scripts.some(([, file]) => file === 'thinking-orb.js'));
+  for (const [, file] of scripts) {
+    assert.doesNotMatch(read(file), /(?<!\$)\$\{[A-Za-z_]\w*\}/, file + ' contains a Flux placeholder');
+  }
 });
 
 test('fx is delivered as a versioned asset ahead of the application script', () => {
@@ -101,7 +150,7 @@ test('the rail folds from one control and the choice is restored before first pa
   assert.match(html, /id="navMenuBtn"[^>]*aria-controls="navigation"/);
   const app = read('app.js');
   assert.match(app, /localStorage\.setItem\('rp-nav', 'folded'\)/);
-  assert.match(app, /if \(!mobileNavigation\.matches\) \{\s+setNavFolded\(!navFolded\(\)\);/, 'narrow screens keep the modal drawer');
+  assert.match(app, /if \(!mobileNavigation\.matches\) \{\s+setNavFolded\(!navFolded\(\)\);/, 'narrow screens keep the modal menu');
   const css = read('styles.css');
   const wide = css.slice(css.indexOf('@media (min-width: 981px)'));
   assert.match(wide, /:root\[data-nav="folded"\] \{ --sidebar-w: 56px; \}/);
@@ -109,21 +158,21 @@ test('the rail folds from one control and the choice is restored before first pa
   assert.doesNotMatch(wide.slice(0, wide.indexOf('.nav-count')), /\.nav-pill > span[^{]*\{[^}]*display: none/);
 });
 
-test('boxes stay on the dashboard pages', () => {
+test('the panel uses open layouts, square controls and pure backgrounds', () => {
   const html = read('index.html');
   const section = (id) => {
     const start = html.indexOf('<section id="' + id + '"');
     return html.slice(start, html.indexOf('</section>\n\n', start));
   };
   const classTokens = (source) => [...source.matchAll(/class="([^"]*)"/g)].flatMap((match) => match[1].split(/\s+/));
-  assert.ok(classTokens(section('overview')).includes('box'));
-  assert.ok(classTokens(section('pulse')).includes('tiles'));
-  for (const id of ['activity', 'exposure', 'deploy', 'updates', 'travel', 'tuning', 'jobs', 'secrets']) {
+  for (const id of ['overview', 'pulse', 'activity', 'exposure', 'deploy', 'updates', 'travel', 'tuning', 'jobs', 'secrets']) {
     const tokens = classTokens(section(id));
     assert.ok(tokens.length > 0, id + ' section was not found');
-    for (const boxed of ['box', 'tiles', 'panel']) assert.ok(!tokens.includes(boxed), id + ' must not use ' + boxed);
+    for (const boxed of ['box', 'panel']) assert.ok(!tokens.includes(boxed), id + ' must not use ' + boxed);
   }
-  assert.doesNotMatch(read('styles.css'), /\.panel\b/);
+  const css = read('styles.css');
+  assert.match(css, /--bg-base: light-dark\(#fff, #000\)/);
+  assert.doesNotMatch(css, /\.(?:panel|box)\b|border-radius:(?! 0;)/);
 });
 
 test('no class or id looks like a social or ad widget to content blockers', () => {

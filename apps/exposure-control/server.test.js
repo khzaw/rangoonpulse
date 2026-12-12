@@ -337,6 +337,10 @@ test("CLI and GUI share persisted state, expiry, auth enforcement and audit thro
   assert.equal((await exposureRequest(port, "/", "GET", undefined, "photos.example.test")).status, 403);
 
   const html = await exposureRequest(port, "/");
+  for (const script of ["update-policy", "updates-view"]) {
+    const tag = html.text.split('/assets/' + script + '.js')[1];
+    assert.match(tag, /^\?v=[0-9a-f]+"/, script + " needs a content version");
+  }
   const assetUrl = html.text.match(/src="(\/assets\/exposure-client.js\?v=[^"]+)"/)[1];
   assert.ok(html.text.indexOf(assetUrl) < html.text.indexOf('/assets/app.js'));
   const asset = await exposureRequest(port, assetUrl);

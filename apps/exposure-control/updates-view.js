@@ -341,7 +341,11 @@
     if (!model.reportsLoaded) return '<p class="upd-empty">Loading…</p>';
     const errors = model.errors.map((error) => '<p class="upd-error">' + escape(error) + '</p>').join('');
     const shown = model.lanes.filter((lane) => lane.rows.length);
-    if (!shown.length) return errors + '<p class="upd-empty">' + (model.counts.available ? 'No match.' : model.errors.length ? '' : 'All current.') + '</p>';
+    if (!shown.length) {
+      if (errors) return errors;
+      const message = model.counts.available ? 'No match.' : model.counts.unchecked ? 'No confirmed updates.' : 'All current.';
+      return '<p class="upd-empty">' + message + '</p>';
+    }
     return errors + shown.map((lane) =>
       '<section class="upd-lane" aria-labelledby="updLane-' + lane.id + '">' +
         '<h3 id="updLane-' + lane.id + '" class="upd-lane-title"><span class="upd-lane-mark" data-lane="' + lane.id + '"></span>' + escape(lane.title) + '<span class="upd-count">' + lane.rows.length + '</span></h3>' +

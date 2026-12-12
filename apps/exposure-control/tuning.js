@@ -13,22 +13,22 @@
   const difference = (current, projected) => number(current) !== null && number(projected) !== null ? projected - current : null;
   const humanize = (value) => String(value || 'Unknown').replace(/[_-]+/g, ' ');
   const reasons = {
-    not_allowlisted: 'Outside automatic PR scope; manual review only.',
-    path_not_mapped: 'No repository resource path is mapped.',
-    downscale_excluded: 'Automatic reductions are disabled for this service.',
-    insufficient_data_for_upsize: 'More metrics history is needed before increasing resources.',
-    insufficient_data_for_downsize: 'More metrics history is needed before reducing resources.',
-    upsize_below_apply_floor: 'Increase is below the minimum PR change size.',
-    downsize_below_apply_floor: 'Reduction is below the minimum PR change size.',
-    restart_guard_blocks_downsize: 'Restart activity prevents automatic reductions.',
-    restart_metrics_unavailable: 'Restart history is unavailable; reductions are deferred.',
-    restart_evidence_changed: 'Live restart evidence changed; refresh the report before reducing resources.',
-    max_changes_reached: 'This run has reached its change limit.',
-    node_capacity_block: 'Would exceed node capacity with current placement.',
-    downsize_with_mature_data: 'Enough history supports a reduction.',
-    upsize_with_node_fit: 'Increase fits current node capacity.',
-    upsize_with_node_fit_under_advisory_pressure: 'Increase fits despite advisory pressure.',
-    upsize_without_worsening_pressure: 'Increase does not worsen an active pressure dimension.',
+    not_allowlisted: 'Manual review only.',
+    path_not_mapped: 'Missing resource path.',
+    downscale_excluded: 'Automatic reductions disabled.',
+    insufficient_data_for_upsize: 'Too little history to increase.',
+    insufficient_data_for_downsize: 'Too little history to reduce.',
+    upsize_below_apply_floor: 'Increase below PR minimum.',
+    downsize_below_apply_floor: 'Reduction below PR minimum.',
+    restart_guard_blocks_downsize: 'Restarts block reductions.',
+    restart_metrics_unavailable: 'Missing restart history.',
+    restart_evidence_changed: 'Restarts changed. Refresh before reducing.',
+    max_changes_reached: 'Run limit reached.',
+    node_capacity_block: 'Exceeds node capacity.',
+    downsize_with_mature_data: 'History supports a reduction.',
+    upsize_with_node_fit: 'Fits node capacity.',
+    upsize_with_node_fit_under_advisory_pressure: 'Fits despite advisory pressure.',
+    upsize_without_worsening_pressure: 'No added pressure.',
   };
   const reasonText = (value) => Object.hasOwn(reasons, value) ? reasons[value] : 'Reported reason: ' + humanize(value) + '.';
 
@@ -56,12 +56,12 @@
     const limitsChanged = limitDeltas.some((value) => value !== null && value !== 0);
     const limitOnly = limitsChanged && requestDeltas.every((value) => value === 0);
     const category = proposal ? 'selected' : !waiting && report.action === 'no-change' ? 'unchanged' : 'deferred';
-    const status = proposal ? 'Proposed PR change' : waiting ? 'Awaiting metrics' : category === 'unchanged' ? 'No change' : 'Deferred';
+    const status = proposal ? 'Proposed' : waiting ? 'Awaiting metrics' : category === 'unchanged' ? 'No change' : 'Deferred';
     const reason = proposal ? reasonText(proposal.selection_reason)
-      : waiting ? 'Waiting for CPU and memory history; no change queued.'
-      : category === 'unchanged' ? 'Below the report’s change threshold; advice may still differ.'
-      : !previewAvailable ? 'Preview unavailable; report advice only.'
-      : skipped ? reasonText(skipped.reason) : 'Not selected in this preview; no unambiguous reason reported.';
+      : waiting ? 'Missing CPU or memory history.'
+      : category === 'unchanged' ? 'Below threshold. Advice may differ.'
+      : !previewAvailable ? 'Preview unavailable. Advice only.'
+      : skipped ? reasonText(skipped.reason) : 'Reason unclear.';
     const allDeltas = [...requestDeltas, ...limitDeltas];
     const action = proposal ? allDeltas.some((value) => value > 0) ? 'upsize'
       : allDeltas.some((value) => value < 0) ? 'downsize' : allDeltas.every((value) => value === 0) ? 'no-change' : 'unknown' : report.action || 'unknown';
@@ -167,19 +167,18 @@
       escape(delta === null ? 'Unknown' : (delta > 0 ? '+' : '') + measured(delta, unit)) + '</strong><span class="tuning-subtle">' +
       (previewAvailable ? escape(measured(apply.currentRequests?.[key], unit)) + ' → ' + escape(measured(apply.projectedRequestsAfterSelected?.[key], unit)) : 'Preview required') + '</span></div>';
     const lastRun = dated(executionAt) ? escape(dateText(executionAt, timeZone)) + ' · ' + escape(executionText(last.status || last.execution?.status)) +
-      (number(last.prCount) === null ? '' : ' · ' + escape(last.prCount) + ' PR(s) reported') +
+      (number(last.prCount) === null ? '' : ' · ' + escape(last.prCount) + (last.prCount === 1 ? ' PR' : ' PRs')) +
       list(last.execution?.pull_requests).map(prLink).filter(Boolean).map((link) => ' · ' + link).join('') : 'No recorded execution';
-    return '<div class="tuning-decision"><div><h3>' + (previewAvailable
+    return '<div class="tuning-decision"><div><h2>' + (previewAvailable
       ? counts.selected + ' change' + (counts.selected === 1 ? '' : 's') + ' proposed'
-      : 'Preview unavailable') + '</h3><p class="tuning-subtle">Scheduled changes open PRs for review.</p>' +
-      (!previewAvailable ? '<p class="tuning-warning">Selection cannot be confirmed. ' + escape(data.fetch?.detail || 'Report or preflight evidence is unavailable or inconsistent.') + '</p>' : '') +
+      : 'Preview unavailable') + '</h2>' +
+      (!previewAvailable ? '<p class="tuning-warning">' + escape(data.fetch?.detail || 'Report or preflight evidence is unavailable or inconsistent.') + '</p>' : '') +
       '</div><div class="tuning-impact">' + impact('CPU', model.cpuDelta, 'm', 'cpu_m') + impact('Memory', model.memoryDelta, 'Mi', 'memory_mi') + '</div></div>' +
-      '<p class="tuning-subtle tuning-scope">Request changes, not measured savings.</p>' +
       '<div class="tuning-checks"><span><strong>Hard node fit</strong> <span class="' + (fit === false ? 'tuning-warning' : '') + '">' +
       (fit === true ? 'Passes' : fit === false ? 'Blocked' : 'Unknown') + '</span></span><span><strong>Advisory pressure</strong> CPU ' + pressure('cpu') +
       ' · memory ' + pressure('memory') + '. Non-blocking.</span></div>' +
-      '<details class="tuning-run-lines"' + (scheduleOpen ? ' open' : '') + '><summary>Schedule &amp; data</summary><p><strong>Next PR run</strong> ' + escape(schedule.suspended === true ? 'Suspended' : dateText(schedule.nextRunAt, timeZone)) +
-      '</p><p><strong>Last actual run</strong> ' + lastRun + '</p><p class="tuning-subtle">PR results do not confirm deployment.</p>' +
+      '<details class="tuning-run-lines"' + (scheduleOpen ? ' open' : '') + '><summary>Schedule &amp; data</summary><p>Projected requests. Actual usage may differ.</p><p><strong>Next PR run</strong> ' + escape(schedule.suspended === true ? 'Suspended' : dateText(schedule.nextRunAt, timeZone)) +
+      '</p><p><strong>Last PR run</strong> ' + lastRun + '</p><p class="tuning-subtle">PRs do not confirm deployment.</p>' +
       '<p class="tuning-freshness">Report ' + escape(dateText(data.fetch?.lastRunAt, timeZone)) + ' · ' + escape(measured(report.metricsCoverageDaysEstimate, 'days')) +
       ' coverage / ' + escape(report.metricsWindow || 'unknown window') + ' · ' + escape(measured(report.summary?.containers_with_metrics)) + '/' +
       escape(measured(report.summary?.containers_analyzed)) + ' containers with metrics · Preview ' + escape(dateText(apply.builtAt, timeZone)) + '</p></details>';
@@ -192,14 +191,14 @@
     const basis = row.proposal ? 'Proposed' : 'Report advice';
     const timeZone = model.data.schedule?.timeZone || 'UTC';
     const changes = ['cpu', 'memory'].map((resource) => '<span class="tuning-resource"><span class="tuning-label">' +
-      (resource === 'cpu' ? 'CPU' : 'Memory') + ' request</span>' + pair(current.requests?.[resource], recommended.requests?.[resource]) +
-      '<span class="tuning-subtle">' + basis + '</span></span>').join('');
+      (resource === 'cpu' ? 'CPU' : 'Memory') + ' request</span>' + pair(current.requests?.[resource], recommended.requests?.[resource]) + '</span>').join('');
     const provenance = row.proposal ? 'Apply preflight ' + dateText(model.data.applyPreflight?.builtAt, timeZone) +
-      '. Adjusted requests and limits selected for a possible PR, not an applied change.'
-      : 'Report snapshot ' + dateText(model.data.fetch?.lastRunAt, timeZone) + '. Advice only, not queued for a PR.';
+      '. Proposed for PR review.'
+      : 'Report snapshot ' + dateText(model.data.fetch?.lastRunAt, timeZone) + '. Advice only.';
     return '<details class="tuning-row" data-tuning-key="' + escape(row.key) + '"' + (open ? ' open' : '') + '><summary>' +
       '<span class="tuning-identity"><strong>' + escape(source.workload || 'Unknown workload') + '</strong><span class="tuning-subtle">' +
-      escape(source.namespace || 'Unknown namespace') + ' · ' + escape(source.container || 'Unknown container') + '</span><span class="tuning-subtle">release ' + escape(source.release || 'Unknown') + '</span></span>' +
+      escape(source.namespace || 'Unknown namespace') + ' · ' + escape(source.container || 'Unknown container') + '</span>' +
+      (source.release === source.workload ? '' : '<span class="tuning-subtle">release ' + escape(source.release || 'Unknown') + '</span>') + '</span>' +
       '<span class="tuning-selection"><strong>' + escape(row.status) + '</strong><span class="tuning-subtle">' + escape(row.reason) + '</span>' +
       (row.limitsChanged ? '<span class="tuning-limit-flag">' + (!row.proposal ? 'Limits differ in report advice' : row.limitOnly ? 'Limits only; requests unchanged' : 'Limits also change') + '</span>' : '') + '</span>' + changes +
       '<span class="tuning-details-label">Details <span aria-hidden="true">⌄</span></span></summary>' +
@@ -228,10 +227,10 @@
       field('Memory requests · current → projected', pair(measured(node.current_requests?.memory_mi, 'Mi'), measured(node.projected_requests?.memory_mi, 'Mi'))) +
       field('Allocatable CPU / memory', escape(measured(node.allocatable?.cpu_m, 'm')) + ' / ' + escape(measured(node.allocatable?.memory_mi, 'Mi'))) +
       field('Advisory CPU / memory ceilings', escape(measured(node.advisory_budget?.cpu_m, 'm')) + ' / ' + escape(measured(node.advisory_budget?.memory_mi, 'Mi'))) + '</dl></div>').join('');
-    return '<h4>Capacity basis</h4><p>Whole-cluster live pod requests and current placement, including replicas. This is not the report-wide recommendation total.</p>' +
+    return '<h4>Capacity basis</h4><p>Live cluster requests include all replicas at current placement.</p>' +
       '<p>' + escape(model.previewAvailable ? apply.nodeFit?.assumptions || 'Placement assumptions not reported.' : 'Live node-fit evidence unavailable.') + '</p>' +
       (nodes || '<p>No node details available.</p>') +
-      '<h4>Report policy</h4><p>These are reported settings, not editable controls. Apply gates may further adjust or defer report advice.</p>' +
+      '<h4>Report policy</h4><p>Preflight can adjust or defer recommendations.</p>' +
       '<pre>' + escape(report.policy ? JSON.stringify(report.policy, null, 2) : 'Policy unavailable.') + '</pre>' +
       '<h4>Preflight skip reasons</h4><ul>' + list(apply.skipSummary).map((item) => '<li>' + escape(reasonText(item.reason)) + ' ' + escape(measured(item.count)) + ' candidate(s)</li>').join('') + '</ul>';
   }
@@ -271,10 +270,10 @@
       get('tuningCount').textContent = rows.length + ' / ' + model.counts[view] + ' containers';
       const empty = get('tuningEmpty');
       empty.hidden = rows.length !== 0;
-      empty.textContent = !model.reportAvailable ? 'Report unavailable. Try refreshing.'
-        : !model.previewAvailable && view === 'selected' ? 'Preview unavailable. Choose All to see report advice.'
+      empty.textContent = !model.reportAvailable ? 'Report unavailable.'
+        : !model.previewAvailable && view === 'selected' ? 'Preview unavailable. See All for advice.'
         : view === 'selected' && !model.counts.selected ? 'No changes selected. See Deferred or All.'
-        : 'No matches. Try another filter.';
+        : 'No matches.';
     }
 
     buttons.forEach((button) => button.addEventListener('click', () => { view = button.dataset.tuningView; renderRows(); }));
@@ -282,6 +281,7 @@
     actionEl.addEventListener('change', renderRows);
     searchEl.addEventListener('input', renderRows);
     return {
+      get preview() { return model.previewAvailable ? model.data.applyPreflight : null; },
       render(payload) {
         model = buildModel(payload);
         const selectedNote = noteEl.value || 'all';

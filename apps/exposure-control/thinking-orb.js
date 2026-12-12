@@ -50,7 +50,7 @@
       const o = t.a ?? 1;
       if (o < 0.02) continue;
       const c = Math.min(1, Math.max(0, t.white)), a = Math.round((s ? 1 - c : c) * 255);
-      e.fillStyle = `rgba(${a},${a},${a},${o})`, e.beginPath(), e.arc(t.x, t.y, Math.max(r, t.r), 0, Math.PI * 2), e.fill();
+      e.fillStyle = "rgba(" + a + "," + a + "," + a + "," + o + ")", e.beginPath(), e.arc(t.x, t.y, Math.max(r, t.r), 0, Math.PI * 2), e.fill();
     }
   }
   function $(e, n) {
@@ -403,7 +403,7 @@
     }
   }, H = /* @__PURE__ */ new Map();
   function It(e, n) {
-    const s = `${e}-${n}`, r = H.get(s);
+    const s = e + "-" + n, r = H.get(s);
     if (r) return r;
     const t = Rt[e], o = St[t][n];
     let c = { ...Dt[t] };

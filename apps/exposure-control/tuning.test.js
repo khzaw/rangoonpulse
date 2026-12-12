@@ -89,7 +89,7 @@ test('no-change explains the report threshold without claiming raw requests and 
   assert.equal(row.category, 'unchanged');
   assert.equal(row.status, 'No change');
   assert.equal(row.limitsChanged, true);
-  assert.equal(row.reason, 'Below the report’s change threshold; advice may still differ.');
+  assert.equal(row.reason, 'Below threshold. Advice may differ.');
   const html = tuning.renderRow(row, model);
   assert.match(html, /192Mi[\s\S]*185Mi/);
   assert.match(html, /384Mi[\s\S]*370Mi/);
@@ -104,7 +104,7 @@ test('partial skip identities never spread reasons across workloads or namespace
   const model = tuning.buildModel(data);
   assert.equal(model.counts.selected, 1);
   assert.equal(model.rows[1].status, 'Deferred');
-  assert.equal(model.rows[1].reason, 'Not selected in this preview; no unambiguous reason reported.');
+  assert.equal(model.rows[1].reason, 'Reason unclear.');
   assert.equal(model.rows[2].reason, model.rows[1].reason);
   data.applyPreflight.skipped[0].namespace = 'other';
   const precise = tuning.buildModel(data);
@@ -160,7 +160,9 @@ test('the exporter failed-plan fallback is unavailable despite a healthy fetch a
   assert.equal(model.memoryDelta, null);
   assert.match(model.rows[0].reason, /Preview unavailable/);
   const h = viewHarness();
-  tuning.createView(h.root).render(data);
+  const view = tuning.createView(h.root);
+  view.render(data);
+  assert.equal(view.preview, null, 'Overview must not treat a failed plan as zero proposals');
   assert.match(h.ids.tuningSummary.innerHTML, /Preview unavailable/);
   assert.match(h.ids.tuningSummary.innerHTML, /Hard node fit[\s\S]*Unknown/);
   assert.match(h.ids.tuningSummary.innerHTML, /CPU unknown · memory unknown/);
@@ -230,7 +232,7 @@ test('the decision summary separates reservations, node fit, pressure, schedule,
   const html = tuning.renderSummary(tuning.buildModel(data));
   assert.match(html, /1 change proposed/);
   assert.match(html, /\+64 Mi/);
-  assert.match(html, /Request changes, not measured savings/);
+  assert.match(html, /Projected requests\. Actual usage may differ/);
   assert.match(html, /Hard node fit/);
   assert.match(html, /Passes/);
   assert.match(html, /Advisory pressure/);
@@ -356,6 +358,7 @@ test('filter and row-detail state survives refresh, empty/error responses, and r
   const view = tuning.createView(h.root);
   const data = snapshot([workload({ notes: ['restart_guard'] }), workload({ release: 'quiet', workload: 'quiet', action: 'no-change' })]);
   view.render(data);
+  assert.equal(view.preview, data.applyPreflight);
   assert.equal(h.rows().length, 1, 'default shows proposed changes');
   assert.equal(h.buttons[0].attrs['aria-pressed'], 'true');
   h.rows()[0].open = true;
@@ -369,6 +372,7 @@ test('filter and row-detail state survives refresh, empty/error responses, and r
   h.ids.noteFilter.value = 'restart_guard'; h.ids.noteFilter.fire('change');
   h.ids.tuningAction.value = 'upsize'; h.ids.tuningAction.fire('change');
   view.render(null);
+  assert.equal(view.preview, null);
   assert.equal(h.rows().length, 0);
   assert.equal(h.ids.tuningEmpty.hidden, false);
   assert.match(h.ids.tuningEmpty.textContent, /unavailable/i);

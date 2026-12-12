@@ -27,8 +27,14 @@ render as unavailable; a failed refresh does not present old readings as live.
 
 Overview reads six of the same named queries (`node_cpu`, `node_mem`,
 `cluster_watts`, `restarts_1h`, `node_role`, `node_ready`) for its four readings
-and node chip. It follows the same rule: one request at most every 30 seconds,
-only while Overview is visible and selected. No other page requests metrics.
+and machine details. Overview reuses a live result for 30 seconds unless
+manually refreshed. Both pages share an in-flight request for these six queries
+so switching pages cannot overwrite a newer sample. Other pages do not poll metrics.
+
+The four 24-hour plots share a cursor. Hover, touch or drag any plot to read
+all four at one timestamp. Arrow keys move one sample, Page Up and Page Down
+move about an hour, and Home and End jump to either end. Escape restores the
+current readings. Missing timestamps leave gaps in the affected plots.
 
 Power readings use the existing canonical power recording rules: CPU-derived
 estimates for Kubernetes nodes and fresh software-reported `macmon` system power
@@ -43,16 +49,17 @@ Node identity joins `node_info`, `node_hardware`, and `node_role` on `node`;
 architecture is not present in kube-state-metrics' `kube_node_info`. CPU and
 memory bars show current whole-host usage with a tick for scheduler requests.
 Readiness and Raspberry Pi low voltage remain independent live signals.
+Select a machine to toggle between its case and its schematic.
 
-The node cards and top-strip power reading remain Kubernetes-only. The power/cost
+The machine readings and top power plot cover Kubernetes nodes only. The power/cost
 section uses `homelab_watts` (`homelab:estimated_power_watts`) to include Iris and
 TrueNAS without adding either external host to Kubernetes readiness or pod inventory.
 Power history is sampled over seven days. Energy uses timestamp-weighted
 integration; cost uses the configured tariff, and the 30-day projection uses
 the seven-day mean. The current homelab watt reading uses the finer 24-hour query,
-not the coarser seven-day history. Hovering the seven-day plot, or focusing it and
-using the arrow keys, reads the sampled time and watts at that point. Missing tariffs or insufficient history leave
-cost blank. The new combined series is not backfilled: daily energy/cost needs a
+independently of the seven-day history. Hovering, tapping or using the arrow
+keys on the seven-day plot reads the sampled time and watts at that point.
+Missing tariffs or insufficient history leave cost blank. The new combined series is not backfilled: daily energy/cost needs a
 full day of history and the 30-day projection needs seven days.
 Midnight ticks always use Asia/Singapore, independent of the browser's timezone.
 

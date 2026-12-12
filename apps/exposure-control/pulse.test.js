@@ -21,6 +21,17 @@ test("metric values preserve zero and gaps without coercing missing or invalid d
   assert.deepEqual(Pulse.values({}), []);
 });
 
+test("the shared cursor lines up missing samples, zeros and late starts by time", () => {
+  const aligned = Pulse.alignSeries([
+    { values: [[900, 4], [0, 0], [600, NaN]] },
+    { values: [[300, 1], [600, 2], [900, null]] },
+    undefined,
+  ]);
+  assert.deepEqual(aligned.times, [0, 300, 600, 900]);
+  assert.deepEqual(aligned.histories, [[0, null, null, 4], [null, 1, 2, null], [null, null, null, null]]);
+  assert.deepEqual(Pulse.alignSeries([undefined]), { times: [], histories: [[]] });
+});
+
 test("last returns the latest finite observation while distinguishing an observed zero from no data", () => {
   assert.equal(Pulse.last(series([0.5, 0, null, NaN])), 0);
   assert.equal(Pulse.last(series([null, NaN, Infinity])), null);
