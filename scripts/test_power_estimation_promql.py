@@ -212,8 +212,8 @@ def check_dashboard_cpu(promtool: str) -> None:
         + checks("iris", {"iris": .4}, "6m"),
     })
     check_case(promtool, [], tests)
-    assert panels[9]["title"] == "Selected Scope CPU Utilization"
-    assert panels[11]["title"] == "CPU Utilization by Host"
+    assert panels[9]["title"] == "Mean CPU"
+    assert panels[11]["title"] == "CPU by host"
 
 
 def check_alerts(promtool: str, settings: dict) -> None:

@@ -17,7 +17,7 @@ data:
       "title": "Energy",
       "timezone": "Asia/Singapore",
       "schemaVersion": 41,
-      "version": 8,
+      "version": 9,
       "editable": false,
       "refresh": "5m",
       "time": {"from": "now-7d", "to": "now"},
@@ -110,7 +110,7 @@ data:
         {
           "id": 3,
           "type": "stat",
-          "title": "Energy · selected range",
+          "title": "Range energy",
           "gridPos": {"x": 6, "y": 0, "w": 5, "h": 4},
           "datasource": {"type": "prometheus", "uid": "prometheus"},
           "description": "Each recorded sample spans 120 seconds. Missing intervals contribute no energy.",
@@ -213,7 +213,7 @@ data:
         {
           "id": 9,
           "type": "stat",
-          "title": "Selected Scope CPU Utilization",
+          "title": "Mean CPU",
           "gridPos": {"x": 19, "y": 0, "w": 5, "h": 4},
           "datasource": {"type": "prometheus", "uid": "prometheus"},
           "description": "Unweighted mean across reporting hosts. Iris CPU provides context alongside measured watts.",
@@ -278,7 +278,7 @@ data:
         {
           "id": 11,
           "type": "timeseries",
-          "title": "CPU Utilization by Host",
+          "title": "CPU by host",
           "gridPos": {"x": 12, "y": 4, "w": 12, "h": 8},
           "datasource": {"type": "prometheus", "uid": "prometheus"},
           "targets": [

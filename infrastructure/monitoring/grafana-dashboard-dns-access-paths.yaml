@@ -17,7 +17,7 @@ data:
       "title": "Access",
       "timezone": "browser",
       "schemaVersion": 41,
-      "version": 3,
+      "version": 4,
       "editable": false,
       "refresh": "1m",
       "time": {"from": "now-24h", "to": "now"},
@@ -160,7 +160,7 @@ data:
               "expr": "(count((max by (key, group, name) (present_over_time(gatus_results_endpoint_success{job=\"gatus\",group=\"Public sites\"}[1h])) unless on (key) (homelab:gatus_check_success == 1))) or on() count(max by (key, group, name) (present_over_time(gatus_results_endpoint_success{job=\"gatus\",group=\"Public sites\"}[1h]))) * 0) and on() (max(up{job=\"gatus\"}) == 1)",
               "instant": true,
               "range": false,
-              "legendFormat": "Failed / stale"
+              "legendFormat": "Issues"
             },
             {
               "refId": "C",
@@ -180,7 +180,7 @@ data:
             },
             "overrides": [
               {
-                "matcher": {"id": "byName", "options": "Failed / stale"},
+                "matcher": {"id": "byName", "options": "Issues"},
                 "properties": [
                   {"id": "unit", "value": "none"},
                   {"id": "decimals", "value": 0},
@@ -443,7 +443,7 @@ data:
           "title": "TLS · earliest expirations",
           "gridPos": {"x": 12, "y": 11, "w": 12, "h": 10},
           "datasource": {"type": "prometheus", "uid": "prometheus"},
-          "description": "cert-manager readiness and scheduled renewal in days. Negative renewal time means the scheduled time has passed.",
+          "description": "cert-manager readiness and scheduled renewal in days. Prod and Staging are the Let's Encrypt issuers. Negative renewal time means the scheduled time has passed.",
           "targets": [
             {
               "refId": "A",
@@ -489,7 +489,25 @@ data:
             "defaults": {"unit": "none", "decimals": 1, "noValue": "Unknown", "custom": {"minWidth": 62}},
             "overrides": [
               {"matcher": {"id": "byName", "options": "Ready"}, "properties": [{"id": "custom.width", "value": 60}]},
-              {"matcher": {"id": "byName", "options": "Days left"}, "properties": [{"id": "custom.width", "value": 82}]},
+              {"matcher": {"id": "byName", "options": "Days left"}, "properties": [{"id": "custom.width", "value": 88}]},
+              {
+                "matcher": {"id": "byName", "options": "Issuer"},
+                "properties": [
+                  {"id": "custom.width", "value": 69},
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "letsencrypt-prod": {"text": "Prod", "index": 0},
+                          "letsencrypt-staging": {"text": "Staging", "index": 1}
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
               {"matcher": {"id": "byName", "options": "Renew in"}, "properties": [{"id": "custom.width", "value": 80}]},
               {
                 "matcher": {"id": "byName", "options": "Namespace"},

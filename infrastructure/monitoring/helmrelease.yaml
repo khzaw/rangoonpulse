@@ -255,6 +255,9 @@ spec:
       # out of CFS throttling.
       sidecar:
         dashboards:
+          # The datasource sidecar already serves health checks on 8080.
+          env:
+            HEALTH_PORT: "8084"
           # Chart dashboards use this annotation. The six local ConfigMaps
           # choose Operations or Reports under the same file provider.
           folderAnnotation: grafana_folder

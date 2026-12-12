@@ -17,7 +17,7 @@ data:
       "title": "Workloads",
       "timezone": "browser",
       "schemaVersion": 41,
-      "version": 2,
+      "version": 3,
       "editable": false,
       "refresh": "1m",
       "time": {"from": "now-24h", "to": "now"},
@@ -638,7 +638,7 @@ data:
         {
           "id": 7,
           "type": "table",
-          "title": "Flux · stalled or suspended",
+          "title": "Flux · unready or suspended",
           "gridPos": {"x": 15, "y": 16, "w": 9, "h": 9},
           "datasource": {"type": "prometheus", "uid": "prometheus"},
           "description": "Unfiltered Flux inventory, including source and image controllers. Activity shows commits and rollout status.",
