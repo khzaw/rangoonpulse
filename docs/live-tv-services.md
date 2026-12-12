@@ -19,6 +19,15 @@ last_reviewed: 2026-12-12
 
 The local SQLite choice gives predictable latency but makes the service node-affined. No repository-defined automated backup exists.
 
+Nodecast's bundled Intel driver can encode H.264 but lacks the video processing
+entry point used by FFmpeg's `scale_vaapi` filter. The `intel-media` init
+container copies the full iHD driver and three matching libraries from a
+digest-pinned Tunarr image into a 64 MiB memory volume. The main container
+mounts it read-only. The Tunarr service can be offline during startup.
+When changing either image, check `vainfo` for `VAEntrypointVideoProc` and
+transcode a 1080p segment to 720p with hardware decoding, scaling and H.264
+encoding. A test that skips scaling can pass with the limited driver.
+
 ### Tunarr
 
 - source: `apps/tunarr/`
@@ -73,10 +82,15 @@ VA-API encode as the application user and decode a segment from a normal
 Tunarr HLS playlist. Tunarr discovers render nodes on startup. Restart it
 if the device appeared after the process started.
 
-Jellyfin uses VA-API on the same render node. Keep AV1 hardware decoding
-and low-power HEVC encoding disabled on this GPU. For temporary use without
-acceleration, Tunarr's HLS Direct v2 requires clients that can decode the
-source formats. Verify that the master playlist lists a playable variant.
+Jellyfin uses VA-API on the same render node. Keep AV1 hardware decoding and
+both Intel low-power encoders disabled. Low-power H.264 lacks bitrate control
+with this firmware configuration. Standard H.264 and HEVC encoding work.
+Wait for Jellyfin's `/health` to return `Healthy` before running commands as
+`abc`. An active process can prevent the image from assigning UID 1000 at startup.
+
+Tunarr's HLS Direct v2 can bypass acceleration temporarily when clients can
+decode the source formats. Verify that the master playlist lists a playable
+variant.
 
 ## Inventory
 
