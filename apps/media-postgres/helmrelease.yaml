@@ -28,6 +28,8 @@ spec:
       main:
         forceRename: media-postgres
         strategy: Recreate
+        pod:
+          priorityClassName: ${DATA_PRIORITY_CLASS}
         containers:
           main:
             image:

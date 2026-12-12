@@ -21,6 +21,7 @@ spec:
   values:
     defaultPodOptionsStrategy: merge
     defaultPodOptions:
+      priorityClassName: ${DATA_PRIORITY_CLASS}
       nodeSelector:
         kubernetes.io/hostname: ${PRIMARY_NODE_NAME}
 
