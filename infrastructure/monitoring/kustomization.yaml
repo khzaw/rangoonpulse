@@ -43,4 +43,5 @@ resources:
   - prometheusrule-cronjob-deadman.yaml
   - prometheusrule-flux-reconciliation.yaml
   - prometheusrule-gatus.yaml
+  - prometheusrule-container-oom.yaml
   - alertmanagerconfig-homelab.yaml

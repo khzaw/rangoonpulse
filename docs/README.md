@@ -64,6 +64,7 @@ All repository documentation is public. These guides retain technical context ne
 - [`metrics-server-operational-metrics.md`](./metrics-server-operational-metrics.md): live Kubernetes Metrics API
 - [`flux-web-ui.md`](./flux-web-ui.md): Flux Operator UI and controller-manifest caveat
 - [`cronjob-deadman-alerts.md`](./cronjob-deadman-alerts.md): scheduled-job staleness and failure alerts
+- [`container-oom-alert.md`](./container-oom-alert.md): notice for OOM-killed containers and the memory check before raising a limit
 
 ## Secrets
 

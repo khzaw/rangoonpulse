@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.32.0-standalone-strict/all.json
+---
+# Notice of containers that were OOM-killed and restarted (docs/container-oom-alert.md).
+# The restart counter gives the moment. The last-terminated reason, which stays set until
+# the container exits for another reason, gives the cause, so neither is enough alone.
+# cAdvisor's container_oom_events_total is not used: its series goes away with the killed
+# container, usually before a scrape has seen the kill.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: container-oom
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: homelab-container-oom.rules
+      interval: 1m
+      rules:
+        # The one-hour window keeps repeated kills of one container in a single alert
+        # instead of a firing and resolved pair for each.
+        - alert: ContainerOOMKilled
+          expr: |
+            (
+              sum by (namespace, pod, container) (
+                increase(kube_pod_container_status_restarts_total[1h])
+              ) > 0
+            )
+            and on (namespace, pod, container)
+            (
+              max by (namespace, pod, container) (
+                kube_pod_container_status_last_terminated_reason{reason="OOMKilled"}
+              ) == 1
+            )
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }} container {{ $labels.container }} was OOM-killed"
+            description: "Container {{ $labels.container }} in {{ $labels.namespace }}/{{ $labels.pod }} ran out of memory, was killed, and restarted within the last hour. An occasional kill is expected on this cluster, and this notice clears an hour after the last one. If it keeps happening, compare RSS plus page cache with the memory limit before raising it: docs/container-oom-alert.md."
