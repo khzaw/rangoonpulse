@@ -141,30 +141,40 @@ spec:
         enabled: true
         data:
           private-login.cjs: |
-            // SeerrNG has no production setting for its shared API and sign-in limits.
-            // Only change their skip predicates in memory during server startup.
+            // SeerrNG has no production setting for its shared API and sign-in limits
+            // or its provider cache save timer. Patch them in memory at server startup.
             if (process.argv[1] !== '/app/dist/index.js') return;
             const { registerHooks } = require('node:module');
-            const targets = new Map([
-              ['file:///app/dist/index.js', 'API_RATE_LIMIT'],
-              ['file:///app/dist/middleware/auth.js', 'authenticatedRouteRateLimit'],
-              ['file:///app/dist/routes/auth.js', 'authRateLimit'],
-            ]);
             // Ingress preserves Host. The share proxy sets Host to the internal Service.
             const skip = `skip: (req) => (!req.headers['x-api-key'] &&
               ['seerr.${BASE_DOMAIN}', 'entertainment.${BASE_DOMAIN}'].includes(req.headers.host)) ||`;
+            const limiter = name => source => source.replace(
+              new RegExp('const ' + name + ' = [^;]+;'),
+              block => block.replace('skip: () =>', skip));
+            // The timer rewrites every provider cache file in full every 15 minutes.
+            // Graceful shutdown still saves them, so keep only that save.
+            const shutdownSaveOnly = source => source.replace(
+              'const timer = setInterval(',
+              'return async () => undefined;\n    const timer = setInterval(');
+            const targets = new Map([
+              ['file:///app/dist/index.js', ['API_RATE_LIMIT', limiter('API_RATE_LIMIT')]],
+              ['file:///app/dist/middleware/auth.js',
+                ['authenticatedRouteRateLimit', limiter('authenticatedRouteRateLimit')]],
+              ['file:///app/dist/routes/auth.js', ['authRateLimit', limiter('authRateLimit')]],
+              ['file:///app/dist/lib/cachePersistence.js', ['provider cache saves', shutdownSaveOnly]],
+            ]);
             const hook = registerHooks({
               load(url, context, nextLoad) {
                 const loaded = nextLoad(url, context);
-                const name = targets.get(url);
-                if (!name) return loaded;
+                const target = targets.get(url);
+                if (!target) return loaded;
                 targets.delete(url);
                 if (!targets.size) hook.deregister();
+                const [name, patch] = target;
                 const source = loaded.source.toString();
-                const declaration = new RegExp('const ' + name + ' = [^;]+;');
-                const updated = source.replace(declaration, block => block.replace('skip: () =>', skip));
+                const updated = patch(source);
                 if (updated === source) {
-                  console.error('SeerrNG limiter changed, keeping upstream defaults for', name);
+                  console.error('SeerrNG source changed, keeping upstream behavior for', name);
                   return loaded;
                 }
                 return { ...loaded, source: updated };

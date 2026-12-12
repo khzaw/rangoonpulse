@@ -44,7 +44,8 @@ warning for a 429 from any of them. Password verification, the local account
 cooldown, password reset limits and endpoint-specific quotas still apply.
 
 The HelmRelease mounts `private-login.cjs` and loads it at Node startup.
-It changes only the three middleware skip functions in memory. It checks the
+It changes the three middleware skip functions and the provider cache save
+timer (see Background Work) in memory. It checks the
 HTTP `Host` header because ingress preserves the private host and the share
 proxy rewrites it to the internal Service. API key clients and temporary
 shares keep the upstream limits. Keep SeerrNG in production mode so sessions
@@ -53,13 +54,44 @@ and background tasks continue to work.
 After image upgrades, check both private hosts with an unauthenticated
 `GET /api/v1/settings/public` and a signed-in `GET /api/v1/user/<id>/settings/main`.
 Discover needs both category lists. Expect HTTP 200 without the shared
-`RateLimit-Policy` header. If an upstream limiter declaration changes,
-the startup hook logs `SeerrNG limiter changed` and leaves that limit in place.
+`RateLimit-Policy` header. If upstream code for a patch target changes, the
+startup hook logs `SeerrNG source changed, keeping upstream behavior for <name>`
+and leaves that behavior in place.
+
+## Background Work
+
+SeerrNG is used for occasional movie and series requests, so it runs no
+scheduled jobs. Every job is disabled in runtime settings
+(`settings.json` `jobs.<id>.enabled: false`, set with
+`POST /api/v1/settings/jobs/<id>/enabled`). A job needs a stated reason before
+it gets a schedule again. Request dispatch to Radarr and Sonarr and
+notification delivery use their own outbox retry timers, not scheduled jobs.
+
+- Availability: Jellyfin Enhanced's `TriggerSeerrScanOnItemAdded` calls
+  `POST /api/v1/settings/jobs/jellyfin-recently-added-scan/run` (60 s debounce)
+  when Jellyfin adds an item. Manual runs work on disabled jobs. Run other
+  scans on demand from Settings > Jobs.
+- Features that only progress through a job: movie collection queues
+  (`movie-collection-queue`), watch-ahead episode requests
+  (`jellyfin-watch-ahead`), download progress on request cards
+  (`download-sync`), stalled download replacement (`download-recovery`),
+  Readarr retries, follows and external request lists. Enable the matching job
+  before relying on one.
+- Provider cache: SeerrNG restores `/app/config/cache/provider-cache-*.json` at
+  startup and saves it on graceful shutdown. The startup hook removes the
+  15-minute save timer, which rewrote every file in full (about 100 MB each
+  time). A crash loses only entries added since the last graceful shutdown.
 
 ## Integration
 
 - Flux: `flux/kustomizations/seerrng.yaml`
 - Homelab backends: Jellyfin, Radarr (HD + 4K), Sonarr (HD + 4K), Prowlarr indexer search, read-only Live Download Progress via Transmission and SABnzbd, and optional Audiobookshelf / BookOrbit integrations configured in SeerrNG runtime settings
+- Jellyfin Home Screen Sections: keep the `Discover`, `DiscoverMovies` and
+  `DiscoverTV` sections disabled. They page through SeerrNG Discover until they
+  collect enough unrequested titles and keep paging after errors. A 429 from
+  the API key rate limit, or TMDB's 500-page limit, makes one home-screen load
+  loop until Jellyfin restarts, at hundreds of requests a second and a full CPU
+  core in SeerrNG. `MyJellyseerrRequests` makes one request per load.
 - Dynacat: Apps bookmark, Health monitors (Services, Arr and Download Health, Media Stack), and `snapetech-org/seerrng` release watcher
 - Gatus: `Media and library` check against `https://seerr.khzaw.dev/api/v1/status`
 - exposure-control and public-edge: `seerr` catalog entry targeting `seerrng`, Tunnel route, and `share-seerr-cname` alias (disabled by default)
