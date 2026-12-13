@@ -1495,400 +1495,488 @@ spec:
                           - sabnzbd/sabnzbd
                           - FlareSolverr/FlareSolverr
               - name: Media
+                width: wide
+                desktop-navigation-width: wide
+                key-bind: m
                 dynamic-updates: true
-                columns:
-                  - size: full
-                    widgets:
-                      - type: custom-api
-                        title: Jellyfin Now Playing
-                        cache: 15s
-                        update-interval: 15s
+                head-widgets:
+                  - type: custom-api
+                    title: Media pulse
+                    hide-header: true
+                    css-class: rp-pulse
+                    cache: 2m
+                    update-interval: 2m
+                    url: http://jellyfin.default.svc.cluster.local:8096/Items/Counts
+                    headers:
+                      Authorization: 'MediaBrowser Token="$${JELLYFIN_API_KEY}"'
+                    subrequests:
+                      sessions:
                         url: "http://jellyfin.default.svc.cluster.local:8096/Sessions?activeWithinSeconds=300"
                         headers:
                           Authorization: 'MediaBrowser Token="$${JELLYFIN_API_KEY}"'
-                        template: |
-                          {{`{{ $sessions := .JSON.Array "" }}
-                          {{ $active := 0.0 }}
-                          {{ range $sessions }}
-                          {{ if ne (.String "NowPlayingItem.Name") "" }}{{ $active = add $active 1 }}{{ end }}
-                          {{ end }}
+                      sonarr_queue:
+                        url: http://sonarr.default.svc.cluster.local:8989/api/v3/queue/status
+                        headers:
+                          X-Api-Key: $${SONARR_API_KEY}
+                      radarr_queue:
+                        url: http://radarr.default.svc.cluster.local:7878/api/v3/queue/status
+                        headers:
+                          X-Api-Key: $${RADARR_API_KEY}
+                      sonarr_missing:
+                        url: "http://sonarr.default.svc.cluster.local:8989/api/v3/wanted/missing?pageSize=1&monitored=true"
+                        headers:
+                          X-Api-Key: $${SONARR_API_KEY}
+                      radarr_missing:
+                        url: "http://radarr.default.svc.cluster.local:7878/api/v3/wanted/missing?pageSize=1&monitored=true"
+                        headers:
+                          X-Api-Key: $${RADARR_API_KEY}
+                      requests:
+                        url: http://seerrng.default.svc.cluster.local:5055/api/v1/request/count
+                        headers:
+                          X-Api-Key: $${JELLYSEERR_API_KEY}
+                      bazarr:
+                        url: http://bazarr.default.svc.cluster.local:6767/api/badges
+                        headers:
+                          X-API-KEY: $${BAZARR_API_KEY}
+                      sab:
+                        url: http://sabnzbd.default.svc.cluster.local:8080/api
+                        parameters:
+                          mode: queue
+                          limit: "1"
+                          output: json
+                          apikey: $${SABNZBD_API_KEY}
+                      storage:
+                        url: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query
+                        parameters:
+                          query: >-
+                            label_replace(homelab:pvc_used_bytes{namespace="default",persistentvolumeclaim=~"media|downloads"}, "k", "used", "", "")
+                            or label_replace(homelab:pvc_capacity_bytes{namespace="default",persistentvolumeclaim=~"media|downloads"}, "k", "cap", "", "")
+                    template: |
+                      {{`{{ $c := .JSON }}
+                      {{ $streams := 0 }}{{ $transcodes := 0 }}
+                      {{ range (.Subrequest "sessions").JSON.Array "" }}{{ if .Exists "NowPlayingItem" }}{{ $streams = add $streams 1 }}{{ if eq (.String "PlayState.PlayMethod") "Transcode" }}{{ $transcodes = add $transcodes 1 }}{{ end }}{{ end }}{{ end }}
+                      {{ $sq := (.Subrequest "sonarr_queue").JSON }}
+                      {{ $rq := (.Subrequest "radarr_queue").JSON }}
+                      {{ $queued := add ($sq.Int "totalCount") ($rq.Int "totalCount") }}
+                      {{ $qErr := or ($sq.Bool "errors") ($rq.Bool "errors") }}
+                      {{ $qWarn := or ($sq.Bool "warnings") ($rq.Bool "warnings") }}
+                      {{ $sm := (.Subrequest "sonarr_missing").JSON.Int "totalRecords" }}
+                      {{ $rm := (.Subrequest "radarr_missing").JSON.Int "totalRecords" }}
+                      {{ $req := (.Subrequest "requests").JSON }}
+                      {{ $bz := (.Subrequest "bazarr").JSON }}
+                      {{ $sab := (.Subrequest "sab").JSON }}
+                      {{ $p := (.Subrequest "storage").JSON }}
+                      {{ $mUsed := $p.Float "data.result.#(metric.k==\"used\")#|#(metric.persistentvolumeclaim==\"media\").value.1" }}
+                      {{ $mCap := $p.Float "data.result.#(metric.k==\"cap\")#|#(metric.persistentvolumeclaim==\"media\").value.1" }}
+                      {{ $dUsed := $p.Float "data.result.#(metric.k==\"used\")#|#(metric.persistentvolumeclaim==\"downloads\").value.1" }}
+                      {{ $dCap := $p.Float "data.result.#(metric.k==\"cap\")#|#(metric.persistentvolumeclaim==\"downloads\").value.1" }}
+                      {{ $mPct := 0.0 }}{{ if gt $mCap 0.0 }}{{ $mPct = mul (div $mUsed $mCap) 100 }}{{ end }}
+                      {{ $dPct := 0.0 }}{{ if gt $dCap 0.0 }}{{ $dPct = mul (div $dUsed $dCap) 100 }}{{ end }}
+                      <div class="rp-strip">
+                        <a class="rp-kpi" href="https://jellyfin.${BASE_DOMAIN}/web/#/dashboard" target="_blank" rel="noreferrer">
+                          <div class="rp-kpi-label">Streams</div>
+                          <div class="rp-kpi-value">{{ $streams }}</div>
+                          <div class="rp-kpi-sub">{{ $transcodes }} transcoding</div>
+                        </a>
+                        <a class="rp-kpi" href="https://radarr.${BASE_DOMAIN}/" target="_blank" rel="noreferrer">
+                          <div class="rp-kpi-label">Movies</div>
+                          <div class="rp-kpi-value">{{ $c.Int "MovieCount" | formatNumber }}</div>
+                          <div class="rp-kpi-sub">{{ $rm | formatNumber }} monitored missing</div>
+                        </a>
+                        <a class="rp-kpi" href="https://sonarr.${BASE_DOMAIN}/" target="_blank" rel="noreferrer">
+                          <div class="rp-kpi-label">Series</div>
+                          <div class="rp-kpi-value">{{ $c.Int "SeriesCount" | formatNumber }}</div>
+                          <div class="rp-kpi-sub">{{ $c.Int "EpisodeCount" | formatNumber }} episodes</div>
+                        </a>
+                        <a class="rp-kpi" href="https://sonarr.${BASE_DOMAIN}/wanted/missing" target="_blank" rel="noreferrer">
+                          <div class="rp-kpi-label">Missing episodes</div>
+                          <div class="rp-kpi-value">{{ $sm | formatNumber }}</div>
+                          <div class="rp-kpi-sub">monitored, aired</div>
+                        </a>
+                        <a class="rp-kpi{{ if $qErr }} rp-bad{{ else if $qWarn }} rp-warn{{ end }}" href="https://sonarr.${BASE_DOMAIN}/activity/queue" target="_blank" rel="noreferrer">
+                          <div class="rp-kpi-label">Queue</div>
+                          <div class="rp-kpi-value">{{ $queued }}</div>
+                          <div class="rp-kpi-sub">{{ if $qErr }}has errors{{ else if $qWarn }}has warnings{{ else }}Sonarr + Radarr{{ end }}</div>
+                        </a>
+                        <a class="rp-kpi{{ if gt ($req.Int "pending") 0 }} rp-warn{{ end }}" href="https://seerr.${BASE_DOMAIN}/requests" target="_blank" rel="noreferrer">
+                          <div class="rp-kpi-label">Requests</div>
+                          <div class="rp-kpi-value">{{ $req.Int "processing" }}<span class="rp-unit">open</span></div>
+                          <div class="rp-kpi-sub">{{ $req.Int "pending" }} pending · {{ $req.Int "failed" }} failed</div>
+                        </a>
+                        <a class="rp-kpi{{ if or (ne ($bz.String "sonarr_signalr") "LIVE") (ne ($bz.String "radarr_signalr") "LIVE") }} rp-warn{{ end }}" href="https://bazarr.${BASE_DOMAIN}/wanted/series" target="_blank" rel="noreferrer">
+                          <div class="rp-kpi-label">Subtitles</div>
+                          <div class="rp-kpi-value">{{ add ($bz.Int "episodes") ($bz.Int "movies") }}<span class="rp-unit">wanted</span></div>
+                          <div class="rp-kpi-sub">{{ $bz.Int "episodes" }} episodes · {{ $bz.Int "movies" }} movies</div>
+                        </a>
+                        <a class="rp-kpi" href="https://sabnzbd.${BASE_DOMAIN}" target="_blank" rel="noreferrer">
+                          <div class="rp-kpi-label">Usenet</div>
+                          <div class="rp-kpi-value">{{ $sab.Int "queue.noofslots" }}<span class="rp-unit">queued</span></div>
+                          <div class="rp-kpi-sub">{{ if gt ($sab.Float "queue.kbpersec") 0.0 }}{{ printf "%.1f" (div ($sab.Float "queue.kbpersec") 1024) }} MB/s{{ else }}{{ $sab.String "queue.status" }}{{ end }} · {{ printf "%.0f" ($sab.Float "queue.diskspace1") }} GB free</div>
+                        </a>
+                        <div class="rp-kpi{{ if ge $mPct 90.0 }} rp-bad{{ else if ge $mPct 80.0 }} rp-warn{{ end }}">
+                          <div class="rp-kpi-label">Media disk</div>
+                          <div class="rp-kpi-value">{{ printf "%.0f" $mPct }}<span class="rp-unit">%</span></div>
+                          <div class="rp-meter"><div style="width: {{ printf "%.0f" $mPct }}%"></div></div>
+                          <div class="rp-kpi-sub">{{ $mUsed | formatBytes }} / {{ $mCap | formatBytes }}</div>
+                        </div>
+                        <div class="rp-kpi{{ if ge $dPct 90.0 }} rp-bad{{ else if ge $dPct 80.0 }} rp-warn{{ end }}">
+                          <div class="rp-kpi-label">Downloads disk</div>
+                          <div class="rp-kpi-value">{{ printf "%.0f" $dPct }}<span class="rp-unit">%</span></div>
+                          <div class="rp-meter"><div style="width: {{ printf "%.0f" $dPct }}%"></div></div>
+                          <div class="rp-kpi-sub">{{ $dUsed | formatBytes }} / {{ $dCap | formatBytes }}</div>
+                        </div>
+                      </div>`}}
 
-                          {{ if eq $active 0.0 }}
-                          <div class="size-h5">No active streams</div>
-                          <div class="size-h6">Jellyfin is idle.</div>
-                          {{ else }}
-                          <div class="size-h5"><span class="color-highlight">{{ $active | toInt }}</span> active stream{{ if ne ($active | toInt) 1 }}s{{ end }}</div>
-                          <div class="flex flex-col" style="gap: 12px; margin-top: 12px;">
-                          {{ $shown := 0.0 }}
-                          {{ range $sessions }}
-                          {{ if and (ne (.String "NowPlayingItem.Name") "") (lt $shown 8.0) }}
-                          {{ $shown = add $shown 1 }}
-                          {{ $user := .String "UserName" }}
-                          {{ $name := .String "NowPlayingItem.Name" }}
-                          {{ $series := .String "NowPlayingItem.SeriesName" }}
-                          {{ $title := $name }}
-                          {{ if ne $series "" }}{{ $title = printf "%s - %s" $series $name }}{{ end }}
+                columns:
+                  - size: small
+                    widgets:
+                      - type: playing
+                        title: Now Playing
+                        title-url: https://jellyfin.${BASE_DOMAIN}
+                        update-interval: 15s
+                        show-paused: true
+                        hosts:
+                          - url: jellyfin:http://jellyfin.default.svc.cluster.local:8096
+                            public-url: https://jellyfin.${BASE_DOMAIN}
+                            token: $${JELLYFIN_API_KEY}
 
-                          {{ $paused := .Bool "PlayState.IsPaused" }}
-                          {{ $pos := (.Int "PlayState.PositionTicks" | toFloat) }}
-                          {{ $rt := (.Int "NowPlayingItem.RunTimeTicks" | toFloat) }}
-                          {{ $pct := 0.0 }}
-                          {{ if gt $rt 0.0 }}{{ $pct = mul (div $pos $rt) 100 }}{{ end }}
-                          {{ if gt $pct 100.0 }}{{ $pct = 100.0 }}{{ end }}
-                          {{ if lt $pct 0.0 }}{{ $pct = 0.0 }}{{ end }}
-
-                          {{ $itemId := .String "NowPlayingItem.Id" }}
-                          {{ $img := "" }}
-                          {{ if ne $itemId "" }}{{ $img = printf "http://jellyfin.default.svc.cluster.local:8096/Items/%s/Images/Primary?maxHeight=220&quality=90" $itemId }}{{ end }}
-
-                          <div class="flex" style="gap: 12px; align-items: stretch;">
-                            {{ if ne $img "" }}
-                            <img src="{{ $img }}" style="width: 120px; height: 180px; object-fit: cover; border-radius: 10px; background: rgba(255,255,255,.06);" />
-                            {{ else }}
-                            <div style="width: 120px; height: 180px; border-radius: 10px; background: rgba(255,255,255,.06);"></div>
-                            {{ end }}
-                            <div class="flex-1" style="min-width: 0;">
-                              <div class="size-h5" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ $title }}</div>
-                              <div class="size-h6" style="opacity: .85;">{{ $user }} • {{ if $paused }}PAUSED{{ else }}PLAYING{{ end }}</div>
-                              <div style="height: 6px; background: rgba(255,255,255,.08); border-radius: 999px; overflow: hidden; margin-top: 8px;">
-                                <div style="height: 100%; background: rgba(255,255,255,.35); width: {{ printf "%.0f%%" $pct }}"></div>
-                              </div>
-                            </div>
-                          </div>
-                          {{ end }}
-                          {{ end }}
-                          </div>
-                          {{ end }}`}}
+                      - type: torrenting
+                        title: Transmission
+                        title-url: https://torrent.${BASE_DOMAIN}
+                        update-interval: 30s
+                        hide-completed: true
+                        hide-inactive: true
+                        collapse-after: 6
+                        hosts:
+                          # Transmission RPC has no authentication. Dynacat requires a non-empty password and
+                          # sends credentials only when a username is set, so this placeholder never leaves the pod.
+                          - url: http://transmission-main.default.svc.cluster.local:9091
+                            client: transmission
+                            password: none
 
                       - type: custom-api
-                        title: Jellyfin Recently Added
-                        cache: 2m
-                        update-interval: 2m
-                        url: "http://jellyfin.default.svc.cluster.local:8096/Users"
-                        headers:
-                          Authorization: 'MediaBrowser Token="$${JELLYFIN_API_KEY}"'
-                        template: |
-                          {{`{{ $users := .JSON.Array "" }}
-                          {{ $userId := "" }}
-                          {{ $fallbackUserId := "" }}
-                          {{ range $users }}
-                          {{ $id := .String "Id" }}
-                          {{ $name := .String "Name" }}
-                          {{ if and (eq $fallbackUserId "") (ne $id "") }}{{ $fallbackUserId = $id }}{{ end }}
-                          {{ if or (eq $name "khz") (eq $name "Khz") (eq $name "KHZ") }}{{ $userId = $id }}{{ end }}
-                          {{ end }}
-                          {{ if and (eq $userId "") (ne $fallbackUserId "") }}{{ $userId = $fallbackUserId }}{{ end }}
-
-                          {{ if eq $userId "" }}
-                          <div class="size-h6">No Jellyfin users available for Recently Added.</div>
-                          {{ else }}
-                          {{ $latestURL := printf "http://jellyfin.default.svc.cluster.local:8096/Users/%s/Items/Latest" $userId }}
-                          {{ $resp := newRequest $latestURL | withHeader "Authorization" "MediaBrowser Token=\"$${JELLYFIN_API_KEY}\"" | withParameter "Limit" "30" | withParameter "IncludeItemTypes" "Movie,Episode" | getResponse }}
-                          {{ $items := $resp.JSON.Array "" }}
-                          {{ if eq (len $items) 0 }}
-                          <div class="size-h6">No recent items.</div>
-                          {{ else }}
-                          <div class="flex flex-wrap" style="gap: 10px;">
-                            {{ $shown := 0.0 }}
-                            {{ range $items }}
-                            {{ if lt $shown 30.0 }}
-                            {{ $shown = add $shown 1 }}
-                            {{ $id := .String "Id" }}
-                            {{ $name := .String "Name" }}
-                            {{ $series := .String "SeriesName" }}
-                            {{ $type := .String "Type" }}
-                            {{ $title := $name }}
-                            {{ if ne $series "" }}{{ $title = printf "%s - %s" $series $name }}{{ end }}
-                            {{ $img := "" }}
-                            {{ if ne $id "" }}{{ $img = printf "http://jellyfin.default.svc.cluster.local:8096/Items/%s/Images/Primary?maxHeight=180&quality=90" $id }}{{ end }}
-                            <div style="width: 112px;">
-                              {{ if ne $img "" }}
-                              <img src="{{ $img }}" style="width: 112px; height: 168px; object-fit: cover; border-radius: 10px; background: rgba(255,255,255,.06);" />
-                              {{ else }}
-                              <div style="width: 112px; height: 168px; border-radius: 10px; background: rgba(255,255,255,.06);"></div>
-                              {{ end }}
-                              <div class="size-h6" style="margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                {{ if eq $type "Movie" }}Movie{{ else if eq $type "Episode" }}Episode{{ else }}Item{{ end }} • {{ $title }}
-                              </div>
-                            </div>
-                            {{ end }}
-                            {{ end }}
-                          </div>
-                          {{ end }}
-                          {{ end }}`}}
-
-                      - type: split-column
-                        title: Upcoming Releases
-                        max-columns: 2
-                        widgets:
-                          - type: custom-api
-                            title: TV Show Releases
-                            cache: 10m
-                            update-interval: 10m
-                            url: "http://sonarr.default.svc.cluster.local:8989/api/v3/wanted/missing?page=1&pageSize=16&sortKey=airDateUtc&sortDirection=descending"
-                            headers:
-                              X-Api-Key: $${SONARR_API_KEY}
-                            template: |
-                              {{`{{ $items := .JSON.Array "records" }}
-                              {{ if eq (len $items) 0 }}
-                              <div class="size-h6">No missing episodes.</div>
-                              {{ else }}
-                              <div class="flex flex-wrap" style="gap: 10px;">
-                                {{ range $items }}
-                                {{ $seriesId := .Int "seriesId" }}
-                                {{ $series := .String "series.title" }}
-                                {{ $title := .String "title" }}
-                                {{ $season := .Int "seasonNumber" }}
-                                {{ $episode := .Int "episodeNumber" }}
-                                {{ $air := .String "airDateUtc" }}
-                                {{ $poster := "" }}
-                                {{ if gt $seriesId 0 }}{{ $poster = printf "http://sonarr.default.svc.cluster.local:8989/api/v3/mediacover/%d/poster-250.jpg?apikey=%s" $seriesId "$${SONARR_API_KEY}" }}{{ end }}
-                                {{ if eq $poster "" }}{{ $poster = .String "series.images.0.remoteUrl" }}{{ end }}
-                                <div style="width: 112px;">
-                                  {{ if ne $poster "" }}
-                                  <img src="{{ $poster }}" style="width: 112px; height: 168px; object-fit: cover; border-radius: 10px; background: rgba(255,255,255,.06);" />
-                                  {{ else }}
-                                  <div style="width: 112px; height: 168px; border-radius: 10px; background: rgba(255,255,255,.06);"></div>
-                                  {{ end }}
-                                  <div class="size-h6" style="margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ $series }}</div>
-                                  <div class="size-h6" style="opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                    S{{ printf "%02d" $season }}E{{ printf "%02d" $episode }}{{ if ne $title "" }} • {{ $title }}{{ end }}
-                                  </div>
-                                  {{ if ne $air "" }}<div class="size-h6" style="opacity: .65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ $air }}</div>{{ end }}
-                                </div>
-                                {{ end }}
-                              </div>
-                              {{ end }}`}}
-
-                          - type: custom-api
-                            title: Movie Releases
-                            cache: 10m
-                            update-interval: 10m
-                            url: "http://radarr.default.svc.cluster.local:7878/api/v3/wanted/missing?page=1&pageSize=20&sortKey=added&sortDirection=descending"
-                            headers:
-                              X-Api-Key: $${RADARR_API_KEY}
-                            template: |
-                              {{`{{ $items := .JSON.Array "records" }}
-                              {{ if eq (len $items) 0 }}
-                              <div class="size-h6">No missing movies.</div>
-                              {{ else }}
-                              <div class="flex flex-wrap" style="gap: 10px;">
-                                {{ range $items }}
-                                {{ $id := .Int "id" }}
-                                {{ $title := .String "title" }}
-                                {{ $year := .Int "year" }}
-                                {{ $added := .String "added" }}
-                                {{ $poster := "" }}
-                                {{ if gt $id 0 }}{{ $poster = printf "http://radarr.default.svc.cluster.local:7878/api/v3/mediacover/%d/poster-250.jpg?apikey=%s" $id "$${RADARR_API_KEY}" }}{{ end }}
-                                {{ if eq $poster "" }}{{ $poster = .String "images.0.remoteUrl" }}{{ end }}
-                                <div style="width: 112px;">
-                                  {{ if ne $poster "" }}
-                                  <img src="{{ $poster }}" style="width: 112px; height: 168px; object-fit: cover; border-radius: 10px; background: rgba(255,255,255,.06);" />
-                                  {{ else }}
-                                  <div style="width: 112px; height: 168px; border-radius: 10px; background: rgba(255,255,255,.06);"></div>
-                                  {{ end }}
-                                  <div class="size-h6" style="margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ $title }}</div>
-                                  <div class="size-h6" style="opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ if gt $year 0 }}{{ $year }}{{ else }}Unknown Year{{ end }}</div>
-                                  {{ if ne $added "" }}<div class="size-h6" style="opacity: .65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ $added }}</div>{{ end }}
-                                </div>
-                                {{ end }}
-                              </div>
-                              {{ end }}`}}
-
-                      - type: split-column
-                        title: Media Quick Stats
-                        max-columns: 3
-                        widgets:
-                          - type: custom-api
-                            title: Sonarr
-                            cache: 2m
-                            update-interval: 2m
-                            url: "http://sonarr.default.svc.cluster.local:8989/api/v3/wanted/missing?page=1&pageSize=1&sortKey=episodes.airDateUtc&sortDirection=descending"
-                            headers:
-                              X-Api-Key: $${SONARR_API_KEY}
-                            subrequests:
-                              queue:
-                                url: http://sonarr.default.svc.cluster.local:8989/api/v3/queue/status
-                                headers:
-                                  X-Api-Key: $${SONARR_API_KEY}
-                            template: |
-                              {{`{{ $queue := .Subrequest "queue" }}
-                              <div class="flex justify-between text-center">
-                                <div>
-                                  <div class="color-highlight size-h3">{{ .JSON.Int "totalRecords" | formatNumber }}</div>
-                                  <div class="size-h6">WANTED</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ $queue.JSON.Int "totalCount" | formatNumber }}</div>
-                                  <div class="size-h6">QUEUE</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ if ($queue.JSON.Bool "errors") }}ERR{{ else if ($queue.JSON.Bool "warnings") }}WARN{{ else }}OK{{ end }}</div>
-                                  <div class="size-h6">HEALTH</div>
-                                </div>
-                              </div>`}}
-                          - type: custom-api
-                            title: Radarr
-                            cache: 2m
-                            update-interval: 2m
-                            url: "http://radarr.default.svc.cluster.local:7878/api/v3/wanted/missing?page=1&pageSize=1&sortKey=movieMetadata.sortTitle&sortDirection=descending"
-                            headers:
-                              X-Api-Key: $${RADARR_API_KEY}
-                            subrequests:
-                              queue:
-                                url: http://radarr.default.svc.cluster.local:7878/api/v3/queue/status
-                                headers:
-                                  X-Api-Key: $${RADARR_API_KEY}
-                            template: |
-                              {{`{{ $queue := .Subrequest "queue" }}
-                              <div class="flex justify-between text-center">
-                                <div>
-                                  <div class="color-highlight size-h3">{{ .JSON.Int "totalRecords" | formatNumber }}</div>
-                                  <div class="size-h6">WANTED</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ $queue.JSON.Int "totalCount" | formatNumber }}</div>
-                                  <div class="size-h6">QUEUE</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ if ($queue.JSON.Bool "errors") }}ERR{{ else if ($queue.JSON.Bool "warnings") }}WARN{{ else }}OK{{ end }}</div>
-                                  <div class="size-h6">HEALTH</div>
-                                </div>
-                              </div>`}}
-                          - type: custom-api
-                            title: Prowlarr
-                            cache: 5m
-                            update-interval: 5m
-                            url: http://prowlarr.default.svc.cluster.local:9696/api/v1/indexer
-                            headers:
-                              X-Api-Key: $${PROWLARR_API_KEY}
-                            subrequests:
-                              status:
-                                url: http://prowlarr.default.svc.cluster.local:9696/api/v1/indexerstatus
-                                headers:
-                                  X-Api-Key: $${PROWLARR_API_KEY}
-                              health:
-                                url: http://prowlarr.default.svc.cluster.local:9696/api/v1/health
-                                headers:
-                                  X-Api-Key: $${PROWLARR_API_KEY}
-                            template: |
-                              {{`{{ $indexers := .JSON.Array "" }}
-                              {{ $status := (.Subrequest "status").JSON.Array "" }}
-                              {{ $health := (.Subrequest "health").JSON.Array "" }}
-                              <div class="flex justify-between text-center">
-                                <div>
-                                  <div class="color-highlight size-h3">{{ len $indexers | formatNumber }}</div>
-                                  <div class="size-h6">INDEXERS</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ len $status | formatNumber }}</div>
-                                  <div class="size-h6">UNAVAILABLE</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ len $health | formatNumber }}</div>
-                                  <div class="size-h6">WARNINGS</div>
-                                </div>
-                              </div>`}}
-                          - type: custom-api
-                            title: Bazarr
-                            cache: 5m
-                            update-interval: 5m
-                            url: http://bazarr.default.svc.cluster.local:6767/api/badges
-                            headers:
-                              X-Api-Key: $${BAZARR_API_KEY}
-                            template: |
-                              {{`<div class="flex justify-between text-center">
-                                <div>
-                                  <div class="color-highlight size-h3">{{ .JSON.Int "episodes" | formatNumber }}</div>
-                                  <div class="size-h6">EP WANTED</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ .JSON.Int "movies" | formatNumber }}</div>
-                                  <div class="size-h6">MOV WANTED</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ .JSON.Int "providers" | formatNumber }}</div>
-                                  <div class="size-h6">PROVIDERS</div>
-                                </div>
-                              </div>`}}
-                          - type: custom-api
-                            title: Jellyfin
-                            cache: 5m
-                            update-interval: 5m
-                            url: "http://jellyfin.default.svc.cluster.local:8096/Items/Counts"
-                            headers:
-                              Authorization: 'MediaBrowser Token="$${JELLYFIN_API_KEY}"'
-                            template: |
-                              {{`<div class="flex justify-between text-center">
-                                <div>
-                                  <div class="color-highlight size-h3">{{ .JSON.Int "MovieCount" | formatNumber }}</div>
-                                  <div class="size-h6">MOVIES</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ .JSON.Int "SeriesCount" | formatNumber }}</div>
-                                  <div class="size-h6">SERIES</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ .JSON.Int "EpisodeCount" | formatNumber }}</div>
-                                  <div class="size-h6">EPISODES</div>
-                                </div>
-                              </div>`}}
-
-                      - type: monitor
-                        show-history: true
-                        title: Media Stack
+                        title: Queue
+                        title-url: https://sonarr.${BASE_DOMAIN}/activity/queue
                         cache: 1m
                         update-interval: 1m
-                        style: detailed
-                        sites:
-                          - title: SeerrNG
-                            url: https://seerr.${BASE_DOMAIN}
-                            check-url: http://seerrng.default.svc.cluster.local:5055/api/v1/status
-                            icon: di:seerr
-                          - title: Jellyfin
-                            url: https://jellyfin.${BASE_DOMAIN}
-                            check-url: http://jellyfin.default.svc.cluster.local:8096
-                            icon: di:jellyfin
-                          - title: Sonarr
-                            url: https://sonarr.${BASE_DOMAIN}
-                            check-url: http://sonarr.default.svc.cluster.local:8989
-                            icon: di:sonarr
-                          - title: Radarr
-                            url: https://radarr.${BASE_DOMAIN}
-                            check-url: http://radarr.default.svc.cluster.local:7878
-                            icon: di:radarr
-                          - title: Prowlarr
-                            url: https://prowlarr.${BASE_DOMAIN}
-                            check-url: http://prowlarr.default.svc.cluster.local:9696
-                            icon: di:prowlarr
-                          - title: Jackett
-                            url: https://jackett.${BASE_DOMAIN}
-                            check-url: http://jackett.default.svc.cluster.local:9117/health
-                            icon: mdi:magnify-scan
-                          - title: Bazarr
-                            url: https://bazarr.${BASE_DOMAIN}
-                            check-url: http://bazarr.default.svc.cluster.local:6767
-                            icon: di:bazarr
-                          - title: Tunarr
-                            url: https://tunarr.${BASE_DOMAIN}
-                            check-url: http://tunarr.default.svc.cluster.local:8000
-                            icon: di:tunarr
-                          - title: Transmission
-                            url: https://torrent.${BASE_DOMAIN}
-                            check-url: http://transmission-main.default.svc.cluster.local:9091/transmission/web/
-                            icon: di:transmission
-                          - title: Transmission VPN
-                            url: https://torrent-vpn.${BASE_DOMAIN}
-                            check-url: http://transmission-vpn-ui.default.svc.cluster.local:3000/api/health
-                            icon: mdi:shield-link-variant
-                          - title: SABnzbd
-                            url: https://sabnzbd.${BASE_DOMAIN}
-                            check-url: http://sabnzbd.default.svc.cluster.local:8080
-                            icon: di:sabnzbd
-                          - title: Tracerr
-                            url: https://tracerr.${BASE_DOMAIN}
-                            check-url: http://tracerr.default.svc.cluster.local:3000
-                            icon: mdi:graph-box
+                        url: "http://sonarr.default.svc.cluster.local:8989/api/v3/queue?pageSize=100&includeSeries=true&includeEpisode=true"
+                        headers:
+                          X-Api-Key: $${SONARR_API_KEY}
+                        subrequests:
+                          radarr:
+                            url: "http://radarr.default.svc.cluster.local:7878/api/v3/queue?pageSize=50&includeMovie=true"
+                            headers:
+                              X-Api-Key: $${RADARR_API_KEY}
+                        template: |
+                          {{`{{ $tv := .JSON }}
+                          {{ $mv := (.Subrequest "radarr").JSON }}
+                          {{ $shown := 0 }}
+                          <ul class="list list-gap-10 collapsible-container" data-collapse-after="7">
+                            {{ range unique "downloadId" ($tv.Array "records") }}
+                            {{ $shown = add $shown 1 }}
+                            {{ $n := len ($tv.Array (concat "records.#(downloadId==\"" (.String "downloadId") "\")#")) }}
+                            {{ $size := .Float "size" }}
+                            {{ $pct := 0.0 }}{{ if gt $size 0.0 }}{{ $pct = mul (div (sub $size (.Float "sizeleft")) $size) 100 }}{{ end }}
+                            {{ $st := .String "trackedDownloadStatus" }}
+                            <li>
+                              <div class="rp-row size-h6">
+                                <span class="rp-dot {{ if eq $st "error" }}bad{{ else if eq $st "warning" }}warn{{ else }}ok{{ end }}"></span>
+                                <span class="color-highlight text-truncate grow">{{ .String "series.title" }}</span>
+                                <span class="shrink-0 rp-tnum">{{ printf "%.0f" $pct }}%</span>
+                              </div>
+                              <div class="size-h6 rp-muted text-truncate" style="padding-left: 15px">{{ if gt $n 1 }}S{{ printf "%02d" (.Int "seasonNumber") }} · {{ $n }} episodes{{ else }}S{{ printf "%02d" (.Int "episode.seasonNumber") }}E{{ printf "%02d" (.Int "episode.episodeNumber") }}{{ end }} · {{ .String "trackedDownloadState" }} · {{ $size | formatBytes }}</div>
+                              <div class="rp-meter{{ if eq $st "error" }} bad{{ else if eq $st "warning" }} warn{{ end }}" style="margin: 4px 0 0 15px"><div style="width: {{ printf "%.0f" $pct }}%"></div></div>
+                            </li>
+                            {{ end }}
+                            {{ range $mv.Array "records" }}
+                            {{ $shown = add $shown 1 }}
+                            {{ $size := .Float "size" }}
+                            {{ $pct := 0.0 }}{{ if gt $size 0.0 }}{{ $pct = mul (div (sub $size (.Float "sizeleft")) $size) 100 }}{{ end }}
+                            {{ $st := .String "trackedDownloadStatus" }}
+                            <li>
+                              <div class="rp-row size-h6">
+                                <span class="rp-dot {{ if eq $st "error" }}bad{{ else if eq $st "warning" }}warn{{ else }}ok{{ end }}"></span>
+                                <span class="color-highlight text-truncate grow">{{ .String "movie.title" }}</span>
+                                <span class="shrink-0 rp-tnum">{{ printf "%.0f" $pct }}%</span>
+                              </div>
+                              <div class="size-h6 rp-muted text-truncate" style="padding-left: 15px">Movie · {{ .Int "movie.year" }} · {{ .String "trackedDownloadState" }} · {{ $size | formatBytes }}</div>
+                              <div class="rp-meter{{ if eq $st "error" }} bad{{ else if eq $st "warning" }} warn{{ end }}" style="margin: 4px 0 0 15px"><div style="width: {{ printf "%.0f" $pct }}%"></div></div>
+                            </li>
+                            {{ end }}
+                          </ul>
+                          {{ if eq $shown 0 }}<div class="size-h6 rp-muted">Nothing queued.</div>{{ end }}`}}
+
+                  - size: full
+                    widgets:
+                      - type: latest-media
+                        title: Recently Added
+                        title-url: https://jellyfin.${BASE_DOMAIN}
+                        update-interval: 10m
+                        item-count: 16
+                        columns: 8
+                        hosts:
+                          - url: jellyfin:http://jellyfin.default.svc.cluster.local:8096
+                            public-url: https://jellyfin.${BASE_DOMAIN}
+                            token: $${JELLYFIN_API_KEY}
+
+                      - type: group
+                        widgets:
+                          - type: custom-api
+                            title: Airing
+                            title-url: https://sonarr.${BASE_DOMAIN}/calendar
+                            cache: 15m
+                            update-interval: 15m
+                            template: |
+                              {{`{{ $resp := newRequest "http://sonarr.default.svc.cluster.local:8989/api/v3/calendar"
+                                | withHeader "X-Api-Key" "$${SONARR_API_KEY}"
+                                | withParameter "start" (offsetNow "-12h" | formatTime "rfc3339")
+                                | withParameter "end" (offsetNow "336h" | formatTime "rfc3339")
+                                | withParameter "includeSeries" "true"
+                                | getResponse }}
+                              {{ $now := now | formatTime "unix" }}
+                              {{ $eps := $resp.JSON.Array "" }}
+                              {{ if eq (len $eps) 0 }}<div class="size-h6 rp-muted">Nothing airing in the next two weeks.</div>{{ end }}
+                              <div class="rp-posters">
+                                {{ range $i, $e := $eps }}{{ if lt $i 16 }}
+                                {{ $at := $e.String "airDateUtc" | parseTime "rfc3339" | formatTime "unix" }}
+                                <a class="rp-poster" href="https://sonarr.${BASE_DOMAIN}/series/{{ $e.String "series.titleSlug" }}" target="_blank" rel="noreferrer" title="{{ $e.String "series.title" }} · {{ $e.String "title" }}">
+                                  <div class="rp-poster-art">
+                                    <img src="{{ secureImageURL (printf "http://sonarr.default.svc.cluster.local:8989/api/v3/mediacover/%d/poster-250.jpg?apikey=%s" ($e.Int "seriesId") "$${SONARR_API_KEY}") }}" loading="lazy" alt="">
+                                    {{ if $e.Bool "hasFile" }}<span class="rp-poster-flag">In library</span>{{ else if lt $at $now }}<span class="rp-poster-flag bad">Missing</span>{{ end }}
+                                  </div>
+                                  <div class="color-highlight text-truncate size-h6">{{ $e.String "series.title" }}</div>
+                                  <div class="rp-muted text-truncate size-h6">S{{ printf "%02d" ($e.Int "seasonNumber") }}E{{ printf "%02d" ($e.Int "episodeNumber") }} · {{ $at | parseTime "unix" | formatTime "Mon 2 Jan" }}</div>
+                                </a>
+                                {{ end }}{{ end }}
+                              </div>`}}
+
+                          - type: custom-api
+                            title: Movies
+                            title-url: https://radarr.${BASE_DOMAIN}/calendar
+                            cache: 1h
+                            update-interval: 1h
+                            template: |
+                              {{`{{ $resp := newRequest "http://radarr.default.svc.cluster.local:7878/api/v3/calendar"
+                                | withHeader "X-Api-Key" "$${RADARR_API_KEY}"
+                                | withParameter "start" (offsetNow "-168h" | formatTime "rfc3339")
+                                | withParameter "end" (offsetNow "2160h" | formatTime "rfc3339")
+                                | getResponse }}
+                              {{ $now := now | formatTime "unix" }}
+                              {{ $movies := $resp.JSON.Array "" }}
+                              {{ if eq (len $movies) 0 }}<div class="size-h6 rp-muted">No releases in the next 90 days.</div>{{ end }}
+                              <div class="rp-posters">
+                                {{ range $i, $e := $movies }}{{ if lt $i 16 }}
+                                {{ $next := "" }}{{ $kind := "" }}
+                                {{ range $k := list "inCinemas" "digitalRelease" "physicalRelease" }}
+                                {{ if and (eq $next "") ($e.Exists $k) }}
+                                {{ $u := $e.String $k | parseTime "rfc3339" | formatTime "unix" }}
+                                {{ if gt $u $now }}{{ $next = $u }}{{ $kind = $k }}{{ end }}
+                                {{ end }}
+                                {{ end }}
+                                <a class="rp-poster" href="https://radarr.${BASE_DOMAIN}/movie/{{ $e.String "titleSlug" }}" target="_blank" rel="noreferrer" title="{{ $e.String "title" }} ({{ $e.Int "year" }})">
+                                  <div class="rp-poster-art">
+                                    <img src="{{ secureImageURL (printf "http://radarr.default.svc.cluster.local:7878/api/v3/mediacover/%d/poster-250.jpg?apikey=%s" ($e.Int "id") "$${RADARR_API_KEY}") }}" loading="lazy" alt="">
+                                    {{ if $e.Bool "hasFile" }}<span class="rp-poster-flag">In library</span>{{ else if $e.Bool "isAvailable" }}<span class="rp-poster-flag bad">Missing</span>{{ end }}
+                                  </div>
+                                  <div class="color-highlight text-truncate size-h6">{{ $e.String "title" }}</div>
+                                  <div class="rp-muted text-truncate size-h6">{{ if eq $kind "inCinemas" }}Cinema{{ else if eq $kind "digitalRelease" }}Digital{{ else if eq $kind "physicalRelease" }}Disc{{ else }}Released{{ end }}{{ if ne $next "" }} · {{ $next | parseTime "unix" | formatTime "2 Jan" }}{{ end }}</div>
+                                </a>
+                                {{ end }}{{ end }}
+                              </div>`}}
+
+                      - type: split-column
+                        max-columns: 2
+                        widgets:
+                          - type: group
+                            widgets:
+                              - type: custom-api
+                                title: TV Imports
+                                title-url: https://sonarr.${BASE_DOMAIN}/activity/history
+                                cache: 10m
+                                update-interval: 10m
+                                url: http://sonarr.default.svc.cluster.local:8989/api/v3/history
+                                headers:
+                                  X-Api-Key: $${SONARR_API_KEY}
+                                parameters:
+                                  pageSize: "20"
+                                  sortKey: date
+                                  sortDirection: descending
+                                  eventType: "3"
+                                  includeSeries: "true"
+                                  includeEpisode: "true"
+                                template: |
+                                  {{`<ul class="list list-gap-8 collapsible-container" data-collapse-after="10">
+                                    {{ range .JSON.Array "records" }}
+                                    <li class="rp-row">
+                                      <div class="grow">
+                                        <a class="color-highlight block text-truncate size-h5" href="https://sonarr.${BASE_DOMAIN}/series/{{ .String "series.titleSlug" }}" target="_blank" rel="noreferrer">{{ .String "series.title" }}</a>
+                                        <div class="size-h6 rp-muted text-truncate">S{{ printf "%02d" (.Int "episode.seasonNumber") }}E{{ printf "%02d" (.Int "episode.episodeNumber") }} · {{ .String "episode.title" }} · {{ .String "quality.quality.name" }}</div>
+                                      </div>
+                                      <span class="size-h6 shrink-0 rp-muted" {{ .String "date" | parseTime "RFC3339" | toRelativeTime }}></span>
+                                    </li>
+                                    {{ end }}
+                                  </ul>`}}
+                              - type: custom-api
+                                title: Movie Imports
+                                title-url: https://radarr.${BASE_DOMAIN}/activity/history
+                                cache: 10m
+                                update-interval: 10m
+                                url: http://radarr.default.svc.cluster.local:7878/api/v3/history
+                                headers:
+                                  X-Api-Key: $${RADARR_API_KEY}
+                                parameters:
+                                  pageSize: "20"
+                                  sortKey: date
+                                  sortDirection: descending
+                                  eventType: "3"
+                                  includeMovie: "true"
+                                template: |
+                                  {{`<ul class="list list-gap-8 collapsible-container" data-collapse-after="10">
+                                    {{ range .JSON.Array "records" }}
+                                    <li class="rp-row">
+                                      <div class="grow">
+                                        <a class="color-highlight block text-truncate size-h5" href="https://radarr.${BASE_DOMAIN}/movie/{{ .String "movie.titleSlug" }}" target="_blank" rel="noreferrer">{{ .String "movie.title" }}</a>
+                                        <div class="size-h6 rp-muted text-truncate">{{ .Int "movie.year" }} · {{ .String "quality.quality.name" }}</div>
+                                      </div>
+                                      <span class="size-h6 shrink-0 rp-muted" {{ .String "date" | parseTime "RFC3339" | toRelativeTime }}></span>
+                                    </li>
+                                    {{ end }}
+                                  </ul>`}}
+
+                          - type: group
+                            widgets:
+                              - type: custom-api
+                                title: Requests
+                                title-url: https://seerr.${BASE_DOMAIN}/requests
+                                cache: 10m
+                                update-interval: 10m
+                                url: http://seerrng.default.svc.cluster.local:5055/api/v1/request
+                                headers:
+                                  X-Api-Key: $${JELLYSEERR_API_KEY}
+                                parameters:
+                                  take: "12"
+                                  sort: added
+                                  filter: all
+                                template: |
+                                  {{`<ul class="list list-gap-8">
+                                    {{ range .JSON.Array "results" }}
+                                    {{ $type := .String "type" }}
+                                    {{ $info := newRequest (printf "http://seerrng.default.svc.cluster.local:5055/api/v1/%s/%d" $type (.Int "media.tmdbId")) | withHeader "X-Api-Key" "$${JELLYSEERR_API_KEY}" | getResponse }}
+                                    {{ $title := $info.JSON.String "title" }}{{ if eq $title "" }}{{ $title = $info.JSON.String "name" }}{{ end }}
+                                    {{ $date := $info.JSON.String "releaseDate" }}{{ if eq $date "" }}{{ $date = $info.JSON.String "firstAirDate" }}{{ end }}
+                                    {{ $rs := .Int "status" }}{{ $ms := .Int "media.status" }}
+                                    <li class="rp-row">
+                                      {{ if ne ($info.JSON.String "posterPath") "" }}<img class="rp-thumb" src="https://image.tmdb.org/t/p/w92{{ $info.JSON.String "posterPath" }}" loading="lazy" alt="">{{ else }}<span class="rp-thumb"></span>{{ end }}
+                                      <div class="grow">
+                                        <a class="color-highlight block text-truncate size-h5" href="https://seerr.${BASE_DOMAIN}/{{ $type }}/{{ .Int "media.tmdbId" }}" target="_blank" rel="noreferrer">{{ if ne $title "" }}{{ $title }}{{ else }}TMDB {{ .Int "media.tmdbId" }}{{ end }}{{ if ge (len $date) 4 }} <span class="rp-muted">{{ slice $date 0 4 }}</span>{{ end }}</a>
+                                        <div class="size-h6 rp-muted text-truncate">{{ if eq $type "tv" }}Series{{ else }}Movie{{ end }} · {{ .String "requestedBy.displayName" }} · <span {{ .String "createdAt" | parseTime "RFC3339" | toRelativeTime }}></span> ago</div>
+                                      </div>
+                                      <span class="size-h6 shrink-0 {{ if or (eq $rs 4) (eq $rs 3) }}color-negative{{ else if eq $rs 1 }}rp-amber{{ else if eq $ms 5 }}{{ else }}rp-muted{{ end }}">{{ if eq $rs 4 }}Failed{{ else if eq $rs 3 }}Declined{{ else if eq $rs 1 }}Pending{{ else if eq $ms 5 }}Available{{ else if eq $ms 4 }}Partial{{ else }}Processing{{ end }}</span>
+                                    </li>
+                                    {{ end }}
+                                  </ul>`}}
+                              - type: custom-api
+                                title: Wanted
+                                title-url: https://sonarr.${BASE_DOMAIN}/wanted/missing
+                                cache: 30m
+                                update-interval: 30m
+                                url: http://sonarr.default.svc.cluster.local:8989/api/v3/wanted/missing
+                                headers:
+                                  X-Api-Key: $${SONARR_API_KEY}
+                                parameters:
+                                  pageSize: "20"
+                                  sortKey: airDateUtc
+                                  sortDirection: descending
+                                  monitored: "true"
+                                  includeSeries: "true"
+                                template: |
+                                  {{`<ul class="list list-gap-8 collapsible-container" data-collapse-after="10">
+                                    {{ range .JSON.Array "records" }}
+                                    <li class="rp-row">
+                                      <div class="grow">
+                                        <a class="color-highlight block text-truncate size-h5" href="https://sonarr.${BASE_DOMAIN}/series/{{ .String "series.titleSlug" }}" target="_blank" rel="noreferrer">{{ .String "series.title" }}</a>
+                                        <div class="size-h6 rp-muted text-truncate">S{{ printf "%02d" (.Int "seasonNumber") }}E{{ printf "%02d" (.Int "episodeNumber") }} · {{ .String "title" }}</div>
+                                      </div>
+                                      <span class="size-h6 shrink-0 rp-muted" {{ .String "airDateUtc" | parseTime "RFC3339" | toRelativeTime }}></span>
+                                    </li>
+                                    {{ end }}
+                                  </ul>`}}
+                              - type: custom-api
+                                title: Subtitles
+                                title-url: https://bazarr.${BASE_DOMAIN}/wanted/series
+                                cache: 30m
+                                update-interval: 30m
+                                url: http://bazarr.default.svc.cluster.local:6767/api/episodes/wanted
+                                headers:
+                                  X-API-KEY: $${BAZARR_API_KEY}
+                                parameters:
+                                  start: "0"
+                                  length: "20"
+                                template: |
+                                  {{`<ul class="list list-gap-8 collapsible-container" data-collapse-after="10">
+                                    {{ range .JSON.Array "data" }}
+                                    <li class="rp-row">
+                                      <div class="grow">
+                                        <div class="color-highlight text-truncate size-h5">{{ .String "seriesTitle" }}</div>
+                                        <div class="size-h6 rp-muted text-truncate">{{ .String "episode_number" }} · {{ .String "episodeTitle" }}</div>
+                                      </div>
+                                      <span class="size-h6 shrink-0 rp-muted">{{ range $i, $l := .Array "missing_subtitles" }}{{ if $i }}, {{ end }}{{ $l.String "name" }}{{ end }}</span>
+                                    </li>
+                                    {{ end }}
+                                  </ul>`}}
+
+                  - size: small
+                    widgets:
+                      - type: custom-api
+                        title: Media Storage
+                        cache: 5m
+                        update-interval: 5m
+                        url: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query
+                        parameters:
+                          query: homelab:pvc_utilization:ratio{namespace="default",persistentvolumeclaim=~"media|downloads|jellyfin|comics|books|audiobooks|immich-library|romm-data|tunarr"}
+                        subrequests:
+                          used:
+                            url: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query
+                            parameters:
+                              query: homelab:pvc_used_bytes{namespace="default"}
+                          capacity:
+                            url: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query
+                            parameters:
+                              query: homelab:pvc_capacity_bytes{namespace="default"}
+                        template: |
+                          {{`{{ $used := (.Subrequest "used").JSON }}
+                          {{ $cap := (.Subrequest "capacity").JSON }}
+                          <div class="rp-grid" style="gap: 9px">
+                            {{ range sortByFloat "value.1" "desc" (.JSON.Array "data.result") }}
+                            {{ $pvc := .String "metric.persistentvolumeclaim" }}
+                            {{ $pct := mul (.Float "value.1") 100 }}
+                            {{ $path := concat "data.result.#(metric.persistentvolumeclaim==\"" $pvc "\").value.1" }}
+                            <div>
+                              <div class="flex justify-between gap-10 size-h6">
+                                <span class="color-highlight text-truncate">{{ $pvc }}</span>
+                                <span class="shrink-0 rp-tnum{{ if ge $pct 90.0 }} color-negative{{ else if ge $pct 80.0 }} rp-amber{{ end }}">{{ $used.Float $path | formatBytes }} / {{ $cap.Float $path | formatBytes }}</span>
+                              </div>
+                              <div class="rp-meter{{ if ge $pct 90.0 }} bad{{ else if ge $pct 80.0 }} warn{{ end }}" style="margin-top: 3px"><div style="width: {{ printf "%.0f" $pct }}%"></div></div>
+                            </div>
+                            {{ end }}
+                          </div>`}}
+
+                      - type: prowlarr
+                        title: Indexers
+                        title-url: https://prowlarr.${BASE_DOMAIN}/indexers
+                        url: http://prowlarr.default.svc.cluster.local:9696
+                        token: $${PROWLARR_API_KEY}
+                        show: all
+                        collapse-after: 8
+                        update-interval: 5m
+
+                      - type: monitor
+                        title: Media Stack
+                        style: compact
+                        show-history: true
+                        cache: 1m
+                        update-interval: 1m
+                        sites: *media-stack-sites
       assets:
         enabled: true
         data:
@@ -2117,6 +2205,43 @@ spec:
             @media (max-width: 800px) { .rp-check-group { grid-template-columns: 1fr; gap: 4px; } }
             .rp-check > .text-truncate { min-width: 0; }
             .rp-table td.text-right { white-space: nowrap; }
+
+            /* Posters: dense art grid for calendars; flags mark library state. */
+            .rp-posters {
+              display: grid;
+              grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+              gap: 14px 10px;
+            }
+            .rp-poster { display: block; min-width: 0; }
+            .rp-poster-art {
+              position: relative;
+              aspect-ratio: 2 / 3;
+              margin-bottom: 6px;
+              border-radius: 5px;
+              overflow: hidden;
+              background: var(--color-widget-background-highlight);
+            }
+            .rp-poster-art img { width: 100%; height: 100%; object-fit: cover; display: block; transition: opacity .15s; }
+            .rp-poster:hover .rp-poster-art img { opacity: .8; }
+            .rp-poster-flag {
+              position: absolute;
+              left: 5px;
+              bottom: 5px;
+              padding: 1px 5px;
+              border-radius: 3px;
+              font-size: 1rem;
+              background: rgba(0, 0, 0, .72);
+              color: var(--color-text-highlight);
+            }
+            .rp-poster-flag.bad { color: var(--color-negative); }
+            .rp-thumb {
+              width: 28px;
+              height: 42px;
+              flex-shrink: 0;
+              border-radius: 3px;
+              object-fit: cover;
+              background: var(--color-widget-background-highlight);
+            }
 
     persistence:
       tmp:

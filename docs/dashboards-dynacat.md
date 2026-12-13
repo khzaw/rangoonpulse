@@ -32,7 +32,11 @@ The dashboard runs on the ARM64 utility node, `talos-uua-g6r`, with the multiarc
   soonest certificate expiries; every Gatus endpoint as a matrix grouped like Gatus, with failures listed first;
   firing Prometheus alerts; Flux readiness by kind; PVC usage; top pods by CPU and memory; 24-hour restarts;
   tabbed service monitors; Iris readiness; Sonarr, Radarr, and Prowlarr health issues; and upstream releases.
-- **Media** keeps its media stats and custom API integrations.
+- **Media** (`d m`): a media pulse strip (streams, library counts, missing episodes, queue state, requests,
+  wanted subtitles, Usenet, and the media and downloads volumes), Now Playing, active torrents, the Sonarr and Radarr
+  download queue with progress, recently added items, two-week airing and 90-day movie poster grids, recent imports,
+  Seerr requests, wanted episodes, wanted subtitles, media volume usage, Prowlarr indexers, and the media stack
+  monitors.
 
 ## Live updates and widget behavior
 
@@ -103,10 +107,14 @@ A widget credential can fail independently of dashboard health. Verify the share
 Jellyfin 12.4 rejects `api_key` query authentication: custom API widgets send
 `Authorization: MediaBrowser Token="..."` instead. Jellyfin image endpoints are anonymous.
 
-Dynacat's image proxy refuses private addresses unless the image host is one the widget already requests.
-Reference poster and artwork images by the same cluster-local service URL as the widget's API calls, so Dynacat
-fetches and caches them server-side and no key reaches the browser. Sonarr and Radarr `/MediaCover` paths redirect to
-login even with `?apikey=`; use `/api/v3/mediacover/<id>/poster-250.jpg?apikey=...` instead.
+Never write a credential into a literal `<img src>`. Dynacat rewrites custom API image sources to its cache, but it
+copies the original URL into a `data-fallback-src` attribute that reaches the browser. Pass any authenticated image
+URL through `secureImageURL` instead, for example
+`secureImageURL (printf "http://sonarr.default.svc.cluster.local:8989/api/v3/mediacover/%d/poster-250.jpg?apikey=%s" ...)`.
+It returns a relative cache path, so the URL and its key stay server-side. Sonarr and Radarr `/MediaCover` paths
+redirect to login even with `?apikey=`; use the `/api/v3/mediacover/` form. Public image URLs, such as TMDB
+posters, may stay as literal sources. A literal source on a private host loads only when that host is one the widget
+already requests.
 
 ## Retirement Safety
 
