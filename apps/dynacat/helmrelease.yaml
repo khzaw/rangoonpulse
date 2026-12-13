@@ -686,12 +686,19 @@ spec:
                                 limit: 30
                                 collapse-after: 9
                               - type: rss
-                                title: Planet Emacs
+                                title: Emacs
                                 limit: 30
                                 collapse-after: 9
-                                cache: 1h
+                                cache: 2h
                                 feeds:
-                                  - url: https://planet.emacslife.com/atom.xml
+                                  - url: https://emacsredux.com/atom.xml
+                                    title: Emacs Redux
+                                  - url: https://protesilaos.com/codelog.xml
+                                    title: Protesilaos
+                                  - url: https://karthinks.com/index.xml
+                                    title: Karthinks
+                                  - url: https://www.masteringemacs.org/feed
+                                    title: Mastering Emacs
                               - type: rss
                                 title: Apple
                                 limit: 30
@@ -1977,6 +1984,180 @@ spec:
                         cache: 1m
                         update-interval: 1m
                         sites: *media-stack-sites
+              - name: Feeds
+                width: wide
+                desktop-navigation-width: wide
+                key-bind: f
+                dynamic-updates: true
+                columns:
+                  - size: small
+                    widgets:
+                      - type: lobsters
+                        title: Lobsters · Emacs & Lisp
+                        title-url: https://lobste.rs/t/emacs,lisp
+                        tags:
+                          - emacs
+                          - lisp
+                        limit: 25
+                        collapse-after: 10
+                        cache: 1h
+                        update-interval: 1h
+                      - type: lobsters
+                        title: Lobsters · Ops & Networks
+                        title-url: https://lobste.rs/t/devops,networking,distributed
+                        tags:
+                          - devops
+                          - networking
+                          - distributed
+                        limit: 25
+                        collapse-after: 10
+                        cache: 1h
+                        update-interval: 1h
+
+                  - size: full
+                    widgets:
+                      - type: videos
+                        title: Videos
+                        style: grid-cards
+                        limit: 24
+                        collapse-after-rows: 2
+                        cache: 2h
+                        update-interval: 2h
+                        channels:
+                          - UCR-DXc1voovS8nhAvccRZhg # Jeff Geerling
+                          - UCOk-gHyjcWZNj3Br4oxwh0A # Techno Tim
+                          - UCHkYOD-3fZbuGhwsADBd9ZQ # Lawrence Systems
+                          - UCv6J_jJa8GJqFwQNgNrMuww # ServeTheHome
+                          - UCfz8x0lVzJpb_dgWm9kPVrw # DevOps & AI Toolkit
+                          - UCAiiOTio8Yu69c3XnR7nQBQ # System Crafters
+                          - UC0uTPqBCFIpZxlz_Lv1tk_g # Protesilaos
+                          - UCsBjURrPoezykLs9EqgamOA # Fireship
+                          - UC8ENHE5xdFSwx71u3fDH5Xw # ThePrimeagen
+
+                      - type: group
+                        define: &feed
+                          type: rss
+                          limit: 40
+                          collapse-after: 15
+                          cache: 1h
+                          update-interval: 1h
+                        widgets:
+                          - title: Engineering
+                            <<: *feed
+                            feeds:
+                              - url: https://newsletter.pragmaticengineer.com/feed
+                                title: Pragmatic Engineer
+                              - url: https://simonwillison.net/atom/everything/
+                                title: Simon Willison
+                              - url: https://jvns.ca/atom.xml
+                                title: Julia Evans
+                              - url: https://martinfowler.com/feed.atom
+                                title: Martin Fowler
+                              - url: https://blog.bytebytego.com/feed
+                                title: ByteByteGo
+                              - url: https://fly.io/blog/feed.xml
+                                title: Fly.io
+                              - url: https://blog.cloudflare.com/rss/
+                                title: Cloudflare
+                          - title: Cloud Native
+                            <<: *feed
+                            feeds:
+                              - url: https://kubernetes.io/feed.xml
+                                title: Kubernetes
+                              - url: https://fluxcd.io/blog/index.xml
+                                title: Flux
+                              - url: https://www.cncf.io/feed/
+                                title: CNCF
+                              - url: https://tailscale.com/blog/index.xml
+                                title: Tailscale
+                          - title: Homelab
+                            <<: *feed
+                            feeds:
+                              - url: https://selfh.st/rss/
+                                title: selfh.st
+                              - url: https://www.jeffgeerling.com/blog.xml
+                                title: Jeff Geerling
+                              - url: https://www.servethehome.com/feed/
+                                title: ServeTheHome
+                          - title: Emacs
+                            <<: *feed
+                            feeds:
+                              - url: https://systemcrafters.net/rss/news.xml
+                                title: System Crafters
+                              - url: https://emacsredux.com/atom.xml
+                                title: Emacs Redux
+                              - url: https://protesilaos.com/codelog.xml
+                                title: Protesilaos
+                              - url: https://karthinks.com/index.xml
+                                title: Karthinks
+                              - url: https://www.masteringemacs.org/feed
+                                title: Mastering Emacs
+                          - title: Apple
+                            <<: *feed
+                            feeds:
+                              - url: https://feeds.macrumors.com/MacRumors-All
+                                title: MacRumors
+                              - url: https://9to5mac.com/feed/
+                                title: 9to5Mac
+                              - url: https://sixcolors.com/feed/
+                                title: Six Colors
+                              - url: https://daringfireball.net/feeds/main
+                                title: Daring Fireball
+                          - title: Tech
+                            <<: *feed
+                            feeds:
+                              - url: https://feeds.arstechnica.com/arstechnica/index
+                                title: Ars Technica
+                              - url: https://www.theverge.com/rss/index.xml
+                                title: The Verge
+                              - url: https://lwn.net/headlines/rss
+                                title: LWN
+
+                      - type: group
+                        define: &reddit-week
+                          type: reddit
+                          style: horizontal-cards
+                          show-thumbnails: true
+                          sort-by: top
+                          top-period: week
+                          limit: 15
+                          cache: 6h
+                          update-interval: 6h
+                        widgets:
+                          - subreddit: macsetups
+                            <<: *reddit-week
+                          - subreddit: battlestations
+                            <<: *reddit-week
+                          - subreddit: ErgoMechKeyboards
+                            <<: *reddit-week
+                          - subreddit: iPhoneDuo
+                            <<: *reddit-week
+
+                  - size: small
+                    widgets:
+                      - type: group
+                        define: &reddit-week-text
+                          type: reddit
+                          sort-by: top
+                          top-period: week
+                          show-flairs: true
+                          limit: 20
+                          collapse-after: 10
+                          cache: 6h
+                          update-interval: 6h
+                        widgets:
+                          - subreddit: emacs
+                            <<: *reddit-week-text
+                          - subreddit: selfhosted
+                            <<: *reddit-week-text
+                          - subreddit: apple
+                            <<: *reddit-week-text
+                      - type: group
+                        widgets:
+                          - subreddit: cscareerquestions
+                            <<: *reddit-week-text
+                          - subreddit: leetcode
+                            <<: *reddit-week-text
       assets:
         enabled: true
         data:

@@ -37,6 +37,8 @@ The dashboard runs on the ARM64 utility node, `talos-uua-g6r`, with the multiarc
   download queue with progress, recently added items, two-week airing and 90-day movie poster grids, recent imports,
   Seerr requests, wanted episodes, wanted subtitles, media volume usage, Prowlarr indexers, and the media stack
   monitors.
+- **Feeds** (`d f`): Lobsters by tag, recent videos from homelab, Emacs, and engineering channels, tabbed RSS
+  (engineering, cloud native, homelab, Emacs, Apple, tech news), and each subreddit's top posts of the week.
 
 ## Live updates and widget behavior
 
@@ -49,7 +51,10 @@ The dashboard runs on the ARM64 utility node, `talos-uua-g6r`, with the multiarc
   series with a distinct `k` label, combined with `or` and read in the template with gjson queries such as
   `data.result.#(metric.k=="cpu").value.1`. Health reuses the same widget through the `homelab-pulse` YAML anchor.
 - Reddit widgets use Dynacat's native signed-out flow; no Reddit app credential is configured. Reddit rate-limits
-  per IP, so keep each subreddit widget at a 30-minute cache. A widget keeps its last posts while rate-limited.
+  per IP, so keep Home's subreddit widgets at a 30-minute cache and Feeds' weekly top lists at six hours. A widget
+  keeps its last posts while rate-limited.
+- RSS fetches time out after five seconds. Prefer an author's own feed over an aggregator that is slow to respond;
+  Planet Emacslife regularly exceeds the limit.
 - The theme stays monochrome. Color marks exceptions only: amber for warnings, red for failures.
   `user.css` holds the density overrides and the small `rp-*` classes the custom API templates use.
 
@@ -134,7 +139,7 @@ curl -fsS https://rangoonpulse.khzaw.dev/api/healthz
 curl -I https://rangoonpulse.khzaw.dev/
 ```
 
-Also open Home, Health, and Media in the browser and inspect the live event stream. The health endpoint alone is
+Also open Home, Health, Media, and Feeds in the browser and inspect the live event stream. The health endpoint alone is
 insufficient: Dynacat can also expose it during its first-run setup screen. Verify actual configured pages and widgets.
 
 Upstream references: [3.0.0 release](https://github.com/Panonim/dynacat/releases/tag/3.0.0),
