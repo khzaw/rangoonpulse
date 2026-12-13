@@ -222,7 +222,7 @@ spec:
                   memory: "768Mi"
                 limits:
                   cpu: "1000m"
-                  memory: "2Gi"
+                  memory: "4Gi"
       ingress:
         main:
           enabled: true
