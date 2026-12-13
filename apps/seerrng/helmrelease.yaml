@@ -61,11 +61,11 @@ spec:
               # and cross-media metadata bursts. Resource Advisor treats this
               # request as the floor.
               requests:
-                cpu: "100m"
-                memory: "576Mi"
+                cpu: "125m"
+                memory: "720Mi"
               limits:
-                cpu: "2000m"
-                memory: "1152Mi"
+                cpu: "2500m"
+                memory: "1387Mi"
             probes:
               startup:
                 enabled: true
