@@ -25,9 +25,9 @@ The dashboard runs on the ARM64 utility node, `talos-uua-g6r`, with the multiarc
 ## Pages
 
 - **Home** (`d h`): search with service/monitor lookup and bangs, the cluster pulse strip, clocks, a Sonarr/Radarr
-  release calendar, weather, Daily Focus, LeetCode daily and contests, the week's episodes, reading cards, tabbed
-  Reddit, grouped service links, Hacker News/Lobsters/Emacs/Apple feeds, Now Playing, markets and FX, node stats,
-  library counters, and recent `khzaw/rangoonpulse` activity.
+  release calendar, weather, Daily Focus, the week's episodes, reading cards, tabbed Reddit, grouped service links,
+  Hacker News/Lobsters/Emacs/Apple feeds, Now Playing, markets and FX, node stats, library counters, and recent
+  `khzaw/rangoonpulse` activity.
 - **Health** (`d o`): the pulse strip; per-node stats; power and monthly cost by device; the latest speedtest;
   soonest certificate expiries; every Gatus endpoint as a matrix grouped like Gatus, with failures listed first;
   firing Prometheus alerts; Flux readiness by kind; PVC usage; top pods by CPU and memory; 24-hour restarts;

@@ -355,42 +355,6 @@ spec:
                         collapse-after: 5
 
                       - type: custom-api
-                        title: LeetCode
-                        title-url: https://leetcode.com/problemset/
-                        cache: 1h
-                        update-interval: 1h
-                        url: https://leetcode.com/graphql
-                        method: POST
-                        body-type: json
-                        headers:
-                          Content-Type: application/json
-                          Referer: https://leetcode.com
-                        body:
-                          query: "query { activeDailyCodingChallengeQuestion { date link question { title difficulty acRate questionFrontendId topicTags { name } } } upcomingContests { title titleSlug startTime duration } }"
-                        template: |
-                          {{`{{ $d := .JSON.Get "data.activeDailyCodingChallengeQuestion" }}
-                          {{ $diff := $d.String "question.difficulty" }}
-                          <div class="rp-label">Daily · {{ $d.String "date" }}</div>
-                          <a class="size-h4 color-highlight block text-truncate-2-lines" href="https://leetcode.com{{ $d.String "link" }}" target="_blank" rel="noreferrer">{{ $d.String "question.questionFrontendId" }}. {{ $d.String "question.title" }}</a>
-                          <ul class="list-horizontal-text size-h6 margin-top-3">
-                            <li class="{{ if eq $diff "Hard" }}color-negative{{ else if eq $diff "Medium" }}rp-amber{{ else }}color-highlight{{ end }}">{{ $diff }}</li>
-                            <li>{{ printf "%.0f" ($d.Float "question.acRate") }}% AC</li>
-                          </ul>
-                          <div class="rp-chips margin-top-5">{{ range $d.Array "question.topicTags" }}<span class="rp-chip">{{ .String "name" }}</span>{{ end }}</div>
-                          {{ $contests := .JSON.Array "data.upcomingContests" }}
-                          {{ if gt (len $contests) 0 }}
-                          <div class="rp-label margin-top-10">Contests</div>
-                          <ul class="list list-gap-4">
-                            {{ range $contests }}
-                            <li class="flex justify-between gap-10 size-h6">
-                              <a class="color-highlight text-truncate" href="https://leetcode.com/contest/{{ .String "titleSlug" }}/" target="_blank" rel="noreferrer">{{ .String "title" }}</a>
-                              <span class="shrink-0" {{ .String "startTime" | parseTime "unix" | toRelativeTime }}></span>
-                            </li>
-                            {{ end }}
-                          </ul>
-                          {{ end }}`}}
-
-                      - type: custom-api
                         title: Up Next
                         title-url: https://sonarr.${BASE_DOMAIN}/calendar
                         cache: 15m
@@ -2205,16 +2169,6 @@ spec:
             .rp-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             .rp-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
             .rp-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-
-            .rp-chips { display: flex; flex-wrap: wrap; gap: 4px; }
-            .rp-chip {
-              font-size: var(--font-size-h6);
-              padding: 0 6px;
-              border: 1px solid var(--color-separator);
-              border-radius: 3px;
-              color: var(--color-text-base);
-              white-space: nowrap;
-            }
 
             .rp-dot {
               display: inline-block;
