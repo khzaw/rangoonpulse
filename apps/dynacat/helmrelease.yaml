@@ -836,324 +836,664 @@ spec:
                         issues-limit: 2
                         commits-limit: 8
               - name: Health
+                width: wide
+                desktop-navigation-width: wide
+                key-bind: o
                 dynamic-updates: true
+                head-widgets:
+                  - *homelab-pulse
+
                 columns:
+                  - size: small
+                    widgets:
+                      - type: server-stats
+                        title: Nodes
+                        title-url: https://grafana.${BASE_DOMAIN}
+                        servers:
+                          - type: node-exporter
+                            name: MiniPC
+                            url: http://${PRIMARY_NODE_IP}:9100
+                            hide-swap: true
+                            cpu-temp-sensor: coretemp_package_id_0
+                            hide-mountpoints-by-default: true
+                            mountpoints:
+                              "/var":
+                                hide: false
+                                name: var
+                          - type: node-exporter
+                            name: Raspberry Pi
+                            url: http://${UTILITY_NODE_IP}:9100
+                            hide-swap: true
+                            hide-mountpoints-by-default: true
+                            mountpoints:
+                              "/var":
+                                hide: false
+                                name: var
+
+                      - type: custom-api
+                        title: Power
+                        title-url: https://grafana.${BASE_DOMAIN}
+                        cache: 2m
+                        update-interval: 2m
+                        url: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query
+                        parameters:
+                          query: >-
+                            label_replace(homelab:node_estimated_power_watts, "k", "w", "", "")
+                            or label_replace(homelab:node_estimated_cost_sgd_per_hour * 24 * 30, "k", "m", "", "")
+                            or label_replace(homelab:singapore_household_tariff_sgd_per_kwh, "k", "tariff", "", "")
+                        template: |
+                          {{`{{ $r := .JSON }}
+                          {{ $total := 0.0 }}{{ $cost := 0.0 }}
+                          {{ range $r.Array "data.result.#(metric.k==\"w\")#" }}{{ $total = add $total (.Float "value.1") }}{{ end }}
+                          {{ range $r.Array "data.result.#(metric.k==\"m\")#" }}{{ $cost = add $cost (.Float "value.1") }}{{ end }}
+                          <div class="rp-grid rp-grid-3 margin-bottom-10">
+                            <div><div class="rp-num">{{ printf "%.0f" $total }}<span class="rp-unit">W</span></div><div class="rp-label">Now</div></div>
+                            <div><div class="rp-num">{{ printf "%.1f" (div (mul $total 24) 1000) }}<span class="rp-unit">kWh</span></div><div class="rp-label">Per day</div></div>
+                            <div><div class="rp-num">{{ printf "%.0f" $cost }}<span class="rp-unit">SGD</span></div><div class="rp-label">Per month</div></div>
+                          </div>
+                          <table class="rp-table">
+                            {{ range $r.Array "data.result.#(metric.k==\"w\")#" }}
+                            {{ $node := .String "metric.node" }}
+                            {{ $w := .Float "value.1" }}
+                            {{ $m := $r.Float (concat "data.result.#(metric.k==\"m\")#|#(metric.node==\"" $node "\").value.1") }}
+                            <tr>
+                              <td class="color-highlight">{{ if eq $node "${PRIMARY_NODE_NAME}" }}MiniPC{{ else if eq $node "${UTILITY_NODE_NAME}" }}Raspberry Pi{{ else if eq $node "truenas" }}TrueNAS{{ else if eq $node "iris" }}Iris{{ else }}{{ $node }}{{ end }}</td>
+                              <td style="width: 45%"><div class="rp-meter" style="margin-top: 0"><div style="width: {{ printf "%.0f" (mul (div $w $total) 100) }}%"></div></div></td>
+                              <td class="text-right">{{ printf "%.1f" $w }} W</td>
+                              <td class="text-right rp-muted">{{ printf "%.1f" $m }}</td>
+                            </tr>
+                            {{ end }}
+                          </table>
+                          <div class="size-h6 rp-muted margin-top-5">Tariff {{ printf "%.4f" ($r.Float "data.result.#(metric.k==\"tariff\").value.1") }} SGD/kWh · cost in SGD/month</div>`}}
+
+                      - type: custom-api
+                        title: Internet
+                        title-url: https://speedtest.${BASE_DOMAIN}
+                        cache: 10m
+                        update-interval: 10m
+                        url: http://speedtest.default.svc.cluster.local/api/speedtest/latest
+                        headers:
+                          Accept: application/json
+                        template: |
+                          {{`{{ $d := .JSON.Get "data" }}
+                          <div class="rp-grid rp-grid-3">
+                            <div><div class="rp-num">{{ printf "%.0f" ($d.Float "download") }}</div><div class="rp-label">Down Mbps</div></div>
+                            <div><div class="rp-num">{{ printf "%.0f" ($d.Float "upload") }}</div><div class="rp-label">Up Mbps</div></div>
+                            <div><div class="rp-num">{{ printf "%.0f" ($d.Float "ping") }}</div><div class="rp-label">Ping ms</div></div>
+                          </div>
+                          <div class="size-h6 rp-muted margin-top-10 text-truncate">{{ if $d.Bool "failed" }}<span class="color-negative">Last test failed</span> · {{ end }}{{ $d.String "server_name" }} · <span {{ $d.String "created_at" | parseTime "RFC3339" | toRelativeTime }}></span> ago</div>`}}
+
+                      - type: custom-api
+                        title: Certificates
+                        cache: 1h
+                        update-interval: 1h
+                        url: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query
+                        parameters:
+                          query: sort(bottomk(8, (certmanager_certificate_expiration_timestamp_seconds - time()) / 86400))
+                        template: |
+                          {{`<table class="rp-table">
+                            {{ range .JSON.Array "data.result" }}
+                            {{ $days := .Float "value.1" }}
+                            <tr>
+                              <td class="color-highlight text-truncate" style="max-width: 0; width: 100%">{{ .String "metric.name" | trimSuffix "-tls" }}</td>
+                              <td class="text-right {{ if lt $days 7.0 }}color-negative{{ else if lt $days 14.0 }}rp-amber{{ end }}">{{ printf "%.0f" $days }}d</td>
+                            </tr>
+                            {{ end }}
+                          </table>`}}
+
                   - size: full
                     widgets:
-                      - type: monitor
-                        show-history: true
-                        title: Service Health
+                      - type: custom-api
+                        title: Checks
+                        title-url: https://gatus.${BASE_DOMAIN}
                         cache: 1m
                         update-interval: 1m
-                        style: compact
-                        sites:
-                          - title: Gatus
-                            url: https://gatus.${BASE_DOMAIN}
-                            check-url: http://gatus.default.svc.cluster.local:8080/health
-                            icon: di:gatus
-                          - title: Dynacat
-                            url: https://rangoonpulse.${BASE_DOMAIN}
-                            check-url: http://dynacat.default.svc.cluster.local:8080/api/healthz
-                            icon: mdi:cat
-                          - title: Docs
-                            url: https://rangoonpulse.${BASE_DOMAIN}/docs/
-                            check-url: http://docs.default.svc.cluster.local:8080/healthz
-                            icon: mdi:book-open-variant
-                          - title: Iris Gateway
-                            url: https://iris.${BASE_DOMAIN}
-                            check-url: http://${IRIS_MAC_MINI_IP}:18789/healthz
-                            icon: mdi:robot-outline
-                          - title: Iris API Readiness
-                            url: https://grafana.${BASE_DOMAIN}/d/iris-overview
-                            check-url: http://${IRIS_MAC_MINI_IP}:9101/healthz/openclaw
-                            icon: mdi:apple
-                          - title: Hermes Gateway
-                            url: https://athena.${BASE_DOMAIN}
-                            check-url: http://${IRIS_MAC_MINI_IP}:9101/healthz/hermes-gateway
-                            icon: mdi:message-processing-outline
-                          - title: Hermes Dashboard
-                            url: https://athena.${BASE_DOMAIN}
-                            check-url: http://${IRIS_MAC_MINI_IP}:9119/api/health
-                            icon: mdi:monitor-dashboard
-                          - title: Hermes Readiness
-                            url: https://athena.${BASE_DOMAIN}
-                            check-url: http://${IRIS_MAC_MINI_IP}:9101/healthz/hermes
-                            icon: mdi:heart-pulse
-                          - title: Operator Cockpit
-                            url: https://controlpanel.${BASE_DOMAIN}
-                            check-url: http://exposure-control.default.svc.cluster.local:8080/healthz
-                            icon: mdi:cloud-lock-outline
-                          - title: AdGuard
-                            url: https://adguard.${BASE_DOMAIN}
-                            check-url: http://adguard-main.default.svc.cluster.local/login.html
-                            icon: di:adguard-home
-                          - title: AdGuard 2
-                            url: https://adguard2.${BASE_DOMAIN}
-                            check-url: http://adguard-secondary-main.default.svc.cluster.local/login.html
-                            icon: di:adguard-home
-                          - title: Tuning
-                            url: https://controlpanel.${BASE_DOMAIN}#tuning
-                            check-url: http://resource-advisor-exporter.monitoring.svc.cluster.local:8081/healthz
-                            icon: mdi:tune
-                          - title: Tracerr
-                            url: https://tracerr.${BASE_DOMAIN}
-                            check-url: http://tracerr.default.svc.cluster.local:3000
-                            icon: mdi:graph-box
-                          - title: ChartsDB
-                            url: https://chartsdb.${BASE_DOMAIN}
-                            check-url: http://chartsdb.default.svc.cluster.local
-                            icon: mdi:database-outline
-                          - title: BentoPDF
-                            url: https://bento.${BASE_DOMAIN}
-                            check-url: http://bentopdf.default.svc.cluster.local:8080
-                            icon: mdi:file-pdf-box
-                          - title: Miniflux
-                            url: https://rss.${BASE_DOMAIN}
-                            check-url: http://miniflux.default.svc.cluster.local:8080/healthcheck
-                            icon: mdi:rss
-                          - title: Norish
-                            url: https://recipes.${BASE_DOMAIN}
-                            check-url: http://norish.default.svc.cluster.local:3000/api/v1/health/ready
-                            icon: mdi:chef-hat
-                          - title: Diagrams
-                            url: https://diagrams.${BASE_DOMAIN}
-                            check-url: http://kroki.default.svc.cluster.local:8000
-                            icon: mdi:vector-polyline
-                          - title: Immich
-                            url: https://photos.${BASE_DOMAIN}
-                            check-url: http://immich-server.default.svc.cluster.local:2283/server-info/ping
-                            icon: di:immich
-                          - title: BookOrbit
-                            url: https://bookorbit.${BASE_DOMAIN}
-                            check-url: http://bookorbit.default.svc.cluster.local:3000/api/v1/health
-                            icon: mdi:book-open-page-variant
-                          - title: RomM
-                            url: https://roms.${BASE_DOMAIN}
-                            check-url: http://romm.default.svc.cluster.local:8080/api/heartbeat
-                            icon: mdi:gamepad-variant
-                          - title: Shelfmark
-                            url: https://shelfmark.${BASE_DOMAIN}
-                            check-url: http://shelfmark.default.svc.cluster.local:8084/api/health
-                            icon: mdi:bookshelf
-                          - title: Anki
-                            url: https://anki.${BASE_DOMAIN}
-                            check-url: http://anki-server.default.svc.cluster.local:8080
-                            icon: mdi:cards-outline
-                            alt-status-codes:
-                              - 404
-                          - title: Interview Prep
-                            url: https://itvp.${BASE_DOMAIN}
-                            check-url: http://interview-prep.default.svc.cluster.local:3000/api/health
-                            icon: mdi:head-lightbulb-outline
-                          - title: Retirement
-                            url: https://retirement.${BASE_DOMAIN}
-                            check-url: http://retirement.default.svc.cluster.local:8080/health
-                            icon: mdi:chart-areaspline
-                          - title: 75 Soft
-                            url: https://seventyfivesoft.${ERICAKNIGHT_DOMAIN}
-                            check-url: http://seventyfivesoft.default.svc.cluster.local:8080/healthz
-                            icon: mdi:heart-pulse
-                          - title: LiveSync
-                            url: https://livesync.${BASE_DOMAIN}
-                            check-url: http://obsidian-livesync.default.svc.cluster.local:5984
-                            icon: mdi:notebook-sync-outline
-                          - title: Jellyfin
-                            url: https://jellyfin.${BASE_DOMAIN}
-                            check-url: http://jellyfin.default.svc.cluster.local:8096
-                            icon: di:jellyfin
-                          - title: Nodecast TV
-                            url: https://tv.${BASE_DOMAIN}
-                            check-url: http://nodecast-tv.default.svc.cluster.local:3000
-                            icon: mdi:television-classic
-                          - title: SponsorBlock TV
-                            url: https://sponsorblocktv.${BASE_DOMAIN}
-                            check-url: http://isponsorblock-tv.default.svc.cluster.local:8080
-                            icon: mdi:skip-forward-outline
-                          - title: Profilarr
-                            url: https://profilarr.${BASE_DOMAIN}
-                            check-url: http://profilarr.default.svc.cluster.local:6868
-                            icon: mdi:format-list-bulleted
-                          - title: Subarr
-                            url: https://subarr.${BASE_DOMAIN}
-                            check-url: http://subarr.default.svc.cluster.local:9922/api/health
-                            icon: mdi:subtitles
-                          - title: Comicarr
-                            url: https://comicarr.${BASE_DOMAIN}
-                            check-url: http://comicarr.default.svc.cluster.local:8090/api/health
-                            icon: mdi:book-multiple-outline
-                          - title: autobrr
-                            url: https://autobrr.${BASE_DOMAIN}
-                            check-url: http://autobrr.default.svc.cluster.local:7474
-                            icon: mdi:autorenew
-                          - title: Grafana
-                            url: https://grafana.${BASE_DOMAIN}
-                            check-url: http://kube-prometheus-stack-grafana.monitoring.svc.cluster.local/api/health
-                            icon: di:grafana
-                          - title: Flux UI
-                            url: https://fluxui.${BASE_DOMAIN}
-                            check-url: http://flux-operator.flux-system.svc.cluster.local:9080
-                            icon: di:flux
-                          - title: Vaultwarden
-                            url: https://passwords.${BASE_DOMAIN}
-                            check-url: http://vaultwarden.default.svc.cluster.local
-                            icon: di:vaultwarden
-                          - title: Speedtest
-                            url: https://speedtest.${BASE_DOMAIN}
-                            check-url: http://speedtest.default.svc.cluster.local
-                            icon: mdi:speedometer
-                          - title: Router
-                            url: https://router.${BASE_DOMAIN}
-                            check-url: https://router.${BASE_DOMAIN}
-                            icon: mdi:router-network
-                          - title: TrueNAS
-                            url: https://nas.${BASE_DOMAIN}
-                            check-url: http://nas-lan.default.svc.cluster.local/ui/
-                            icon: di:truenas
-                      - type: monitor
-                        show-history: true
-                        title: Bookmark Status (UP/OK)
-                        cache: 1m
-                        update-interval: 1m
-                        style: compact
-                        sites:
-                          - title: Jellyfin
-                            url: https://jellyfin.${BASE_DOMAIN}
-                            check-url: http://jellyfin.default.svc.cluster.local:8096
-                            icon: di:jellyfin
-                          - title: SeerrNG
-                            url: https://seerr.${BASE_DOMAIN}
-                            check-url: http://seerrng.default.svc.cluster.local:5055/api/v1/status
-                            icon: di:seerr
-                          - title: BookOrbit
-                            url: https://bookorbit.${BASE_DOMAIN}
-                            check-url: http://bookorbit.default.svc.cluster.local:3000/api/v1/health
-                            icon: mdi:book-open-page-variant
-                          - title: RomM
-                            url: https://roms.${BASE_DOMAIN}
-                            check-url: http://romm.default.svc.cluster.local:8080/api/heartbeat
-                            icon: mdi:gamepad-variant
-                          - title: Shelfmark
-                            url: https://shelfmark.${BASE_DOMAIN}
-                            check-url: http://shelfmark.default.svc.cluster.local:8084/api/health
-                            icon: mdi:bookshelf
-                          - title: Comicarr
-                            url: https://comicarr.${BASE_DOMAIN}
-                            check-url: http://comicarr.default.svc.cluster.local:8090/api/health
-                            icon: mdi:book-multiple-outline
-                          - title: Anki
-                            url: https://anki.${BASE_DOMAIN}
-                            check-url: http://anki-server.default.svc.cluster.local:8080
-                            icon: mdi:cards-outline
-                            alt-status-codes:
-                              - 404
-                          - title: Interview Prep
-                            url: https://itvp.${BASE_DOMAIN}
-                            check-url: http://interview-prep.default.svc.cluster.local:3000/api/health
-                            icon: mdi:head-lightbulb-outline
-                          - title: Retirement
-                            url: https://retirement.${BASE_DOMAIN}
-                            check-url: http://retirement.default.svc.cluster.local:8080/health
-                            icon: mdi:chart-areaspline
-                          - title: 75 Soft
-                            url: https://seventyfivesoft.${ERICAKNIGHT_DOMAIN}
-                            check-url: http://seventyfivesoft.default.svc.cluster.local:8080/healthz
-                            icon: mdi:heart-pulse
-                          - title: LiveSync
-                            url: https://livesync.${BASE_DOMAIN}
-                            check-url: http://obsidian-livesync.default.svc.cluster.local:5984
-                            icon: mdi:notebook-sync-outline
-                          - title: Actual Budget
-                            url: https://actual.${BASE_DOMAIN}
-                            check-url: http://actualbudget.default.svc.cluster.local:5006
-                            icon: di:actual-budget
-                          - title: BentoPDF
-                            url: https://bento.${BASE_DOMAIN}
-                            check-url: http://bentopdf.default.svc.cluster.local:8080
-                            icon: mdi:file-pdf-box
-                          - title: Operator Cockpit
-                            url: https://controlpanel.${BASE_DOMAIN}
-                            check-url: http://exposure-control.default.svc.cluster.local:8080/healthz
-                            icon: mdi:cloud-lock-outline
-                          - title: AdGuard
-                            url: https://adguard.${BASE_DOMAIN}
-                            check-url: http://adguard-main.default.svc.cluster.local/login.html
-                            icon: di:adguard-home
-                          - title: AdGuard 2
-                            url: https://adguard2.${BASE_DOMAIN}
-                            check-url: http://adguard-secondary-main.default.svc.cluster.local/login.html
-                            icon: di:adguard-home
-                          - title: Tuning
-                            url: https://controlpanel.${BASE_DOMAIN}#tuning
-                            check-url: http://resource-advisor-exporter.monitoring.svc.cluster.local:8081/healthz
-                            icon: mdi:tune
-                          - title: Transmission
-                            url: https://torrent.${BASE_DOMAIN}
-                            check-url: http://transmission-main.default.svc.cluster.local:9091/transmission/web/
-                            icon: di:transmission
-                          - title: Transmission VPN
-                            url: https://torrent-vpn.${BASE_DOMAIN}
-                            check-url: http://transmission-vpn-ui.default.svc.cluster.local:3000/api/health
-                            icon: mdi:shield-link-variant
-                          - title: Router
-                            url: https://router.${BASE_DOMAIN}
-                            check-url: https://router.${BASE_DOMAIN}
-                            icon: mdi:router-network
-                          - title: TrueNAS
-                            url: https://nas.${BASE_DOMAIN}
-                            check-url: http://nas-lan.default.svc.cluster.local/ui/
-                            icon: di:truenas
-                      - type: monitor
-                        show-history: true
-                        title: Arr and Download Health
-                        cache: 1m
-                        update-interval: 1m
-                        style: compact
-                        sites:
-                          - title: Sonarr
-                            url: https://sonarr.${BASE_DOMAIN}
-                            check-url: http://sonarr.default.svc.cluster.local:8989
-                            icon: di:sonarr
-                          - title: Radarr
-                            url: https://radarr.${BASE_DOMAIN}
-                            check-url: http://radarr.default.svc.cluster.local:7878
-                            icon: di:radarr
-                          - title: Prowlarr
-                            url: https://prowlarr.${BASE_DOMAIN}
-                            check-url: http://prowlarr.default.svc.cluster.local:9696
-                            icon: di:prowlarr
-                          - title: Jackett
-                            url: https://jackett.${BASE_DOMAIN}
-                            check-url: http://jackett.default.svc.cluster.local:9117/health
-                            icon: mdi:magnify-scan
-                          - title: Bazarr
-                            url: https://bazarr.${BASE_DOMAIN}
-                            check-url: http://bazarr.default.svc.cluster.local:6767
-                            icon: di:bazarr
-                          - title: Subarr
-                            url: https://subarr.${BASE_DOMAIN}
-                            check-url: http://subarr.default.svc.cluster.local:9922/api/health
-                            icon: mdi:subtitles
-                          - title: Comicarr
-                            url: https://comicarr.${BASE_DOMAIN}
-                            check-url: http://comicarr.default.svc.cluster.local:8090/api/health
-                            icon: mdi:book-multiple-outline
-                          - title: SeerrNG
-                            url: https://seerr.${BASE_DOMAIN}
-                            check-url: http://seerrng.default.svc.cluster.local:5055/api/v1/status
-                            icon: di:seerr
-                          - title: Transmission
-                            url: https://torrent.${BASE_DOMAIN}
-                            check-url: http://transmission-main.default.svc.cluster.local:9091/transmission/web/
-                            icon: di:transmission
-                          - title: Transmission VPN
-                            url: https://torrent-vpn.${BASE_DOMAIN}
-                            check-url: http://transmission-vpn-ui.default.svc.cluster.local:3000/api/health
-                            icon: mdi:shield-link-variant
-                          - title: SABnzbd
-                            url: https://sabnzbd.${BASE_DOMAIN}
-                            check-url: http://sabnzbd.default.svc.cluster.local:8080
-                            icon: di:sabnzbd
+                        url: http://gatus.default.svc.cluster.local:8080/api/v1/endpoints/statuses?page=1&pageSize=1
+                        template: |
+                          {{`{{ $eps := .JSON.Array "" }}
+                          {{ $failing := 0 }}
+                          {{ range $eps }}{{ if and (gt (len (.Array "results")) 0) (not (.Bool "results.0.success")) }}{{ $failing = add $failing 1 }}{{ end }}{{ end }}
+                          {{ if gt $failing 0 }}
+                          <ul class="list list-gap-4 margin-bottom-10">
+                            {{ range $eps }}
+                            {{ if and (gt (len (.Array "results")) 0) (not (.Bool "results.0.success")) }}
+                            <li class="rp-row size-h5">
+                              <span class="rp-dot bad"></span>
+                              <a class="color-negative shrink-0" href="https://gatus.${BASE_DOMAIN}/endpoints/{{ .String "key" }}" target="_blank" rel="noreferrer">{{ .String "name" }}</a>
+                              <span class="size-h6 rp-muted text-truncate grow">{{ .String "group" }} · {{ if .Exists "results.0.errors.0" }}{{ .String "results.0.errors.0" }}{{ else }}{{ .String "results.0.conditionResults.#(success==false).condition" }}{{ end }}</span>
+                            </li>
+                            {{ end }}
+                            {{ end }}
+                          </ul>
+                          {{ end }}
+                          <div class="rp-checks">
+                            {{ $prev := "" }}
+                            {{ range $i, $e := $eps }}
+                            {{ $g := $e.String "group" }}
+                            {{ if or (eq $i 0) (ne $g $prev) }}
+                            {{ if ne $i 0 }}</div></div>{{ end }}
+                            <div class="rp-check-group"><div class="rp-label">{{ $g }}</div><div class="rp-check-items">
+                            {{ $prev = $g }}
+                            {{ end }}
+                            {{ $has := gt (len ($e.Array "results")) 0 }}
+                            {{ $ok := $e.Bool "results.0.success" }}
+                            <a class="rp-check{{ if and $has (not $ok) }} bad{{ end }}" href="https://gatus.${BASE_DOMAIN}/endpoints/{{ $e.String "key" }}" target="_blank" rel="noreferrer" title="{{ $e.String "name" }}">
+                              <span class="rp-dot {{ if not $has }}{{ else if $ok }}ok{{ else }}bad{{ end }}"></span><span class="text-truncate">{{ $e.String "name" }}</span><span class="rp-muted">{{ printf "%.0f" (div ($e.Float "results.0.duration") 1000000) }}ms</span>
+                            </a>
+                            {{ end }}
+                            {{ if gt (len $eps) 0 }}</div></div>{{ end }}
+                          </div>`}}
 
+                      - type: split-column
+                        max-columns: 2
+                        widgets:
+                          - type: custom-api
+                            title: Alerts
+                            title-url: https://grafana.${BASE_DOMAIN}/alerting/list
+                            cache: 1m
+                            update-interval: 1m
+                            url: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/alerts
+                            template: |
+                              {{`{{ $firing := .JSON.Array "data.alerts.#(state==\"firing\")#" }}
+                              {{ $shown := 0 }}
+                              <ul class="list list-gap-8">
+                                {{ range unique "labels.alertname" $firing }}
+                                {{ $name := .String "labels.alertname" }}
+                                {{ if and (ne $name "Watchdog") (ne $name "InfoInhibitor") }}
+                                {{ $shown = add $shown 1 }}
+                                {{ $sev := .String "labels.severity" }}
+                                {{ $count := len ($.JSON.Array (concat "data.alerts.#(labels.alertname==\"" $name "\")#")) }}
+                                <li class="rp-row">
+                                  <span class="rp-dot {{ if eq $sev "critical" }}bad{{ else if eq $sev "warning" }}warn{{ end }}"></span>
+                                  <div class="grow">
+                                    <div class="color-highlight text-truncate size-h5">{{ $name }}{{ if gt $count 1 }} <span class="rp-muted">×{{ $count }}</span>{{ end }}</div>
+                                    <div class="size-h6 rp-muted text-truncate-2-lines">{{ if .Exists "labels.namespace" }}{{ .String "labels.namespace" }} · {{ end }}{{ .String "annotations.summary" }}</div>
+                                  </div>
+                                  <span class="size-h6 shrink-0 rp-muted" {{ .String "activeAt" | parseTime "RFC3339" | toRelativeTime }}></span>
+                                </li>
+                                {{ end }}
+                                {{ end }}
+                              </ul>
+                              {{ if eq $shown 0 }}<div class="size-h6 rp-muted">No alerts firing.</div>{{ end }}`}}
+
+                          - type: custom-api
+                            title: Flux
+                            title-url: https://fluxui.${BASE_DOMAIN}
+                            cache: 2m
+                            update-interval: 2m
+                            url: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query
+                            parameters:
+                              query: >-
+                                label_replace(count by (kind) (flux_resource_info), "k", "total", "", "")
+                                or label_replace(count by (kind) (flux_resource_info{ready="True"}), "k", "ready", "", "")
+                                or label_replace(flux_resource_info{ready!="True"}, "k", "issue", "", "")
+                                or label_replace(flux_resource_info{suspended="True"}, "k", "suspended", "", "")
+                            template: |
+                              {{`{{ $r := .JSON }}
+                              <table class="rp-table">
+                                {{ range sortByString "metric.kind" "asc" ($r.Array "data.result.#(metric.k==\"total\")#") }}
+                                {{ $kind := .String "metric.kind" }}
+                                {{ $total := .Int "value.1" }}
+                                {{ $ready := $r.Int (concat "data.result.#(metric.k==\"ready\")#|#(metric.kind==\"" $kind "\").value.1") }}
+                                <tr>
+                                  <td class="color-highlight">{{ $kind }}</td>
+                                  <td style="width: 40%"><div class="rp-meter{{ if lt $ready $total }} bad{{ end }}" style="margin-top: 0"><div style="width: {{ printf "%.0f" (mul (div (toFloat $ready) (toFloat $total)) 100) }}%"></div></div></td>
+                                  <td class="text-right{{ if lt $ready $total }} color-negative{{ end }}">{{ $ready }}/{{ $total }}</td>
+                                </tr>
+                                {{ end }}
+                              </table>
+                              {{ $issues := $r.Array "data.result.#(metric.k==\"issue\")#" }}
+                              {{ $suspended := $r.Array "data.result.#(metric.k==\"suspended\")#" }}
+                              {{ if or (gt (len $issues) 0) (gt (len $suspended) 0) }}
+                              <ul class="list list-gap-4 margin-top-10">
+                                {{ range $issues }}
+                                <li class="rp-row size-h6"><span class="rp-dot bad"></span><span class="color-highlight text-truncate grow">{{ .String "metric.kind" }}/{{ .String "metric.name" }}</span><span class="rp-muted shrink-0">{{ .String "metric.reason" }}</span></li>
+                                {{ end }}
+                                {{ range $suspended }}
+                                <li class="rp-row size-h6"><span class="rp-dot warn"></span><span class="color-highlight text-truncate grow">{{ .String "metric.kind" }}/{{ .String "metric.name" }}</span><span class="rp-muted shrink-0">suspended</span></li>
+                                {{ end }}
+                              </ul>
+                              {{ else }}
+                              <div class="size-h6 rp-muted margin-top-10">Every Flux object is ready and none are suspended.</div>
+                              {{ end }}`}}
+
+                      - type: custom-api
+                        title: Storage
+                        cache: 5m
+                        update-interval: 5m
+                        url: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query
+                        parameters:
+                          query: topk(16, homelab:pvc_utilization:ratio)
+                        subrequests:
+                          used:
+                            url: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query
+                            parameters:
+                              query: homelab:pvc_used_bytes
+                          capacity:
+                            url: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query
+                            parameters:
+                              query: homelab:pvc_capacity_bytes
+                        template: |
+                          {{`{{ $used := (.Subrequest "used").JSON }}
+                          {{ $cap := (.Subrequest "capacity").JSON }}
+                          <div class="rp-grid rp-grid-2" style="gap: 6px 28px">
+                            {{ range sortByFloat "value.1" "desc" (.JSON.Array "data.result") }}
+                            {{ $pvc := .String "metric.persistentvolumeclaim" }}
+                            {{ $ns := .String "metric.namespace" }}
+                            {{ $pct := mul (.Float "value.1") 100 }}
+                            {{ $path := concat "data.result.#(metric.persistentvolumeclaim==\"" $pvc "\")#|#(metric.namespace==\"" $ns "\").value.1" }}
+                            <div>
+                              <div class="flex justify-between gap-10 size-h6">
+                                <span class="color-highlight text-truncate">{{ $pvc | trimPrefix "prometheus-kube-prometheus-stack-prometheus-db-" }} <span class="rp-muted">{{ .String "metric.storageclass" }}</span></span>
+                                <span class="shrink-0 rp-tnum{{ if ge $pct 90.0 }} color-negative{{ else if ge $pct 80.0 }} rp-amber{{ end }}">{{ $used.Float $path | formatBytes }} / {{ $cap.Float $path | formatBytes }} · {{ printf "%.0f" $pct }}%</span>
+                              </div>
+                              <div class="rp-meter{{ if ge $pct 90.0 }} bad{{ else if ge $pct 80.0 }} warn{{ end }}" style="margin-top: 3px"><div style="width: {{ printf "%.0f" $pct }}%"></div></div>
+                            </div>
+                            {{ end }}
+                          </div>`}}
+
+                      - type: split-column
+                        max-columns: 3
+                        widgets:
+                          - type: custom-api
+                            title: Top CPU
+                            cache: 1m
+                            update-interval: 1m
+                            url: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query
+                            parameters:
+                              query: topk(10, sum by (namespace, pod) (rate(container_cpu_usage_seconds_total{container!=""}[5m])))
+                            template: &top-table |
+                              {{`<table class="rp-table">
+                                {{ range sortByFloat "value.1" "desc" (.JSON.Array "data.result") }}
+                                <tr>
+                                  <td class="color-highlight text-truncate" style="max-width: 0; width: 100%" title="{{ .String "metric.namespace" }}/{{ .String "metric.pod" }}">{{ .String "metric.pod" }}</td>
+                                  <td class="text-right">{{ if eq ($.Options.StringOr "unit" "cores") "bytes" }}{{ .Float "value.1" | formatBytes }}{{ else if eq ($.Options.StringOr "unit" "cores") "count" }}{{ printf "%.0f" (.Float "value.1") }}{{ else }}{{ printf "%.0f" (mul (.Float "value.1") 1000) }}m{{ end }}</td>
+                                </tr>
+                                {{ end }}
+                              </table>
+                              {{ if eq (len (.JSON.Array "data.result")) 0 }}<div class="size-h6 rp-muted">{{ $.Options.StringOr "empty" "No data." }}</div>{{ end }}`}}
+                          - type: custom-api
+                            title: Top Memory
+                            cache: 1m
+                            update-interval: 1m
+                            url: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query
+                            parameters:
+                              query: topk(10, sum by (namespace, pod) (container_memory_working_set_bytes{container!=""}))
+                            options:
+                              unit: bytes
+                            template: *top-table
+                          - type: custom-api
+                            title: Restarts (24h)
+                            cache: 5m
+                            update-interval: 5m
+                            url: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query
+                            parameters:
+                              query: topk(10, round(sum by (namespace, pod) (increase(kube_pod_container_status_restarts_total[24h]))) > 0)
+                            options:
+                              unit: count
+                              empty: No container restarts in the last 24 hours.
+                            template: *top-table
+
+                      - type: group
+                        define: &monitor
+                          type: monitor
+                          show-history: true
+                          cache: 1m
+                          update-interval: 1m
+                          style: compact
+                        widgets:
+                          - title: Core & Edge
+                            <<: *monitor
+                            sites:
+                              - title: Gatus
+                                url: https://gatus.${BASE_DOMAIN}
+                                check-url: http://gatus.default.svc.cluster.local:8080/health
+                                icon: di:gatus
+                              - title: Dynacat
+                                url: https://rangoonpulse.${BASE_DOMAIN}
+                                check-url: http://dynacat.default.svc.cluster.local:8080/api/healthz
+                                icon: mdi:cat
+                              - title: Docs
+                                url: https://rangoonpulse.${BASE_DOMAIN}/docs/
+                                check-url: http://docs.default.svc.cluster.local:8080/healthz
+                                icon: mdi:book-open-variant
+                              - title: Operator Cockpit
+                                url: https://controlpanel.${BASE_DOMAIN}
+                                check-url: http://exposure-control.default.svc.cluster.local:8080/healthz
+                                icon: mdi:cloud-lock-outline
+                              - title: Tuning
+                                url: https://controlpanel.${BASE_DOMAIN}#tuning
+                                check-url: http://resource-advisor-exporter.monitoring.svc.cluster.local:8081/healthz
+                                icon: mdi:tune
+                              - title: Grafana
+                                url: https://grafana.${BASE_DOMAIN}
+                                check-url: http://kube-prometheus-stack-grafana.monitoring.svc.cluster.local/api/health
+                                icon: di:grafana
+                              - title: Flux UI
+                                url: https://fluxui.${BASE_DOMAIN}
+                                check-url: http://flux-operator.flux-system.svc.cluster.local:9080
+                                icon: di:flux
+                              - title: AdGuard
+                                url: https://adguard.${BASE_DOMAIN}
+                                check-url: http://adguard-main.default.svc.cluster.local/login.html
+                                icon: di:adguard-home
+                              - title: AdGuard 2
+                                url: https://adguard2.${BASE_DOMAIN}
+                                check-url: http://adguard-secondary-main.default.svc.cluster.local/login.html
+                                icon: di:adguard-home
+                              - title: Router
+                                url: https://router.${BASE_DOMAIN}
+                                check-url: https://router.${BASE_DOMAIN}
+                                icon: mdi:router-network
+                              - title: TrueNAS
+                                url: https://nas.${BASE_DOMAIN}
+                                check-url: http://nas-lan.default.svc.cluster.local/ui/
+                                icon: di:truenas
+                              - title: Speedtest
+                                url: https://speedtest.${BASE_DOMAIN}
+                                check-url: http://speedtest.default.svc.cluster.local
+                                icon: mdi:speedometer
+                              - title: Tracerr
+                                url: https://tracerr.${BASE_DOMAIN}
+                                check-url: http://tracerr.default.svc.cluster.local:3000
+                                icon: di:tracearr
+                              - title: ChartsDB
+                                url: https://chartsdb.${BASE_DOMAIN}
+                                check-url: http://chartsdb.default.svc.cluster.local
+                                icon: mdi:database-outline
+                              - title: Diagrams
+                                url: https://diagrams.${BASE_DOMAIN}
+                                check-url: http://kroki.default.svc.cluster.local:8000
+                                icon: mdi:vector-polyline
+                          - title: Apps
+                            <<: *monitor
+                            sites:
+                              - title: Immich
+                                url: https://photos.${BASE_DOMAIN}
+                                check-url: http://immich-server.default.svc.cluster.local:2283/server-info/ping
+                                icon: di:immich
+                              - title: Audiobookshelf
+                                url: https://audiobookshelf.${BASE_DOMAIN}
+                                check-url: http://audiobookshelf.default.svc.cluster.local/healthcheck
+                                icon: di:audiobookshelf
+                              - title: BookOrbit
+                                url: https://bookorbit.${BASE_DOMAIN}
+                                check-url: http://bookorbit.default.svc.cluster.local:3000/api/v1/health
+                                icon: mdi:book-open-page-variant
+                              - title: RomM
+                                url: https://roms.${BASE_DOMAIN}
+                                check-url: http://romm.default.svc.cluster.local:8080/api/heartbeat
+                                icon: mdi:gamepad-variant
+                              - title: Shelfmark
+                                url: https://shelfmark.${BASE_DOMAIN}
+                                check-url: http://shelfmark.default.svc.cluster.local:8084/api/health
+                                icon: mdi:bookshelf
+                              - title: Miniflux
+                                url: https://rss.${BASE_DOMAIN}
+                                check-url: http://miniflux.default.svc.cluster.local:8080/healthcheck
+                                icon: mdi:rss
+                              - title: Anki
+                                url: https://anki.${BASE_DOMAIN}
+                                check-url: http://anki-server.default.svc.cluster.local:8080
+                                icon: mdi:cards-outline
+                                alt-status-codes:
+                                  - 404
+                              - title: Interview Prep
+                                url: https://itvp.${BASE_DOMAIN}
+                                check-url: http://interview-prep.default.svc.cluster.local:3000/api/health
+                                icon: mdi:head-lightbulb-outline
+                              - title: LiveSync
+                                url: https://livesync.${BASE_DOMAIN}
+                                check-url: http://obsidian-livesync.default.svc.cluster.local:5984
+                                icon: di:obsidian
+                              - title: Norish
+                                url: https://recipes.${BASE_DOMAIN}
+                                check-url: http://norish.default.svc.cluster.local:3000/api/v1/health/ready
+                                icon: mdi:chef-hat
+                              - title: Actual Budget
+                                url: https://actual.${BASE_DOMAIN}
+                                check-url: http://actualbudget.default.svc.cluster.local:5006
+                                icon: di:actual-budget
+                              - title: Retirement
+                                url: https://retirement.${BASE_DOMAIN}
+                                check-url: http://retirement.default.svc.cluster.local:8080/health
+                                icon: mdi:chart-areaspline
+                              - title: 75 Soft
+                                url: https://seventyfivesoft.${ERICAKNIGHT_DOMAIN}
+                                check-url: http://seventyfivesoft.default.svc.cluster.local:8080/healthz
+                                icon: mdi:heart-pulse
+                              - title: Vaultwarden
+                                url: https://passwords.${BASE_DOMAIN}
+                                check-url: http://vaultwarden.default.svc.cluster.local
+                                icon: di:vaultwarden
+                              - title: BentoPDF
+                                url: https://bento.${BASE_DOMAIN}
+                                check-url: http://bentopdf.default.svc.cluster.local:8080
+                                icon: mdi:file-pdf-box
+                              - title: SponsorBlock TV
+                                url: https://sponsorblocktv.${BASE_DOMAIN}
+                                check-url: http://isponsorblock-tv.default.svc.cluster.local:8080
+                                icon: mdi:skip-forward-outline
+                          - title: Media & Downloads
+                            <<: *monitor
+                            sites: &media-stack-sites
+                              - title: Jellyfin
+                                url: https://jellyfin.${BASE_DOMAIN}
+                                check-url: http://jellyfin.default.svc.cluster.local:8096/health
+                                icon: di:jellyfin
+                              - title: SeerrNG
+                                url: https://seerr.${BASE_DOMAIN}
+                                check-url: http://seerrng.default.svc.cluster.local:5055/api/v1/status
+                                icon: di:seerr
+                              - title: Sonarr
+                                url: https://sonarr.${BASE_DOMAIN}
+                                check-url: http://sonarr.default.svc.cluster.local:8989/ping
+                                icon: di:sonarr
+                              - title: Radarr
+                                url: https://radarr.${BASE_DOMAIN}
+                                check-url: http://radarr.default.svc.cluster.local:7878/ping
+                                icon: di:radarr
+                              - title: Prowlarr
+                                url: https://prowlarr.${BASE_DOMAIN}
+                                check-url: http://prowlarr.default.svc.cluster.local:9696/ping
+                                icon: di:prowlarr
+                              - title: Jackett
+                                url: https://jackett.${BASE_DOMAIN}
+                                check-url: http://jackett.default.svc.cluster.local:9117/health
+                                icon: mdi:magnify-scan
+                              - title: Bazarr
+                                url: https://bazarr.${BASE_DOMAIN}
+                                check-url: http://bazarr.default.svc.cluster.local:6767
+                                icon: di:bazarr
+                              - title: Subarr
+                                url: https://subarr.${BASE_DOMAIN}
+                                check-url: http://subarr.default.svc.cluster.local:9922/api/health
+                                icon: mdi:subtitles
+                              - title: Comicarr
+                                url: https://comicarr.${BASE_DOMAIN}
+                                check-url: http://comicarr.default.svc.cluster.local:8090/api/health
+                                icon: mdi:book-multiple-outline
+                              - title: Profilarr
+                                url: https://profilarr.${BASE_DOMAIN}
+                                check-url: http://profilarr.default.svc.cluster.local:6868
+                                icon: mdi:format-list-bulleted
+                              - title: autobrr
+                                url: https://autobrr.${BASE_DOMAIN}
+                                check-url: http://autobrr.default.svc.cluster.local:7474
+                                icon: mdi:autorenew
+                              - title: Tunarr
+                                url: https://tunarr.${BASE_DOMAIN}
+                                check-url: http://tunarr.default.svc.cluster.local:8000
+                                icon: di:tunarr
+                              - title: Nodecast TV
+                                url: https://tv.${BASE_DOMAIN}
+                                check-url: http://nodecast-tv.default.svc.cluster.local:3000
+                                icon: mdi:television-classic
+                              - title: Transmission
+                                url: https://torrent.${BASE_DOMAIN}
+                                check-url: http://transmission-main.default.svc.cluster.local:9091/transmission/web/
+                                icon: di:transmission
+                              - title: Transmission VPN
+                                url: https://torrent-vpn.${BASE_DOMAIN}
+                                check-url: http://transmission-vpn-ui.default.svc.cluster.local:3000/api/health
+                                icon: mdi:shield-link-variant
+                              - title: SABnzbd
+                                url: https://sabnzbd.${BASE_DOMAIN}
+                                check-url: http://sabnzbd.default.svc.cluster.local:8080
+                                icon: di:sabnzbd
+                          - title: Iris & Hermes
+                            <<: *monitor
+                            sites:
+                              - title: Iris Gateway
+                                url: https://iris.${BASE_DOMAIN}
+                                check-url: http://${IRIS_MAC_MINI_IP}:18789/healthz
+                                icon: mdi:robot-outline
+                              - title: Iris API Readiness
+                                url: https://grafana.${BASE_DOMAIN}/d/iris-overview
+                                check-url: http://${IRIS_MAC_MINI_IP}:9101/healthz/openclaw
+                                icon: mdi:apple
+                              - title: Hermes Gateway
+                                url: https://athena.${BASE_DOMAIN}
+                                check-url: http://${IRIS_MAC_MINI_IP}:9101/healthz/hermes-gateway
+                                icon: mdi:message-processing-outline
+                              - title: Hermes Dashboard
+                                url: https://athena.${BASE_DOMAIN}
+                                check-url: http://${IRIS_MAC_MINI_IP}:9119/api/health
+                                icon: mdi:monitor-dashboard
+                              - title: Hermes Readiness
+                                url: https://athena.${BASE_DOMAIN}
+                                check-url: http://${IRIS_MAC_MINI_IP}:9101/healthz/hermes
+                                icon: mdi:heart-pulse
+
+                  - size: small
+                    widgets:
+                      - type: custom-api
+                        title: Iris
+                        title-url: https://grafana.${BASE_DOMAIN}/d/iris-overview
+                        cache: 1m
+                        update-interval: 1m
+                        url: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query
+                        parameters:
+                          query: >-
+                            label_replace(max(iris_openclaw_ready), "k", "openclaw", "", "")
+                            or label_replace(max(iris_hermes_ready), "k", "hermes", "", "")
+                            or label_replace(max(iris_hermes_gateway_up), "k", "gateway", "", "")
+                            or label_replace(max(iris_hermes_dashboard_up), "k", "dashboard", "", "")
+                            or label_replace(sum(iris_launchd_service_up), "k", "launchd_up", "", "")
+                            or label_replace(count(iris_launchd_service_up), "k", "launchd", "", "")
+                            or label_replace(max(iris_hermes_platforms_connected), "k", "platforms_up", "", "")
+                            or label_replace(max(iris_hermes_platforms_configured), "k", "platforms", "", "")
+                            or label_replace(max(iris_hermes_active_agents), "k", "agents", "", "")
+                            or label_replace(sum(iris_cluster_probe_success), "k", "probes_up", "", "")
+                            or label_replace(count(iris_cluster_probe_success), "k", "probes", "", "")
+                            or label_replace(sum(iris_notification_pending), "k", "pending", "", "")
+                            or label_replace(max(homelab:iris_cpu_utilization:ratio), "k", "cpu", "", "")
+                            or label_replace(max(homelab:iris_system_power_watts), "k", "watts", "", "")
+                        template: |
+                          {{`{{ $r := .JSON }}
+                          {{ $openclaw := $r.Float "data.result.#(metric.k==\"openclaw\").value.1" }}
+                          {{ $hermes := $r.Float "data.result.#(metric.k==\"hermes\").value.1" }}
+                          {{ $gateway := $r.Float "data.result.#(metric.k==\"gateway\").value.1" }}
+                          {{ $dashboard := $r.Float "data.result.#(metric.k==\"dashboard\").value.1" }}
+                          {{ $launchdUp := $r.Int "data.result.#(metric.k==\"launchd_up\").value.1" }}
+                          {{ $launchd := $r.Int "data.result.#(metric.k==\"launchd\").value.1" }}
+                          {{ $platformsUp := $r.Int "data.result.#(metric.k==\"platforms_up\").value.1" }}
+                          {{ $platforms := $r.Int "data.result.#(metric.k==\"platforms\").value.1" }}
+                          {{ $probesUp := $r.Int "data.result.#(metric.k==\"probes_up\").value.1" }}
+                          {{ $probes := $r.Int "data.result.#(metric.k==\"probes\").value.1" }}
+                          {{ $pending := $r.Int "data.result.#(metric.k==\"pending\").value.1" }}
+                          <div class="rp-grid rp-grid-2 margin-bottom-10">
+                            <div><div class="rp-num">{{ printf "%.0f" (mul ($r.Float "data.result.#(metric.k==\"cpu\").value.1") 100) }}<span class="rp-unit">%</span></div><div class="rp-label">CPU</div></div>
+                            <div><div class="rp-num">{{ printf "%.1f" ($r.Float "data.result.#(metric.k==\"watts\").value.1") }}<span class="rp-unit">W</span></div><div class="rp-label">Power</div></div>
+                          </div>
+                          <table class="rp-table">
+                            <tr><td><span class="rp-dot {{ if eq $openclaw 1.0 }}ok{{ else }}bad{{ end }}"></span> OpenClaw</td><td class="text-right">{{ if eq $openclaw 1.0 }}ready{{ else }}<span class="color-negative">not ready</span>{{ end }}</td></tr>
+                            <tr><td><span class="rp-dot {{ if eq $hermes 1.0 }}ok{{ else }}bad{{ end }}"></span> Hermes</td><td class="text-right">{{ if eq $hermes 1.0 }}ready{{ else }}<span class="color-negative">not ready</span>{{ end }}</td></tr>
+                            <tr><td><span class="rp-dot {{ if and (eq $gateway 1.0) (eq $dashboard 1.0) }}ok{{ else }}bad{{ end }}"></span> Gateway · dashboard</td><td class="text-right">{{ if eq $gateway 1.0 }}up{{ else }}down{{ end }} · {{ if eq $dashboard 1.0 }}up{{ else }}down{{ end }}</td></tr>
+                            <tr><td><span class="rp-dot {{ if eq $launchdUp $launchd }}ok{{ else }}bad{{ end }}"></span> launchd services</td><td class="text-right">{{ $launchdUp }}/{{ $launchd }}</td></tr>
+                            <tr><td><span class="rp-dot {{ if eq $platformsUp $platforms }}ok{{ else }}warn{{ end }}"></span> Chat platforms</td><td class="text-right">{{ $platformsUp }}/{{ $platforms }}</td></tr>
+                            <tr><td><span class="rp-dot {{ if eq $probesUp $probes }}ok{{ else }}bad{{ end }}"></span> Cluster sentinel</td><td class="text-right">{{ $probesUp }}/{{ $probes }} probes</td></tr>
+                            <tr><td><span class="rp-dot {{ if eq $pending 0 }}ok{{ else }}warn{{ end }}"></span> Pending notices</td><td class="text-right">{{ $pending }}</td></tr>
+                            <tr><td><span class="rp-dot ok"></span> Active agents</td><td class="text-right">{{ $r.Int "data.result.#(metric.k==\"agents\").value.1" }}</td></tr>
+                          </table>`}}
+
+                      - type: custom-api
+                        title: Arr Health
+                        cache: 5m
+                        update-interval: 5m
+                        url: http://sonarr.default.svc.cluster.local:8989/api/v3/health
+                        headers:
+                          X-Api-Key: $${SONARR_API_KEY}
+                        subrequests:
+                          radarr:
+                            url: http://radarr.default.svc.cluster.local:7878/api/v3/health
+                            headers:
+                              X-Api-Key: $${RADARR_API_KEY}
+                          prowlarr:
+                            url: http://prowlarr.default.svc.cluster.local:9696/api/v1/health
+                            headers:
+                              X-Api-Key: $${PROWLARR_API_KEY}
+                        template: |
+                          {{`{{ $count := 0 }}
+                          <ul class="list list-gap-8">
+                            {{ range $app := list "Sonarr" "Radarr" "Prowlarr" }}
+                            {{ $items := $.JSON.Array "" }}
+                            {{ if eq $app "Radarr" }}{{ $items = ($.Subrequest "radarr").JSON.Array "" }}{{ else if eq $app "Prowlarr" }}{{ $items = ($.Subrequest "prowlarr").JSON.Array "" }}{{ end }}
+                            {{ range $items }}
+                            {{ $count = add $count 1 }}
+                            {{ $type := .String "type" }}
+                            <li class="rp-row" style="align-items: flex-start">
+                              <span class="rp-dot {{ if eq $type "error" }}bad{{ else if eq $type "warning" }}warn{{ end }}" style="margin-top: 5px"></span>
+                              <div class="grow">
+                                <div class="size-h6"><span class="color-highlight">{{ $app }}</span> <span class="rp-muted">{{ .String "source" | trimSuffix "Check" }}</span></div>
+                                <div class="size-h6 rp-muted text-truncate-3-lines">{{ .String "message" }}</div>
+                              </div>
+                            </li>
+                            {{ end }}
+                            {{ end }}
+                          </ul>
+                          {{ if eq $count 0 }}<div class="size-h6 rp-muted">Sonarr, Radarr, and Prowlarr report no issues.</div>{{ end }}`}}
+
+                      - type: releases
+                        title: Releases
+                        token: $${GITHUB_RELEASES_TOKEN}
+                        cache: 24h
+                        update-interval: 24h
+                        show-source-icon: true
+                        limit: 30
+                        collapse-after: 12
+                        repositories:
+                          # Apps in this cluster (kept lean to avoid GitHub API rate-limit)
+                          - immich-app/immich
+                          - jellyfin/jellyfin
+                          - advplyr/audiobookshelf
+                          - calibrain/shelfmark
+                          - rommapp/romm
+                          - miniflux/v2
+                          - norish-recipes/norish
+                          - snapetech-org/seerrng
+                          - chrisbenincasa/tunarr
+                          - actualbudget/actual
+                          - alam00000/bentopdf
+                          - dani-garcia/vaultwarden
+                          - TwiN/gatus
+                          - Panonim/dynacat
+                          - controlplaneio-fluxcd/flux-operator
+                          # Iris stays native macOS; these are release notices, not container updates.
+                          - openclaw/openclaw
+                          - NousResearch/hermes-agent
+                          - prometheus/node_exporter
+                          # Arr and download stack
+                          - Sonarr/Sonarr
+                          - Radarr/Radarr
+                          - Prowlarr/Prowlarr
+                          - Jackett/Jackett
+                          - morpheus65535/bazarr
+                          - coaxk/subarr
+                          - frankieramirez/comicarr
+                          - transmission/transmission
+                          - sabnzbd/sabnzbd
+                          - FlareSolverr/FlareSolverr
               - name: Media
                 dynamic-updates: true
                 columns:
@@ -1744,6 +2084,39 @@ spec:
             }
             .rp-links .bookmarks-link::after { display: none !important; }
             .rp-links .flex.gap-10 { gap: 7px; min-width: 0; }
+
+            /* Checks: Gatus endpoints as a dense matrix, one row per group. */
+            .rp-checks { display: grid; gap: 8px; }
+            .rp-check-group {
+              display: grid;
+              grid-template-columns: 9rem 1fr;
+              gap: 12px;
+              align-items: baseline;
+            }
+            .rp-check-group + .rp-check-group { border-top: 1px solid var(--color-separator); padding-top: 8px; }
+            .rp-check-items {
+              display: grid;
+              grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+              gap: 3px 14px;
+              min-width: 0;
+            }
+            .rp-check {
+              display: flex;
+              align-items: center;
+              gap: 7px;
+              min-width: 0;
+              font-size: var(--font-size-h6);
+              color: var(--color-text-highlight);
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+            }
+            .rp-check .rp-muted { margin-left: auto; padding-left: 6px; font-variant-numeric: tabular-nums; }
+            .rp-check.bad { color: var(--color-negative); }
+            .rp-check:hover { text-decoration: underline; text-underline-offset: 3px; }
+            @media (max-width: 800px) { .rp-check-group { grid-template-columns: 1fr; gap: 4px; } }
+            .rp-check > .text-truncate { min-width: 0; }
+            .rp-table td.text-right { white-space: nowrap; }
 
     persistence:
       tmp:

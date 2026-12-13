@@ -28,7 +28,11 @@ The dashboard runs on the ARM64 utility node, `talos-uua-g6r`, with the multiarc
   release calendar, weather, Daily Focus, LeetCode daily and contests, the week's episodes, reading cards, tabbed
   Reddit, grouped service links, Hacker News/Lobsters/Emacs/Apple feeds, Now Playing, markets and FX, node stats,
   library counters, and recent `khzaw/rangoonpulse` activity.
-- **Health** and **Media** keep their service monitors, media stats, and custom API integrations.
+- **Health** (`d o`): the pulse strip; per-node stats; power and monthly cost by device; the latest speedtest;
+  soonest certificate expiries; every Gatus endpoint as a matrix grouped like Gatus, with failures listed first;
+  firing Prometheus alerts; Flux readiness by kind; PVC usage; top pods by CPU and memory; 24-hour restarts;
+  tabbed service monitors; Iris readiness; Sonarr, Radarr, and Prowlarr health issues; and upstream releases.
+- **Media** keeps its media stats and custom API integrations.
 
 ## Live updates and widget behavior
 
@@ -68,7 +72,8 @@ For server-side monitor checks and custom API requests, use cluster-local servic
 Keep the clickable user-facing links on the corresponding HTTPS hostname. This avoids unnecessary ingress and DNS
 round trips and measures the service path directly.
 
-When adding a service, update its bookmark group, relevant Health monitor, and upstream release watcher when available.
+When adding a service, update its Home bookmark group, its tab in the Health monitor group, and the upstream
+release watcher when available. Gatus endpoints appear in the Health checks matrix automatically.
 The operator cockpit remains `controlpanel.khzaw.dev`; `resource-advisor-exporter` remains a separate monitored backend.
 
 The Releases widget uses `token: $${GITHUB_RELEASES_TOKEN}` in Git so Flux preserves the
