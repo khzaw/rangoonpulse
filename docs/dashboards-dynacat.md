@@ -3,7 +3,7 @@ title: Dynacat Dashboard
 summary: Private dashboard, streaming updates, widget credentials, cache behavior, and verification.
 status: active
 owner: homelab
-last_reviewed: 2026-10-25
+last_reviewed: 2026-12-13
 ---
 
 # Dashboard: Dynacat
@@ -79,6 +79,13 @@ Existing integrations include Gatus's `/api/v1/endpoints/statuses?page=1&pageSiz
 endpoint for Now Playing. These remain custom API widgets.
 
 A widget credential can fail independently of dashboard health. Verify the shared Jellyfin key against the actual `/Sessions`, `/Items/Counts`, and `/Users` operations; renew it through the encrypted-secret workflow when needed.
+Jellyfin 12.4 rejects `api_key` query authentication: custom API widgets send
+`Authorization: MediaBrowser Token="..."` instead. Jellyfin image endpoints are anonymous.
+
+Dynacat's image proxy refuses private addresses unless the image host is one the widget already requests.
+Reference poster and artwork images by the same cluster-local service URL as the widget's API calls, so Dynacat
+fetches and caches them server-side and no key reaches the browser. Sonarr and Radarr `/MediaCover` paths redirect to
+login even with `?apikey=`; use `/api/v3/mediacover/<id>/poster-250.jpg?apikey=...` instead.
 
 ## Retirement Safety
 
