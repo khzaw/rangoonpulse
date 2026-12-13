@@ -50,8 +50,8 @@ spec:
               TUNARR_SEARCH_REDUCE_INDEXER_MEMORY_USAGE: "true"
             resources:
               requests:
-                cpu: "38m"
-                memory: "1765Mi"
+                cpu: "48m"
+                memory: "2133Mi"
               limits:
                 cpu: "1000m"
                 memory: "4096Mi"
