@@ -44,11 +44,11 @@ spec:
               JELLYFIN_PublishedServerUrl: "https://jellyfin.${BASE_DOMAIN}"
             resources:
               requests:
-                cpu: "400m"
-                memory: "3347Mi"
+                cpu: "500m"
+                memory: "3374Mi"
               limits:
-                cpu: "6102m"
-                memory: "5020Mi"
+                cpu: "7628m"
+                memory: "5062Mi"
     service:
       main:
         ports:
