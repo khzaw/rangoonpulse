@@ -152,11 +152,19 @@ spec:
 
             pages:
               - name: Home
+                width: wide
+                desktop-navigation-width: wide
+                key-bind: h
                 dynamic-updates: true
                 head-widgets:
                   - type: search
                     search-engine: google
                     new-tab: true
+                    placeholder: "Search, or jump to a service…  (!gh !yt !rd !hn !lc !k8s !jf !rq !ai)"
+                    include-bookmarks: true
+                    cross-page-bookmarks: true
+                    include-monitor: true
+                    cross-page-monitor: true
                     bangs:
                       - title: YouTube
                         shortcut: "!yt"
@@ -167,124 +175,387 @@ spec:
                       - title: Reddit
                         shortcut: "!rd"
                         url: https://www.reddit.com/search?q={QUERY}
+                      - title: Hacker News
+                        shortcut: "!hn"
+                        url: https://hn.algolia.com/?q={QUERY}
+                      - title: LeetCode
+                        shortcut: "!lc"
+                        url: https://leetcode.com/problemset/?search={QUERY}
+                      - title: Kubernetes docs
+                        shortcut: "!k8s"
+                        url: https://kubernetes.io/search/?q={QUERY}
+                      - title: Wikipedia
+                        shortcut: "!w"
+                        url: https://en.wikipedia.org/w/index.php?search={QUERY}
+                      - title: Jellyfin
+                        shortcut: "!jf"
+                        url: https://jellyfin.${BASE_DOMAIN}/web/#/search.html?query={QUERY}
+                      - title: SeerrNG
+                        shortcut: "!rq"
+                        url: https://seerr.${BASE_DOMAIN}/search?query={QUERY}
+                      - title: Claude
+                        shortcut: "!ai"
+                        url: https://claude.ai/new?q={QUERY}
+
+                  # Shared cluster summary strip; the Health page reuses it through the anchor.
+                  - &homelab-pulse
+                    type: custom-api
+                    title: Homelab
+                    hide-header: true
+                    css-class: rp-pulse
+                    cache: 1m
+                    update-interval: 1m
+                    url: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query
+                    parameters:
+                      query: >-
+                        label_replace(sum(kube_node_status_condition{condition="Ready",status="true"}), "k", "nodes_ready", "", "")
+                        or label_replace(count(kube_node_info), "k", "nodes", "", "")
+                        or label_replace(sum(kube_pod_status_phase{phase="Running"}), "k", "pods_running", "", "")
+                        or label_replace(sum(kube_pod_status_phase{phase=~"Pending|Failed|Unknown"}), "k", "pods_bad", "", "")
+                        or label_replace(avg(homelab:node_host_cpu_utilization:ratio), "k", "cpu", "", "")
+                        or label_replace(avg(homelab:node_host_memory_utilization:ratio), "k", "mem", "", "")
+                        or label_replace(count(flux_resource_info{ready="True"}), "k", "flux_ready", "", "")
+                        or label_replace(count(flux_resource_info), "k", "flux", "", "")
+                        or label_replace(count(ALERTS{alertstate="firing",alertname!~"Watchdog|InfoInhibitor"}) or vector(0), "k", "alerts", "", "")
+                        or label_replace(sum(homelab:gatus_check_success), "k", "gatus_up", "", "")
+                        or label_replace(count(homelab:gatus_check_success), "k", "gatus", "", "")
+                        or label_replace(sum(homelab:node_estimated_power_watts), "k", "watts", "", "")
+                        or label_replace(sum(homelab:node_estimated_cost_sgd_per_hour) * 24 * 30, "k", "cost_month", "", "")
+                        or label_replace(min(certmanager_certificate_expiration_timestamp_seconds - time()) / 86400, "k", "cert_days", "", "")
+                        or label_replace(max(homelab:pvc_utilization:ratio{persistentvolumeclaim="media"}), "k", "media_disk", "", "")
+                    subrequests:
+                      speedtest:
+                        url: http://speedtest.default.svc.cluster.local/api/speedtest/latest
+                        headers:
+                          Accept: application/json
+                      sessions:
+                        url: "http://jellyfin.default.svc.cluster.local:8096/Sessions?activeWithinSeconds=300"
+                        headers:
+                          Authorization: 'MediaBrowser Token="$${JELLYFIN_API_KEY}"'
+                    template: |
+                      {{`{{ $r := .JSON }}
+                      {{ $nodesReady := $r.Float "data.result.#(metric.k==\"nodes_ready\").value.1" }}
+                      {{ $nodes := $r.Float "data.result.#(metric.k==\"nodes\").value.1" }}
+                      {{ $podsRunning := $r.Float "data.result.#(metric.k==\"pods_running\").value.1" }}
+                      {{ $podsBad := $r.Float "data.result.#(metric.k==\"pods_bad\").value.1" }}
+                      {{ $cpu := mul ($r.Float "data.result.#(metric.k==\"cpu\").value.1") 100 }}
+                      {{ $mem := mul ($r.Float "data.result.#(metric.k==\"mem\").value.1") 100 }}
+                      {{ $fluxReady := $r.Float "data.result.#(metric.k==\"flux_ready\").value.1" }}
+                      {{ $flux := $r.Float "data.result.#(metric.k==\"flux\").value.1" }}
+                      {{ $alerts := $r.Float "data.result.#(metric.k==\"alerts\").value.1" }}
+                      {{ $gatusUp := $r.Float "data.result.#(metric.k==\"gatus_up\").value.1" }}
+                      {{ $gatus := $r.Float "data.result.#(metric.k==\"gatus\").value.1" }}
+                      {{ $watts := $r.Float "data.result.#(metric.k==\"watts\").value.1" }}
+                      {{ $costMonth := $r.Float "data.result.#(metric.k==\"cost_month\").value.1" }}
+                      {{ $certDays := $r.Float "data.result.#(metric.k==\"cert_days\").value.1" }}
+                      {{ $media := mul ($r.Float "data.result.#(metric.k==\"media_disk\").value.1") 100 }}
+                      {{ $st := (.Subrequest "speedtest").JSON }}
+                      {{ $streams := 0 }}
+                      {{ range (.Subrequest "sessions").JSON.Array "" }}{{ if .Exists "NowPlayingItem" }}{{ $streams = add $streams 1 }}{{ end }}{{ end }}
+                      <div class="rp-strip">
+                        <a class="rp-kpi{{ if lt $nodesReady $nodes }} rp-bad{{ end }}" href="https://grafana.${BASE_DOMAIN}" target="_blank" rel="noreferrer">
+                          <div class="rp-kpi-label">Nodes</div>
+                          <div class="rp-kpi-value">{{ $nodesReady | toInt }}<span class="rp-unit">/{{ $nodes | toInt }}</span></div>
+                          <div class="rp-kpi-sub">{{ $podsRunning | toInt }} pods running</div>
+                        </a>
+                        <div class="rp-kpi{{ if ge $cpu 85.0 }} rp-bad{{ else if ge $cpu 65.0 }} rp-warn{{ end }}">
+                          <div class="rp-kpi-label">CPU</div>
+                          <div class="rp-kpi-value">{{ printf "%.0f" $cpu }}<span class="rp-unit">%</span></div>
+                          <div class="rp-meter"><div style="width: {{ printf "%.0f" $cpu }}%"></div></div>
+                        </div>
+                        <div class="rp-kpi{{ if ge $mem 90.0 }} rp-bad{{ else if ge $mem 75.0 }} rp-warn{{ end }}">
+                          <div class="rp-kpi-label">Memory</div>
+                          <div class="rp-kpi-value">{{ printf "%.0f" $mem }}<span class="rp-unit">%</span></div>
+                          <div class="rp-meter"><div style="width: {{ printf "%.0f" $mem }}%"></div></div>
+                        </div>
+                        <div class="rp-kpi{{ if gt $podsBad 0.0 }} rp-warn{{ end }}">
+                          <div class="rp-kpi-label">Unhealthy pods</div>
+                          <div class="rp-kpi-value">{{ $podsBad | toInt }}</div>
+                          <div class="rp-kpi-sub">pending / failed</div>
+                        </div>
+                        <a class="rp-kpi{{ if lt $fluxReady $flux }} rp-bad{{ end }}" href="https://fluxui.${BASE_DOMAIN}" target="_blank" rel="noreferrer">
+                          <div class="rp-kpi-label">Flux</div>
+                          <div class="rp-kpi-value">{{ $fluxReady | toInt }}<span class="rp-unit">/{{ $flux | toInt }}</span></div>
+                          <div class="rp-kpi-sub">{{ if lt $fluxReady $flux }}{{ sub $flux $fluxReady | toInt }} not ready{{ else }}all reconciled{{ end }}</div>
+                        </a>
+                        <a class="rp-kpi{{ if gt $alerts 0.0 }} rp-warn{{ end }}" href="https://grafana.${BASE_DOMAIN}/alerting/list" target="_blank" rel="noreferrer">
+                          <div class="rp-kpi-label">Alerts</div>
+                          <div class="rp-kpi-value">{{ $alerts | toInt }}</div>
+                          <div class="rp-kpi-sub">firing</div>
+                        </a>
+                        <a class="rp-kpi{{ if lt $gatusUp $gatus }} rp-bad{{ end }}" href="https://gatus.${BASE_DOMAIN}" target="_blank" rel="noreferrer">
+                          <div class="rp-kpi-label">Checks</div>
+                          <div class="rp-kpi-value">{{ $gatusUp | toInt }}<span class="rp-unit">/{{ $gatus | toInt }}</span></div>
+                          <div class="rp-kpi-sub">{{ if lt $gatusUp $gatus }}{{ sub $gatus $gatusUp | toInt }} failing{{ else }}all passing{{ end }}</div>
+                        </a>
+                        <a class="rp-kpi" href="https://grafana.${BASE_DOMAIN}" target="_blank" rel="noreferrer">
+                          <div class="rp-kpi-label">Power</div>
+                          <div class="rp-kpi-value">{{ printf "%.0f" $watts }}<span class="rp-unit">W</span></div>
+                          <div class="rp-kpi-sub">≈ {{ printf "%.0f" $costMonth }} SGD / month</div>
+                        </a>
+                        <div class="rp-kpi{{ if lt $certDays 10.0 }} rp-bad{{ else if lt $certDays 20.0 }} rp-warn{{ end }}">
+                          <div class="rp-kpi-label">TLS</div>
+                          <div class="rp-kpi-value">{{ printf "%.0f" $certDays }}<span class="rp-unit">d</span></div>
+                          <div class="rp-kpi-sub">soonest expiry</div>
+                        </div>
+                        <div class="rp-kpi{{ if ge $media 90.0 }} rp-bad{{ else if ge $media 80.0 }} rp-warn{{ end }}">
+                          <div class="rp-kpi-label">Media disk</div>
+                          <div class="rp-kpi-value">{{ printf "%.0f" $media }}<span class="rp-unit">%</span></div>
+                          <div class="rp-meter"><div style="width: {{ printf "%.0f" $media }}%"></div></div>
+                        </div>
+                        <a class="rp-kpi{{ if $st.Bool "data.failed" }} rp-bad{{ end }}" href="https://speedtest.${BASE_DOMAIN}" target="_blank" rel="noreferrer">
+                          <div class="rp-kpi-label">Internet</div>
+                          <div class="rp-kpi-value">{{ printf "%.0f" ($st.Float "data.download") }}<span class="rp-unit">↓</span> {{ printf "%.0f" ($st.Float "data.upload") }}<span class="rp-unit">↑</span></div>
+                          <div class="rp-kpi-sub">Mbps · <span {{ $st.String "data.created_at" | parseTime "RFC3339" | toRelativeTime }}></span> ago</div>
+                        </a>
+                        <a class="rp-kpi" href="https://jellyfin.${BASE_DOMAIN}" target="_blank" rel="noreferrer">
+                          <div class="rp-kpi-label">Streams</div>
+                          <div class="rp-kpi-value">{{ $streams }}</div>
+                          <div class="rp-kpi-sub">jellyfin now</div>
+                        </a>
+                      </div>`}}
+
                 columns:
                   - size: small
                     widgets:
                       - type: clock
                         hour-format: 24h
                         timezones:
-                          - timezone: ${TIMEZONE}
-                            label: Local
+                          - timezone: Asia/Yangon
+                            label: Yangon
                           - timezone: Europe/Berlin
                             label: Berlin
                           - timezone: America/New_York
-                            label: New York City
+                            label: New York
+                          - timezone: America/Los_Angeles
+                            label: San Francisco
+
                       - type: calendar
                         first-day-of-week: monday
+                        show-release-state: true
+                        release-state-color: icon
+                        hosts:
+                          - url: sonarr:http://sonarr.default.svc.cluster.local:8989
+                            token: $${SONARR_API_KEY}
+                            public-url: https://sonarr.${BASE_DOMAIN}
+                          - url: radarr:http://radarr.default.svc.cluster.local:7878
+                            token: $${RADARR_API_KEY}
+                            public-url: https://radarr.${BASE_DOMAIN}
+
+                      - type: weather
+                        location: Singapore, Singapore
+                        units: metric
+                        hour-format: 24h
+                        hide-location: true
+
                       - type: to-do
                         title: Daily Focus
                         id: rangoonpulse-daily-focus
                         storage: local
                         collapse-after: 5
-                      - type: weather
-                        location: Singapore, Singapore
-                        units: metric
-                        hour-format: 24h
-                      - type: markets
-                        markets:
-                          - symbol: BTC-USD
-                            name: Bitcoin
-                          - symbol: ETH-USD
-                            name: Ethereum
-                          - symbol: SPY
-                            name: S&P 500
-                          - symbol: TQQQ
-                            name: TQQQ
-                          - symbol: CSPX.L
-                            name: CSPX
-                          - symbol: DHER.DE
-                            name: Delivery Hero
-                          - symbol: META
-                            name: Facebook
-                          - symbol: GOOGL
-                            name: Google
-                          - symbol: NVDA
-                            name: NVIDIA
-                          - symbol: AAPL
-                            name: Apple
-                          - symbol: MSFT
-                            name: Microsoft
-                          - symbol: TSLA
-                            name: Tesla
-                          - symbol: NET
-                            name: Cloudflare
+
+                      - type: custom-api
+                        title: LeetCode
+                        title-url: https://leetcode.com/problemset/
+                        cache: 1h
+                        update-interval: 1h
+                        url: https://leetcode.com/graphql
+                        method: POST
+                        body-type: json
+                        headers:
+                          Content-Type: application/json
+                          Referer: https://leetcode.com
+                        body:
+                          query: "query { activeDailyCodingChallengeQuestion { date link question { title difficulty acRate questionFrontendId topicTags { name } } } upcomingContests { title titleSlug startTime duration } }"
+                        template: |
+                          {{`{{ $d := .JSON.Get "data.activeDailyCodingChallengeQuestion" }}
+                          {{ $diff := $d.String "question.difficulty" }}
+                          <div class="rp-label">Daily · {{ $d.String "date" }}</div>
+                          <a class="size-h4 color-highlight block text-truncate-2-lines" href="https://leetcode.com{{ $d.String "link" }}" target="_blank" rel="noreferrer">{{ $d.String "question.questionFrontendId" }}. {{ $d.String "question.title" }}</a>
+                          <ul class="list-horizontal-text size-h6 margin-top-3">
+                            <li class="{{ if eq $diff "Hard" }}color-negative{{ else if eq $diff "Medium" }}rp-amber{{ else }}color-highlight{{ end }}">{{ $diff }}</li>
+                            <li>{{ printf "%.0f" ($d.Float "question.acRate") }}% AC</li>
+                          </ul>
+                          <div class="rp-chips margin-top-5">{{ range $d.Array "question.topicTags" }}<span class="rp-chip">{{ .String "name" }}</span>{{ end }}</div>
+                          {{ $contests := .JSON.Array "data.upcomingContests" }}
+                          {{ if gt (len $contests) 0 }}
+                          <div class="rp-label margin-top-10">Contests</div>
+                          <ul class="list list-gap-4">
+                            {{ range $contests }}
+                            <li class="flex justify-between gap-10 size-h6">
+                              <a class="color-highlight text-truncate" href="https://leetcode.com/contest/{{ .String "titleSlug" }}/" target="_blank" rel="noreferrer">{{ .String "title" }}</a>
+                              <span class="shrink-0" {{ .String "startTime" | parseTime "unix" | toRelativeTime }}></span>
+                            </li>
+                            {{ end }}
+                          </ul>
+                          {{ end }}`}}
+
+                      - type: custom-api
+                        title: Up Next
+                        title-url: https://sonarr.${BASE_DOMAIN}/calendar
+                        cache: 15m
+                        update-interval: 15m
+                        template: |
+                          {{`{{ $resp := newRequest "http://sonarr.default.svc.cluster.local:8989/api/v3/calendar"
+                            | withHeader "X-Api-Key" "$${SONARR_API_KEY}"
+                            | withParameter "start" (offsetNow "-12h" | formatTime "rfc3339")
+                            | withParameter "end" (offsetNow "168h" | formatTime "rfc3339")
+                            | withParameter "includeSeries" "true"
+                            | getResponse }}
+                          {{ $nowUnix := now | formatTime "unix" }}
+                          {{ $eps := $resp.JSON.Array "" }}
+                          {{ if eq (len $eps) 0 }}
+                          <div class="size-h6 rp-muted">Nothing airing this week.</div>
+                          {{ else }}
+                          <ul class="list list-gap-8 collapsible-container" data-collapse-after="8">
+                            {{ range $eps }}
+                            {{ $at := .String "airDateUtc" | parseTime "rfc3339" | formatTime "unix" }}
+                            {{ $local := $at | parseTime "unix" }}
+                            <li class="rp-row">
+                              <span class="rp-dot {{ if .Bool "hasFile" }}ok{{ else if lt $at $nowUnix }}bad{{ end }}" title="{{ if .Bool "hasFile" }}Downloaded{{ else if lt $at $nowUnix }}Aired, missing{{ else }}Upcoming{{ end }}"></span>
+                              <div class="grow">
+                                <a class="color-highlight block text-truncate size-h5" href="https://sonarr.${BASE_DOMAIN}/series/{{ .String "series.titleSlug" }}" target="_blank" rel="noreferrer">{{ .String "series.title" }}</a>
+                                <div class="size-h6 rp-muted text-truncate">S{{ printf "%02d" (.Int "seasonNumber") }}E{{ printf "%02d" (.Int "episodeNumber") }} · {{ .String "title" }}</div>
+                              </div>
+                              <span class="size-h6 shrink-0 rp-tnum">{{ $local | formatTime "Mon 15:04" }}</span>
+                            </li>
+                            {{ end }}
+                          </ul>
+                          {{ end }}`}}
 
                   - size: full
                     widgets:
                       - type: rss
-                        title: News
+                        title: Reading
                         style: horizontal-cards
-                        limit: 16
-                        collapse-after: 4
+                        limit: 24
+                        cache: 1h
+                        update-interval: 1h
                         feeds:
-                          - url: https://www.reddit.com/r/emacs/.rss
-                            title: r/emacs
                           - url: https://selfh.st/rss/
                             title: selfh.st
-                          - url: https://www.reddit.com/r/selfhosted/.rss
-                            title: r/selfhosted
-                          - url: https://www.reddit.com/r/cscareerquestions/.rss
-                            title: r/cscareerquestions
+                          - url: https://sachachua.com/blog/category/emacs-news/feed/
+                            title: Emacs News
+                          - url: https://newsletter.pragmaticengineer.com/feed
+                            title: Pragmatic Engineer
+                          - url: https://simonwillison.net/atom/entries/
+                            title: Simon Willison
+                          - url: https://jvns.ca/atom.xml
+                            title: Julia Evans
+                          - url: https://blog.bytebytego.com/feed
+                            title: ByteByteGo
+
+                      - type: split-column
+                        max-columns: 2
+                        widgets:
+                          - type: group
+                            define: &reddit-text
+                              type: reddit
+                              style: vertical-list
+                              show-flairs: true
+                              limit: 25
+                              collapse-after: 8
+                              cache: 30m
+                              update-interval: 30m
+                            widgets:
+                              - title: r/emacs
+                                subreddit: emacs
+                                <<: *reddit-text
+                              - title: r/leetcode
+                                subreddit: leetcode
+                                <<: *reddit-text
+                              - title: r/cscareerquestions
+                                subreddit: cscareerquestions
+                                <<: *reddit-text
+                              - title: r/selfhosted
+                                subreddit: selfhosted
+                                <<: *reddit-text
+                          - type: group
+                            define: &reddit-visual
+                              type: reddit
+                              style: vertical-list
+                              show-thumbnails: true
+                              show-flairs: true
+                              limit: 25
+                              collapse-after: 8
+                              cache: 30m
+                              update-interval: 30m
+                            widgets:
+                              - title: r/apple
+                                subreddit: apple
+                                <<: *reddit-visual
+                              - title: r/iphoneduo
+                                subreddit: iphoneduo
+                                <<: *reddit-visual
+                              - title: r/macsetups
+                                subreddit: macsetups
+                                <<: *reddit-visual
+                              - title: r/battlestations
+                                subreddit: battlestations
+                                <<: *reddit-visual
+                              - title: r/ergomechkeyboards
+                                subreddit: ergomechkeyboards
+                                <<: *reddit-visual
 
                       - type: bookmarks
+                        title: Services
+                        css-class: rp-links
                         groups:
-                          - title: Apps
+                          - title: Watch & Read
                             links:
                               - title: Jellyfin
                                 url: https://jellyfin.${BASE_DOMAIN}
                                 icon: di:jellyfin
-                              - title: Immich
-                                url: https://photos.${BASE_DOMAIN}
-                                icon: di:immich
                               - title: SeerrNG
                                 url: https://seerr.${BASE_DOMAIN}
                                 icon: di:seerr
+                              - title: Immich
+                                url: https://photos.${BASE_DOMAIN}
+                                icon: di:immich
                               - title: Audiobookshelf
                                 url: https://audiobookshelf.${BASE_DOMAIN}
                                 icon: di:audiobookshelf
-                              - title: Shelfmark
-                                url: https://shelfmark.${BASE_DOMAIN}
-                                icon: mdi:bookshelf
                               - title: BookOrbit
                                 url: https://bookorbit.${BASE_DOMAIN}
                                 icon: mdi:book-open-page-variant
+                              - title: Shelfmark
+                                url: https://shelfmark.${BASE_DOMAIN}
+                                icon: mdi:bookshelf
                               - title: RomM
                                 url: https://roms.${BASE_DOMAIN}
                                 icon: mdi:gamepad-variant
-                              - title: Anki
-                                url: https://anki.${BASE_DOMAIN}
-                                icon: mdi:cards-outline
+                              - title: Nodecast TV
+                                url: https://tv.${BASE_DOMAIN}
+                                icon: mdi:television-classic
+                              - title: Tunarr
+                                url: https://tunarr.${BASE_DOMAIN}
+                                icon: di:tunarr
                               - title: Miniflux
                                 url: https://rss.${BASE_DOMAIN}
                                 icon: mdi:rss
-                              - title: Norish
-                                url: https://recipes.${BASE_DOMAIN}
-                                icon: mdi:chef-hat
+                          - title: Personal
+                            links:
+                              - title: Anki
+                                url: https://anki.${BASE_DOMAIN}
+                                icon: mdi:cards-outline
                               - title: Interview Prep
                                 url: https://itvp.${BASE_DOMAIN}
                                 icon: mdi:head-lightbulb-outline
+                              - title: LiveSync
+                                url: https://livesync.${BASE_DOMAIN}
+                                icon: di:obsidian
+                              - title: Norish
+                                url: https://recipes.${BASE_DOMAIN}
+                                icon: mdi:chef-hat
+                              - title: Actual Budget
+                                url: https://actual.${BASE_DOMAIN}
+                                icon: di:actual-budget
                               - title: Retirement
                                 url: https://retirement.${BASE_DOMAIN}
                                 icon: mdi:chart-areaspline
                               - title: 75 Soft
                                 url: https://seventyfivesoft.${ERICAKNIGHT_DOMAIN}
                                 icon: mdi:heart-pulse
-                              - title: LiveSync
-                                url: https://livesync.${BASE_DOMAIN}
-                                icon: mdi:notebook-sync-outline
-                              - title: Actual Budget
-                                url: https://actual.${BASE_DOMAIN}
-                                icon: di:actual-budget
                               - title: Vaultwarden
                                 url: https://passwords.${BASE_DOMAIN}
                                 icon: di:vaultwarden
@@ -294,13 +565,7 @@ spec:
                               - title: BentoPDF
                                 url: https://bento.${BASE_DOMAIN}
                                 icon: mdi:file-pdf-box
-                              - title: AdGuard
-                                url: https://adguard.${BASE_DOMAIN}
-                                icon: di:adguard-home
-                              - title: AdGuard 2
-                                url: https://adguard2.${BASE_DOMAIN}
-                                icon: di:adguard-home
-                          - title: Arr Stack
+                          - title: Arr & Downloads
                             links:
                               - title: Sonarr
                                 url: https://sonarr.${BASE_DOMAIN}
@@ -323,12 +588,12 @@ spec:
                               - title: Comicarr
                                 url: https://comicarr.${BASE_DOMAIN}
                                 icon: mdi:book-multiple-outline
-                              - title: Tunarr
-                                url: https://tunarr.${BASE_DOMAIN}
-                                icon: di:tunarr
-                              - title: Nodecast TV
-                                url: https://tv.${BASE_DOMAIN}
-                                icon: mdi:television-classic
+                              - title: Profilarr
+                                url: https://profilarr.${BASE_DOMAIN}
+                                icon: mdi:format-list-bulleted
+                              - title: autobrr
+                                url: https://autobrr.${BASE_DOMAIN}
+                                icon: mdi:autorenew
                               - title: Transmission
                                 url: https://torrent.${BASE_DOMAIN}
                                 icon: di:transmission
@@ -343,33 +608,50 @@ spec:
                               - title: Docs
                                 url: https://rangoonpulse.${BASE_DOMAIN}/docs/
                                 icon: mdi:book-open-variant
+                              - title: Operator Cockpit
+                                url: https://controlpanel.${BASE_DOMAIN}
+                                icon: mdi:cloud-lock-outline
+                              - title: Tuning
+                                url: https://controlpanel.${BASE_DOMAIN}#tuning
+                                icon: mdi:tune
                               - title: Grafana
                                 url: https://grafana.${BASE_DOMAIN}
                                 icon: di:grafana
                               - title: Flux UI
                                 url: https://fluxui.${BASE_DOMAIN}
                                 icon: di:flux
+                              - title: Gatus
+                                url: https://gatus.${BASE_DOMAIN}
+                                icon: di:gatus
                               - title: Tracerr
                                 url: https://tracerr.${BASE_DOMAIN}
-                                icon: mdi:graph-box
+                                icon: di:tracearr
                               - title: ChartsDB
                                 url: https://chartsdb.${BASE_DOMAIN}
                                 icon: mdi:database-outline
                               - title: Diagrams
                                 url: https://diagrams.${BASE_DOMAIN}
                                 icon: mdi:vector-polyline
+                              - title: Speedtest
+                                url: https://speedtest.${BASE_DOMAIN}
+                                icon: mdi:speedometer
                               - title: SponsorBlock TV
                                 url: https://sponsorblocktv.${BASE_DOMAIN}
                                 icon: mdi:skip-forward-outline
-                              - title: Profilarr
-                                url: https://profilarr.${BASE_DOMAIN}
-                                icon: mdi:format-list-bulleted
-                              - title: autobrr
-                                url: https://autobrr.${BASE_DOMAIN}
-                                icon: mdi:autorenew
-                              - title: Gatus
-                                url: https://gatus.${BASE_DOMAIN}
-                                icon: di:gatus
+                          - title: Network & Iris
+                            links:
+                              - title: AdGuard
+                                url: https://adguard.${BASE_DOMAIN}
+                                icon: di:adguard-home
+                              - title: AdGuard 2
+                                url: https://adguard2.${BASE_DOMAIN}
+                                icon: di:adguard-home
+                              - title: Router
+                                url: https://router.${BASE_DOMAIN}
+                                icon: mdi:router-network
+                              - title: TrueNAS
+                                url: https://nas.${BASE_DOMAIN}
+                                icon: di:truenas
                               - title: Iris
                                 url: https://iris.${BASE_DOMAIN}
                                 icon: mdi:robot-outline
@@ -379,374 +661,180 @@ spec:
                               - title: Iris Overview
                                 url: https://grafana.${BASE_DOMAIN}/d/iris-overview
                                 icon: mdi:apple
-                              - title: Operator Cockpit
-                                url: https://controlpanel.${BASE_DOMAIN}
-                                icon: mdi:cloud-lock-outline
-                              - title: Tuning
-                                url: https://controlpanel.${BASE_DOMAIN}#tuning
-                                icon: mdi:tune
-                              - title: Speedtest
-                                url: https://speedtest.${BASE_DOMAIN}
-                                icon: mdi:speedometer
-                              - title: Router
-                                url: https://router.${BASE_DOMAIN}
-                                icon: mdi:router-network
-                              - title: TrueNAS
-                                url: https://nas.${BASE_DOMAIN}
-                                icon: di:truenas
+
                       - type: split-column
-                        title: Stats
-                        max-columns: 3
+                        max-columns: 2
                         widgets:
-                          - type: custom-api
-                            title: Sonarr
-                            cache: 2m
-                            update-interval: 2m
-                            url: "http://sonarr.default.svc.cluster.local:8989/api/v3/wanted/missing?page=1&pageSize=1&sortKey=episodes.airDateUtc&sortDirection=descending"
-                            headers:
-                              X-Api-Key: $${SONARR_API_KEY}
-                            subrequests:
-                              queue:
-                                url: http://sonarr.default.svc.cluster.local:8989/api/v3/queue/status
-                                headers:
-                                  X-Api-Key: $${SONARR_API_KEY}
-                            template: |
-                              {{`{{ $queue := .Subrequest "queue" }}
-                              <div class="flex justify-between text-center">
-                                <div>
-                                  <div class="color-highlight size-h3">{{ .JSON.Int "totalRecords" | formatNumber }}</div>
-                                  <div class="size-h6">WANTED</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ $queue.JSON.Int "totalCount" | formatNumber }}</div>
-                                  <div class="size-h6">QUEUE</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ if ($queue.JSON.Bool "errors") }}ERR{{ else if ($queue.JSON.Bool "warnings") }}WARN{{ else }}OK{{ end }}</div>
-                                  <div class="size-h6">HEALTH</div>
-                                </div>
-                              </div>`}}
-                          - type: custom-api
-                            title: Radarr
-                            cache: 2m
-                            update-interval: 2m
-                            url: "http://radarr.default.svc.cluster.local:7878/api/v3/wanted/missing?page=1&pageSize=1&sortKey=movieMetadata.sortTitle&sortDirection=descending"
-                            headers:
-                              X-Api-Key: $${RADARR_API_KEY}
-                            subrequests:
-                              queue:
-                                url: http://radarr.default.svc.cluster.local:7878/api/v3/queue/status
-                                headers:
-                                  X-Api-Key: $${RADARR_API_KEY}
-                            template: |
-                              {{`{{ $queue := .Subrequest "queue" }}
-                              <div class="flex justify-between text-center">
-                                <div>
-                                  <div class="color-highlight size-h3">{{ .JSON.Int "totalRecords" | formatNumber }}</div>
-                                  <div class="size-h6">WANTED</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ $queue.JSON.Int "totalCount" | formatNumber }}</div>
-                                  <div class="size-h6">QUEUE</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ if ($queue.JSON.Bool "errors") }}ERR{{ else if ($queue.JSON.Bool "warnings") }}WARN{{ else }}OK{{ end }}</div>
-                                  <div class="size-h6">HEALTH</div>
-                                </div>
-                              </div>`}}
-                          - type: custom-api
-                            title: Prowlarr
-                            cache: 5m
-                            update-interval: 5m
-                            url: http://prowlarr.default.svc.cluster.local:9696/api/v1/indexer
-                            headers:
-                              X-Api-Key: $${PROWLARR_API_KEY}
-                            subrequests:
-                              status:
-                                url: http://prowlarr.default.svc.cluster.local:9696/api/v1/indexerstatus
-                                headers:
-                                  X-Api-Key: $${PROWLARR_API_KEY}
-                              health:
-                                url: http://prowlarr.default.svc.cluster.local:9696/api/v1/health
-                                headers:
-                                  X-Api-Key: $${PROWLARR_API_KEY}
-                            template: |
-                              {{`{{ $indexers := .JSON.Array "" }}
-                              {{ $status := (.Subrequest "status").JSON.Array "" }}
-                              {{ $health := (.Subrequest "health").JSON.Array "" }}
-                              <div class="flex justify-between text-center">
-                                <div>
-                                  <div class="color-highlight size-h3">{{ len $indexers | formatNumber }}</div>
-                                  <div class="size-h6">INDEXERS</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ len $status | formatNumber }}</div>
-                                  <div class="size-h6">UNAVAILABLE</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ len $health | formatNumber }}</div>
-                                  <div class="size-h6">WARNINGS</div>
-                                </div>
-                              </div>`}}
-                          - type: custom-api
-                            title: Bazarr
-                            cache: 5m
-                            update-interval: 5m
-                            url: http://bazarr.default.svc.cluster.local:6767/api/badges
-                            headers:
-                              X-Api-Key: $${BAZARR_API_KEY}
-                            template: |
-                              {{`<div class="flex justify-between text-center">
-                                <div>
-                                  <div class="color-highlight size-h3">{{ .JSON.Int "episodes" | formatNumber }}</div>
-                                  <div class="size-h6">EP WANTED</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ .JSON.Int "movies" | formatNumber }}</div>
-                                  <div class="size-h6">MOV WANTED</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ .JSON.Int "providers" | formatNumber }}</div>
-                                  <div class="size-h6">PROVIDERS</div>
-                                </div>
-                              </div>`}}
-                          - type: custom-api
-                            title: Jellyfin
-                            cache: 5m
-                            update-interval: 5m
-                            url: "http://jellyfin.default.svc.cluster.local:8096/Items/Counts"
-                            headers:
-                              Authorization: 'MediaBrowser Token="$${JELLYFIN_API_KEY}"'
-                            template: |
-                              {{`<div class="flex justify-between text-center">
-                                <div>
-                                  <div class="color-highlight size-h3">{{ .JSON.Int "MovieCount" | formatNumber }}</div>
-                                  <div class="size-h6">MOVIES</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ .JSON.Int "SeriesCount" | formatNumber }}</div>
-                                  <div class="size-h6">SERIES</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ .JSON.Int "EpisodeCount" | formatNumber }}</div>
-                                  <div class="size-h6">EPISODES</div>
-                                </div>
-                              </div>`}}
-                          - type: custom-api
-                            title: Jellyfin Now Playing
-                            cache: 15s
-                            update-interval: 15s
-                            url: "http://jellyfin.default.svc.cluster.local:8096/Sessions?activeWithinSeconds=300"
-                            headers:
-                              Authorization: 'MediaBrowser Token="$${JELLYFIN_API_KEY}"'
-                            template: |
-                              {{`{{ $sessions := .JSON.Array "" }}
-                              {{ $active := 0.0 }}
-                              {{ range $sessions }}
-                              {{ if ne (.String "NowPlayingItem.Name") "" }}{{ $active = add $active 1 }}{{ end }}
-                              {{ end }}
-
-                              {{ if eq $active 0.0 }}
-                              <div class="size-h5">No active streams</div>
-                              <div class="size-h6">Jellyfin is idle.</div>
-                              {{ else }}
-                              <div class="size-h6"><span class="color-highlight">{{ $active | toInt }}</span> active stream{{ if ne ($active | toInt) 1 }}s{{ end }}</div>
-                              <div class="flex flex-col" style="gap: 10px; margin-top: 10px;">
-                              {{ $shown := 0.0 }}
-                              {{ range $sessions }}
-                              {{ if and (ne (.String "NowPlayingItem.Name") "") (lt $shown 3.0) }}
-                              {{ $shown = add $shown 1 }}
-                              {{ $user := .String "UserName" }}
-                              {{ $name := .String "NowPlayingItem.Name" }}
-                              {{ $series := .String "NowPlayingItem.SeriesName" }}
-                              {{ $title := $name }}
-                              {{ if ne $series "" }}{{ $title = printf "%s - %s" $series $name }}{{ end }}
-
-                              {{ $paused := .Bool "PlayState.IsPaused" }}
-                              {{ $pos := (.Int "PlayState.PositionTicks" | toFloat) }}
-                              {{ $rt := (.Int "NowPlayingItem.RunTimeTicks" | toFloat) }}
-                              {{ $pct := 0.0 }}
-                              {{ if gt $rt 0.0 }}{{ $pct = mul (div $pos $rt) 100 }}{{ end }}
-                              {{ if gt $pct 100.0 }}{{ $pct = 100.0 }}{{ end }}
-                              {{ if lt $pct 0.0 }}{{ $pct = 0.0 }}{{ end }}
-
-                              <div>
-                                <div class="size-h5">{{ $title }}</div>
-                                <div class="flex justify-between size-h6">
-                                  <div>{{ $user }}</div>
-                                  <div>{{ if $paused }}PAUSED{{ else }}PLAYING{{ end }}</div>
-                                </div>
-                                <div style="height: 4px; background: rgba(255,255,255,.08); border-radius: 999px; overflow: hidden; margin-top: 6px;">
-                                  <div style="height: 100%; background: rgba(255,255,255,.35); width: {{ printf "%.0f%%" $pct }}"></div>
-                                </div>
-                              </div>
-                              {{ end }}
-                              {{ end }}
-                              </div>
-                              {{ end }}`}}
-                          - type: custom-api
-                            title: Immich
-                            cache: 5m
-                            update-interval: 5m
-                            url: http://immich-server.default.svc.cluster.local:2283/api/server/statistics
-                            headers:
-                              x-api-key: $${IMMICH_API_KEY}
-                              Accept: application/json
-                            template: |
-                              {{`<div class="flex justify-between text-center">
-                                <div>
-                                  <div class="color-highlight size-h3">{{ .JSON.Int "photos" | formatNumber }}</div>
-                                  <div class="size-h6">PHOTOS</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ .JSON.Int "videos" | formatNumber }}</div>
-                                  <div class="size-h6">VIDEOS</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ div (.JSON.Int "usage" | toFloat) 1073741824 | printf "%.1f" }} GB</div>
-                                  <div class="size-h6">USAGE</div>
-                                </div>
-                              </div>`}}
-                          - type: custom-api
-                            title: Gatus
-                            cache: 1m
-                            update-interval: 1m
-                            url: http://gatus.default.svc.cluster.local:8080/api/v1/endpoints/statuses?page=1&pageSize=1
-                            template: |
-                              {{`{{ $endpoints := .JSON.Array "" }}
-                              {{ if eq (len $endpoints) 0 }}
-                              <div class="size-h5">No checks available.</div>
-                              {{ else }}
-                              {{ $up := 0.0 }}
-                              {{ $down := 0.0 }}
-                              {{ $pending := 0.0 }}
-                              {{ range $endpoints }}
-                              {{ if eq (len (.Array "results")) 0 }}
-                              {{ $pending = add $pending 1 }}
-                              {{ else if .Bool "results.0.success" }}
-                              {{ $up = add $up 1 }}
-                              {{ else }}
-                              {{ $down = add $down 1 }}
-                              {{ end }}
-                              {{ end }}
-                              <div class="flex justify-between text-center">
-                                <div>
-                                  <div class="color-highlight size-h3">{{ $up | toInt | formatNumber }}</div>
-                                  <div class="size-h6">UP</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ $down | toInt | formatNumber }}</div>
-                                  <div class="size-h6">DOWN</div>
-                                </div>
-                                <div>
-                                  <div class="size-h3">{{ $pending | toInt | formatNumber }}</div>
-                                  <div class="size-h6">PENDING</div>
-                                </div>
-                              </div>
-                              <a class="size-h6" href="https://gatus.${BASE_DOMAIN}">View service health</a>
-                              {{ end }}`}}
-
-                      - type: releases
-                        token: $${GITHUB_RELEASES_TOKEN}
-                        cache: 24h
-                        update-interval: 24h
-                        show-source-icon: true
-                        limit: 24
-                        collapse-after: 8
-                        repositories:
-                          # Apps in this cluster (kept lean to avoid GitHub API rate-limit)
-                          - immich-app/immich
-                          - jellyfin/jellyfin
-                          - advplyr/audiobookshelf
-                          - calibrain/shelfmark
-                          - rommapp/romm
-                          - miniflux/v2
-                          - norish-recipes/norish
-                          - snapetech-org/seerrng
-                          - chrisbenincasa/tunarr
-                          - actualbudget/actual
-                          - alam00000/bentopdf
-                          - dani-garcia/vaultwarden
-                          - TwiN/gatus
-                          - Panonim/dynacat
-                          - controlplaneio-fluxcd/flux-operator
-                          # Iris stays native macOS; these are release notices, not container updates.
-                          - openclaw/openclaw
-                          - NousResearch/hermes-agent
-                          - prometheus/node_exporter
-                          # Arr and download stack
-                          - Sonarr/Sonarr
-                          - Radarr/Radarr
-                          - Prowlarr/Prowlarr
-                          - Jackett/Jackett
-                          - morpheus65535/bazarr
-                          - coaxk/subarr
-                          - frankieramirez/comicarr
-                          - transmission/transmission
-                          - sabnzbd/sabnzbd
-                          - FlareSolverr/FlareSolverr
+                          - type: group
+                            widgets:
+                              - type: hacker-news
+                                title: Hacker News
+                                sort-by: top
+                                extra-sort-by: engagement
+                                limit: 30
+                                collapse-after: 9
+                              - type: hacker-news
+                                title: HN Best
+                                sort-by: best
+                                limit: 30
+                                collapse-after: 9
+                          - type: group
+                            widgets:
+                              - type: lobsters
+                                title: Lobsters
+                                sort-by: hot
+                                limit: 30
+                                collapse-after: 9
+                              - type: rss
+                                title: Planet Emacs
+                                limit: 30
+                                collapse-after: 9
+                                cache: 1h
+                                feeds:
+                                  - url: https://planet.emacslife.com/atom.xml
+                              - type: rss
+                                title: Apple
+                                limit: 30
+                                collapse-after: 9
+                                cache: 30m
+                                feeds:
+                                  - url: https://feeds.macrumors.com/MacRumors-All
+                                    title: MacRumors
+                                  - url: https://9to5mac.com/feed/
+                                    title: 9to5Mac
 
                   - size: small
                     widgets:
+                      - type: playing
+                        title: Now Playing
+                        title-url: https://jellyfin.${BASE_DOMAIN}
+                        update-interval: 15s
+                        show-paused: true
+                        episode-title-format: series
+                        hosts:
+                          - url: jellyfin:http://jellyfin.default.svc.cluster.local:8096
+                            token: $${JELLYFIN_API_KEY}
+
+                      - type: group
+                        widgets:
+                          - type: markets
+                            title: Markets
+                            markets:
+                              - symbol: SPY
+                                name: S&P 500
+                              - symbol: CSPX.L
+                                name: CSPX
+                              - symbol: TQQQ
+                                name: TQQQ
+                              - symbol: ^STI
+                                name: Straits Times
+                              - symbol: NVDA
+                                name: NVIDIA
+                              - symbol: AAPL
+                                name: Apple
+                              - symbol: MSFT
+                                name: Microsoft
+                              - symbol: GOOGL
+                                name: Google
+                              - symbol: META
+                                name: Meta
+                              - symbol: TSLA
+                                name: Tesla
+                              - symbol: NET
+                                name: Cloudflare
+                              - symbol: DHER.DE
+                                name: Delivery Hero
+                          - type: markets
+                            title: FX & Crypto
+                            markets:
+                              - symbol: BTC-USD
+                                name: Bitcoin
+                              - symbol: ETH-USD
+                                name: Ethereum
+                              - symbol: SGD=X
+                                name: USD / SGD
+                              - symbol: EURSGD=X
+                                name: EUR / SGD
+                              - symbol: MMK=X
+                                name: USD / MMK
+
+                      - type: server-stats
+                        title: Nodes
+                        title-url: https://grafana.${BASE_DOMAIN}
+                        servers:
+                          - type: node-exporter
+                            name: MiniPC
+                            url: http://${PRIMARY_NODE_IP}:9100
+                            compact: true
+                            hide-swap: true
+                            cpu-temp-sensor: coretemp_package_id_0
+                            hide-mountpoints-by-default: true
+                            mountpoints:
+                              "/var":
+                                hide: false
+                                name: var
+                          - type: node-exporter
+                            name: Raspberry Pi
+                            url: http://${UTILITY_NODE_IP}:9100
+                            compact: true
+                            hide-swap: true
+                            hide-mountpoints-by-default: true
+                            mountpoints:
+                              "/var":
+                                hide: false
+                                name: var
+
                       - type: custom-api
-                        title: Cluster Nodes
-                        cache: 1m
-                        update-interval: 1m
-                        url: "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query?query=vector(1)"
+                        title: Library
+                        title-url: https://rangoonpulse.${BASE_DOMAIN}/media
+                        cache: 5m
+                        update-interval: 5m
+                        url: http://jellyfin.default.svc.cluster.local:8096/Items/Counts
+                        headers:
+                          Authorization: 'MediaBrowser Token="$${JELLYFIN_API_KEY}"'
                         subrequests:
-                          p_cpu_alloc:
-                            url: "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query?query=kube_node_status_allocatable%7Bnode%3D%22${PRIMARY_NODE_NAME}%22%2Cresource%3D%22cpu%22%2Cunit%3D%22core%22%7D"
-                          p_mem_alloc:
-                            url: "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query?query=kube_node_status_allocatable%7Bnode%3D%22${PRIMARY_NODE_NAME}%22%2Cresource%3D%22memory%22%2Cunit%3D%22byte%22%7D"
-                          p_cpu_req:
-                            url: "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query?query=sum%28kube_pod_container_resource_requests%7Bnode%3D%22${PRIMARY_NODE_NAME}%22%2Cresource%3D%22cpu%22%2Cunit%3D%22core%22%7D%29"
-                          p_mem_req:
-                            url: "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query?query=sum%28kube_pod_container_resource_requests%7Bnode%3D%22${PRIMARY_NODE_NAME}%22%2Cresource%3D%22memory%22%2Cunit%3D%22byte%22%7D%29"
-                          p_pods:
-                            url: "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query?query=sum%28kube_pod_info%7Bnode%3D%22${PRIMARY_NODE_NAME}%22%7D%29"
-                          u_cpu_alloc:
-                            url: "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query?query=kube_node_status_allocatable%7Bnode%3D%22${UTILITY_NODE_NAME}%22%2Cresource%3D%22cpu%22%2Cunit%3D%22core%22%7D"
-                          u_mem_alloc:
-                            url: "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query?query=kube_node_status_allocatable%7Bnode%3D%22${UTILITY_NODE_NAME}%22%2Cresource%3D%22memory%22%2Cunit%3D%22byte%22%7D"
-                          u_cpu_req:
-                            url: "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query?query=sum%28kube_pod_container_resource_requests%7Bnode%3D%22${UTILITY_NODE_NAME}%22%2Cresource%3D%22cpu%22%2Cunit%3D%22core%22%7D%29"
-                          u_mem_req:
-                            url: "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query?query=sum%28kube_pod_container_resource_requests%7Bnode%3D%22${UTILITY_NODE_NAME}%22%2Cresource%3D%22memory%22%2Cunit%3D%22byte%22%7D%29"
-                          u_pods:
-                            url: "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query?query=sum%28kube_pod_info%7Bnode%3D%22${UTILITY_NODE_NAME}%22%7D%29"
+                          sonarr_queue:
+                            url: http://sonarr.default.svc.cluster.local:8989/api/v3/queue/status
+                            headers:
+                              X-Api-Key: $${SONARR_API_KEY}
+                          radarr_queue:
+                            url: http://radarr.default.svc.cluster.local:7878/api/v3/queue/status
+                            headers:
+                              X-Api-Key: $${RADARR_API_KEY}
+                          requests:
+                            url: http://seerrng.default.svc.cluster.local:5055/api/v1/request/count
+                            headers:
+                              X-Api-Key: $${JELLYSEERR_API_KEY}
+                          sab:
+                            url: http://sabnzbd.default.svc.cluster.local:8080/api
+                            parameters:
+                              mode: server_stats
+                              output: json
+                              apikey: $${SABNZBD_API_KEY}
                         template: |
-                          {{`{{ $pCpuAlloc := (.Subrequest "p_cpu_alloc").JSON.Float "data.result.0.value.1" }}
-                          {{ $pMemAlloc := (.Subrequest "p_mem_alloc").JSON.Float "data.result.0.value.1" }}
-                          {{ $pCpuReq := (.Subrequest "p_cpu_req").JSON.Float "data.result.0.value.1" }}
-                          {{ $pMemReq := (.Subrequest "p_mem_req").JSON.Float "data.result.0.value.1" }}
-                          {{ $pPods := (.Subrequest "p_pods").JSON.Float "data.result.0.value.1" }}
-
-                          {{ $uCpuAlloc := (.Subrequest "u_cpu_alloc").JSON.Float "data.result.0.value.1" }}
-                          {{ $uMemAlloc := (.Subrequest "u_mem_alloc").JSON.Float "data.result.0.value.1" }}
-                          {{ $uCpuReq := (.Subrequest "u_cpu_req").JSON.Float "data.result.0.value.1" }}
-                          {{ $uMemReq := (.Subrequest "u_mem_req").JSON.Float "data.result.0.value.1" }}
-                          {{ $uPods := (.Subrequest "u_pods").JSON.Float "data.result.0.value.1" }}
-
-                          <div class="flex flex-col" style="gap: 12px;">
-                            <div>
-                              <div class="size-h5">MiniPC</div>
-                              <div class="size-h6">CPU {{ printf "%.2f" $pCpuReq }}/{{ printf "%.2f" $pCpuAlloc }} cores</div>
-                              <div class="size-h6">MEM {{ printf "%.1f" (div $pMemReq 1073741824) }}/{{ printf "%.1f" (div $pMemAlloc 1073741824) }} Gi</div>
-                              <div class="size-h6">Pods {{ $pPods | toInt }}</div>
-                            </div>
-                            <div>
-                              <div class="size-h5">Raspberry Pi</div>
-                              <div class="size-h6">CPU {{ printf "%.2f" $uCpuReq }}/{{ printf "%.2f" $uCpuAlloc }} cores</div>
-                              <div class="size-h6">MEM {{ printf "%.1f" (div $uMemReq 1073741824) }}/{{ printf "%.1f" (div $uMemAlloc 1073741824) }} Gi</div>
-                              <div class="size-h6">Pods {{ $uPods | toInt }}</div>
-                            </div>
+                          {{`{{ $sq := (.Subrequest "sonarr_queue").JSON }}
+                          {{ $rq := (.Subrequest "radarr_queue").JSON }}
+                          {{ $req := (.Subrequest "requests").JSON }}
+                          {{ $sab := (.Subrequest "sab").JSON }}
+                          <div class="rp-grid rp-grid-3">
+                            <div><div class="rp-num">{{ .JSON.Int "MovieCount" | formatNumber }}</div><div class="rp-label">Movies</div></div>
+                            <div><div class="rp-num">{{ .JSON.Int "SeriesCount" | formatNumber }}</div><div class="rp-label">Series</div></div>
+                            <div><div class="rp-num">{{ .JSON.Int "EpisodeCount" | formatApproxNumber }}</div><div class="rp-label">Episodes</div></div>
+                            <div><div class="rp-num">{{ add ($sq.Int "totalCount") ($rq.Int "totalCount") }}</div><div class="rp-label">Queued</div></div>
+                            <div><div class="rp-num{{ if gt ($req.Int "pending") 0 }} rp-amber{{ end }}">{{ $req.Int "pending" }}</div><div class="rp-label">Requests</div></div>
+                            <div><div class="rp-num">{{ $sab.Int "day" | formatBytes }}</div><div class="rp-label">NZB today</div></div>
                           </div>`}}
-                      - type: hacker-news
-                        title: Hacker News
-                        sort-by: top
-                        extra-sort-by: engagement
-                        limit: 12
-                        collapse-after: 4
+
+                      - type: repository
+                        title: rangoonpulse
+                        title-url: https://github.com/khzaw/rangoonpulse/commits/master
+                        repository: khzaw/rangoonpulse
+                        token: $${GITHUB_RELEASES_TOKEN}
+                        cache: 30m
+                        update-interval: 30m
+                        pull-requests-limit: 3
+                        issues-limit: 2
+                        commits-limit: 8
               - name: Health
                 dynamic-updates: true
                 columns:
@@ -1470,6 +1558,192 @@ spec:
             body {
               font-family: "Berkeley Mono", "JetBrains Mono", monospace;
             }
+
+            /* Density: tighter spacing than Dynacat's defaults. */
+            :root {
+              --widget-gap: 14px;
+              --widget-content-vertical-padding: 12px;
+              --widget-content-horizontal-padding: 14px;
+            }
+
+            .widget-header {
+              margin-bottom: 0.6rem;
+              font-size: var(--font-size-h5);
+              letter-spacing: 0.06em;
+            }
+
+            /* Shared pieces for the custom API widgets. */
+            .rp-label {
+              font-size: var(--font-size-h6);
+              color: var(--color-text-subdue);
+              text-transform: uppercase;
+              letter-spacing: 0.06em;
+            }
+
+            .rp-amber { color: var(--color-upcoming); }
+            .rp-muted { color: var(--color-text-subdue); }
+            .rp-tnum { font-variant-numeric: tabular-nums; }
+
+            .rp-num {
+              font-size: var(--font-size-h2);
+              color: var(--color-text-highlight);
+              line-height: 1.25;
+              font-variant-numeric: tabular-nums;
+              white-space: nowrap;
+            }
+
+            .rp-grid { display: grid; gap: 10px 12px; }
+            .rp-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .rp-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .rp-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+            .rp-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+            .rp-chip {
+              font-size: var(--font-size-h6);
+              padding: 0 6px;
+              border: 1px solid var(--color-separator);
+              border-radius: 3px;
+              color: var(--color-text-base);
+              white-space: nowrap;
+            }
+
+            .rp-dot {
+              display: inline-block;
+              width: 7px;
+              height: 7px;
+              border-radius: 50%;
+              background: var(--color-text-subdue);
+              flex-shrink: 0;
+            }
+            .rp-dot.ok { background: var(--color-text-base); }
+            .rp-dot.warn { background: var(--color-upcoming); }
+            .rp-dot.bad { background: var(--color-negative); }
+
+            .rp-meter {
+              height: 3px;
+              margin-top: 6px;
+              background: var(--color-separator);
+              border-radius: 2px;
+              overflow: hidden;
+            }
+            .rp-meter > div {
+              height: 100%;
+              min-width: 1px;
+              background: var(--color-progress-value);
+            }
+            .rp-meter.warn > div { background: var(--color-upcoming); }
+            .rp-meter.bad > div { background: var(--color-negative); }
+
+            .rp-row {
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              min-width: 0;
+            }
+            .rp-row > .grow { min-width: 0; }
+
+            .rp-table {
+              width: 100%;
+              border-collapse: collapse;
+              font-size: var(--font-size-h6);
+              font-variant-numeric: tabular-nums;
+            }
+            .rp-table td { padding: 3px 0; vertical-align: middle; }
+            .rp-table td + td { padding-left: 10px; }
+            .rp-table tr + tr td { border-top: 1px solid var(--color-separator); }
+
+            /* Pulse: one row of cluster KPIs with hairline separators that survive wrapping. */
+            .rp-pulse .widget-content { padding: 0; overflow: hidden; }
+            .rp-strip {
+              display: grid;
+              grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+              gap: 1px;
+              background: var(--color-separator);
+            }
+            .rp-kpi {
+              display: block;
+              min-width: 0;
+              padding: 9px 12px 10px;
+              background: var(--color-widget-background);
+              transition: background-color 0.15s;
+            }
+            a.rp-kpi:hover { background: var(--color-widget-background-highlight); }
+            .rp-kpi-label {
+              font-size: var(--font-size-h6);
+              color: var(--color-text-subdue);
+              text-transform: uppercase;
+              letter-spacing: 0.06em;
+              white-space: nowrap;
+            }
+            .rp-kpi-value {
+              font-size: 2.1rem;
+              color: var(--color-text-highlight);
+              line-height: 1.3;
+              white-space: nowrap;
+              font-variant-numeric: tabular-nums;
+            }
+            .rp-unit {
+              font-size: var(--font-size-h5);
+              color: var(--color-text-subdue);
+              margin-left: 1px;
+            }
+            .rp-kpi-sub {
+              font-size: var(--font-size-h6);
+              color: var(--color-text-base-muted);
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+            }
+            .rp-kpi .rp-meter { margin-top: 7px; }
+            .rp-warn .rp-kpi-value { color: var(--color-upcoming); }
+            .rp-warn .rp-meter > div { background: var(--color-upcoming); }
+            .rp-bad .rp-kpi-value { color: var(--color-negative); }
+            .rp-bad .rp-meter > div { background: var(--color-negative); }
+
+            /* Services: one row per group with the links flowing in a grid. */
+            .rp-links .dynamic-columns {
+              grid-template-columns: minmax(0, 1fr) !important;
+              gap: 0 !important;
+            }
+            .rp-links .dynamic-columns > * {
+              border-left: none !important;
+              padding-left: 0 !important;
+              margin-top: 0 !important;
+            }
+            .rp-links .bookmarks-group {
+              display: grid;
+              grid-template-columns: 11rem minmax(0, 1fr);
+              gap: 12px;
+              align-items: start;
+              padding-block: 7px;
+            }
+            .rp-links .bookmarks-group + .bookmarks-group { border-top: 1px solid var(--color-separator); }
+            .rp-links .bookmarks-group:first-child { padding-top: 0; }
+            .rp-links .bookmarks-group:last-child { padding-bottom: 0; }
+            .rp-links .bookmarks-group-title {
+              font-size: var(--font-size-h6);
+              text-transform: uppercase;
+              letter-spacing: 0.06em;
+              color: var(--color-text-subdue);
+              margin: 0;
+              padding-top: 4px;
+            }
+            .rp-links ul.list {
+              display: grid;
+              grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+              gap: 3px 14px;
+            }
+            .rp-links ul.list > li { margin-top: 0 !important; min-width: 0; }
+            .rp-links .bookmarks-icon-container { padding: 3px; margin-block: 0; }
+            .rp-links .bookmarks-icon { width: 16px; height: 16px; }
+            .rp-links .bookmarks-link {
+              font-size: var(--font-size-h5);
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+            }
+            .rp-links .bookmarks-link::after { display: none !important; }
+            .rp-links .flex.gap-10 { gap: 7px; min-width: 0; }
 
     persistence:
       tmp:

@@ -20,17 +20,30 @@ It uses the normal private ingress VIP access path on LAN and through Tailscale.
 - `default/dynacat-github`: SOPS-managed GitHub token for authenticated release lookups;
   its `token` key is injected as `GITHUB_RELEASES_TOKEN`.
 
-The dashboard runs on the ARM64 utility node, `talos-uua-g6r`, with the multiarch image pinned in its HelmRelease. The Home, Health, and Media pages retain the existing
-service links, feeds, markets, media information, and custom API integrations.
+The dashboard runs on the ARM64 utility node, `talos-uua-g6r`, with the multiarch image pinned in its HelmRelease.
 
-## Live updates and additions
+## Pages
 
-- All three pages use Dynacat dynamic updates. Explicit `update-interval` values match widget cache durations;
-  Jellyfin Now Playing refreshes every 15 seconds while visible.
+- **Home** (`d h`): search with service/monitor lookup and bangs, the cluster pulse strip, clocks, a Sonarr/Radarr
+  release calendar, weather, Daily Focus, LeetCode daily and contests, the week's episodes, reading cards, tabbed
+  Reddit, grouped service links, Hacker News/Lobsters/Emacs/Apple feeds, Now Playing, markets and FX, node stats,
+  library counters, and recent `khzaw/rangoonpulse` activity.
+- **Health** and **Media** keep their service monitors, media stats, and custom API integrations.
+
+## Live updates and widget behavior
+
+- All pages use Dynacat dynamic updates. Explicit `update-interval` values match widget cache durations;
+  Now Playing refreshes every 15 seconds while visible.
 - Monitor widgets show recent check history: up to 15 samples, bounded to one hour, held in memory.
 - Home includes **Daily Focus**, a small to-do list with five visible items before expansion. It uses browser
   localStorage at the canonical origin, so each browser/device has its own list. Clearing site data removes it.
-- The dark theme, Berkeley Mono preference, and existing page organization are preserved.
+- The pulse strip is one custom API widget backed by a single Prometheus query: each KPI is a `label_replace`
+  series with a distinct `k` label, combined with `or` and read in the template with gjson queries such as
+  `data.result.#(metric.k=="cpu").value.1`. Health reuses the same widget through the `homelab-pulse` YAML anchor.
+- Reddit widgets use Dynacat's native signed-out flow; no Reddit app credential is configured. Reddit rate-limits
+  per IP, so keep each subreddit widget at a 30-minute cache. A widget keeps its last posts while rate-limited.
+- The theme stays monochrome. Color marks exceptions only: amber for warnings, red for failures.
+  `user.css` holds the density overrides and the small `rp-*` classes the custom API templates use.
 
 Dynacat streams changes through `/api/sse/updates`. The ingress disables response buffering and uses one-hour
 read/send timeouts so an idle stream remains open. Hidden browser tabs pause or throttle updates.
@@ -71,6 +84,9 @@ The custom API templates use Go template braces. Preserve the Helm wrapper when 
 template: |
   {{`...Dynacat template here...`}}
 ```
+
+Never place a literal `$` directly before a template action (for example `S${{ ... }}`): Flux post-build
+substitution reads `${...}` as a variable and the Kustomization fails. Write the currency after the value instead.
 
 Secret references must remain `$${SOME_API_KEY}` in the HelmRelease. Flux turns them into `${SOME_API_KEY}` for
 Dynacat to expand from the shared Secret. Do not substitute real API keys into Git or validation output.
