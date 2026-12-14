@@ -3,7 +3,7 @@ title: Dynacat Dashboard
 summary: Private dashboard, streaming updates, widget credentials, cache behavior, and verification.
 status: active
 owner: homelab
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-14
 ---
 
 # Dashboard: Dynacat
@@ -57,6 +57,10 @@ The dashboard runs on the ARM64 utility node, `talos-uua-g6r`, with the multiarc
   Planet Emacslife regularly exceeds the limit.
 - The theme stays monochrome. Color marks exceptions only: amber for warnings, red for failures.
   `user.css` holds the density overrides and the small `rp-*` classes the custom API templates use.
+- Dynacat prefers locally installed Berkeley Mono or Berkeley Mono Variable. Other clients load
+  Berkeley Mono SemiCondensed (400 and 500) through two exact `/fonts/` paths on the private
+  ingress. These paths use the in-cluster `blog` Service. Keep the paths and `@font-face` URLs
+  aligned with the blog image. Dynacat's bundled JetBrains Mono covers font load failures.
 
 Dynacat streams changes through `/api/sse/updates`. The ingress disables response buffering and uses one-hour
 read/send timeouts so an idle stream remains open. Hidden browser tabs pause or throttle updates.
@@ -141,6 +145,8 @@ curl -I https://rangoonpulse.khzaw.dev/
 
 Also open Home, Health, Media, and Feeds in the browser and inspect the live event stream. The health endpoint alone is
 insufficient: Dynacat can also expose it during its first-run setup screen. Verify actual configured pages and widgets.
+For font changes, check the rendered fonts in browser developer tools on a client without Berkeley Mono installed.
+Both WOFF2 requests should succeed on the dashboard origin.
 
 Upstream references: [3.0.0 release](https://github.com/Panonim/dynacat/releases/tag/3.0.0),
 [dynamic updates](https://github.com/Panonim/dynacat/blob/3.0.0/docs/docs/dynamic-updates.md),

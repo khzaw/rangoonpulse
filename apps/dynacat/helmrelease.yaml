@@ -108,6 +108,17 @@ spec:
                 service:
                   identifier: main
                   port: http
+              # Serve only the blog's Berkeley Mono faces through this origin.
+              - path: /fonts/BerkeleyMono-SemiCondensed.woff2
+                pathType: Exact
+                service:
+                  name: blog
+                  port: 8080
+              - path: /fonts/BerkeleyMono-Medium-SemiCondensed.woff2
+                pathType: Exact
+                service:
+                  name: blog
+                  port: 8080
 
         annotations:
           external-dns.alpha.kubernetes.io/hostname: rangoonpulse.${BASE_DOMAIN}
@@ -2126,10 +2137,23 @@ spec:
         enabled: true
         data:
           user.css: |
-            /* Prefer a locally installed Berkeley Mono (not bundled); fall back to
-               Dynacat's bundled JetBrains Mono. */
+            /* Keep installed families ahead of the self-hosted SemiCondensed faces. */
+            @font-face {
+              font-family: "Berkeley Mono Web";
+              src: url("/fonts/BerkeleyMono-SemiCondensed.woff2") format("woff2");
+              font-weight: 400;
+              font-display: swap;
+            }
+
+            @font-face {
+              font-family: "Berkeley Mono Web";
+              src: url("/fonts/BerkeleyMono-Medium-SemiCondensed.woff2") format("woff2");
+              font-weight: 500;
+              font-display: swap;
+            }
+
             body {
-              font-family: "Berkeley Mono", "JetBrains Mono", monospace;
+              font-family: "Berkeley Mono", "Berkeley Mono Variable", "Berkeley Mono Web", "JetBrains Mono", monospace;
             }
 
             /* Density: tighter spacing than Dynacat's defaults. */
