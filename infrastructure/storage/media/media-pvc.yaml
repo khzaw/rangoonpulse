@@ -25,7 +25,7 @@ spec:
   storageClassName: truenas-hdd-media
   resources:
     requests:
-      storage: 9Ti
+      storage: 10Ti
 
 ---
 apiVersion: v1
