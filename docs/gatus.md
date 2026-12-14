@@ -3,7 +3,7 @@ title: Gatus Service Monitoring
 summary: Git-managed availability checks, 60s-tier Prometheus alerts, shared PostgreSQL history, private access, and operator integrations.
 status: active
 owner: homelab
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-14
 ---
 
 # Gatus Service Monitoring
@@ -171,6 +171,12 @@ a broken monitor, so do that only for Gatus's own maintenance.
   dropped capabilities, and no service-account token.
 - Read-only ConfigMap at `/config/config.yaml`; config checksum changes roll the pod.
 - `/health` startup, readiness, and liveness probes.
+- The pod resolver makes four one-second attempts per lookup. kube-proxy
+  balances each attempt across the CoreDNS replicas, so a lookup fails only when
+  every attempt times out. Hostname checks then report a resolver fault at most
+  four seconds into their client timeout; the **DNS** group checks each resolver
+  directly, without these retries. See
+  [stale answers](./dns-reliability.md#stale-answers-for-external-names).
 - History reuses `media-postgres` in an isolated `gatus` database. No app PVC or
   additional database server is needed. A pre-install/pre-upgrade hook provisions
   the restricted role/database without restarting the shared server. Its role
