@@ -41,6 +41,9 @@ data:
         cache 30 {
             disable success cluster.local
             disable denial cluster.local
+            # Answer an expired external name at once and refresh it behind
+            # the reply, so upstream packet loss does not fail the lookup.
+            serve_stale 15m immediate
         }
         loop
         reload

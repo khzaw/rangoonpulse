@@ -3,7 +3,7 @@ title: Cluster DNS Reliability
 summary: Current separation between LAN DNS and cluster/node DNS, plus Flux timeout diagnostics.
 status: active
 owner: homelab
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-14
 ---
 
 # Cluster DNS Reliability
@@ -37,6 +37,37 @@ use `DNS_UPSTREAM_IPS` from `flux/cluster-settings.yaml`. CoreDNS forwards
 directly to these addresses on port 53 with random selection, health checks
 and short connection expiry. The first address has no extra priority.
 Talos node nameservers are configured separately.
+
+## Stale Answers For External Names
+
+The utility node loses packets on its path to the LAN gateway, so the CoreDNS
+replica there cannot always reach the upstream resolvers within a client's
+timeout. The cache therefore runs `serve_stale 15m immediate`. A replica answers
+an expired external name from its cache with TTL 0 and refreshes the entry
+behind the reply, instead of holding the client while it retries upstream.
+
+- An answer is at most as old as the previous lookup of that name on that
+  replica, up to 15 minutes past its expiry. After a successful refresh, the
+  next lookup on that replica gets the new record. Each replica has its own cache.
+- A name absent from the cache, or expired for longer than 15 minutes, still
+  waits on the upstream path.
+- `cluster.local` answers are not cached, so Service and Pod records stay
+  current. LAN clients use AdGuard and never see these answers.
+- CoreDNS has no per-name flush. To drop every cached answer, for example after
+  changing a record that a workload must see at once, delete the CoreDNS Pods
+  one at a time and wait for each replacement to become Ready:
+
+```bash
+kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide
+kubectl -n kube-system delete pod <coredns-pod>
+kubectl -n kube-system rollout status deployment/coredns
+```
+
+Stale answers hide upstream loss from clients, not from monitoring. Client-facing
+`SERVFAIL` counts and request latency improve for cached names, while each
+replica's `coredns_proxy_healthcheck_failures_total` and
+`coredns_proxy_request_duration_seconds` still record its upstream path and
+`CoreDNSForwardHealthcheckFailures` still alerts on it.
 
 ## CoreDNS Ownership And Placement
 
