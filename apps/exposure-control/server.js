@@ -48,6 +48,7 @@ const PUBLIC_DOMAIN = expandBaseDomainTokens(
 const SHARE_HOST_PREFIX = (
   process.env.SHARE_HOST_PREFIX || "${SHARE_HOST_PREFIX}"
 ).toLowerCase();
+const ERICAKNIGHT_DOMAIN = String(process.env.ERICAKNIGHT_DOMAIN || "").trim().toLowerCase();
 const CONTROL_PANEL_HOST = expandBaseDomainTokens(
   process.env.CONTROL_PANEL_HOST || "controlpanel.${BASE_DOMAIN}",
 ).toLowerCase();
@@ -345,6 +346,20 @@ const SITE_DEPLOYMENTS = [
     helmRelease: "ericaknight",
     namespace: "default",
     imageRepo: "ghcr.io/khzaw/ericaknight",
+  },
+  {
+    id: "lofi",
+    title: "lofi radio",
+    description: "Public lofi stream player promoted from the latest ghcr.io/khzaw/lofi-radio-fm image tag.",
+    url: ERICAKNIGHT_DOMAIN ? "https://lofi." + ERICAKNIGHT_DOMAIN : null,
+    imageRepository: "lofi",
+    imagePolicy: "lofi",
+    imageUpdateAutomation: "lofi",
+    gitRepository: "flux-system",
+    kustomization: "lofi",
+    helmRelease: "lofi",
+    namespace: "default",
+    imageRepo: "ghcr.io/khzaw/lofi-radio-fm",
   },
   {
     id: "itvp",

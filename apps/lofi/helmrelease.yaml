@@ -1,0 +1,91 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: lofi
+  namespace: default
+spec:
+  interval: 24h
+  chart:
+    spec:
+      chart: app-template
+      version: "5.4.0"
+      sourceRef:
+        kind: HelmRepository
+        name: bjw-s-charts
+        namespace: flux-system
+  install: {remediation: {retries: 3}}
+  upgrade: {remediation: {retries: 3}}
+  values:
+    defaultPodOptionsStrategy: merge
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: ghcr-pull-secret
+      nodeSelector:
+        kubernetes.io/hostname: ${UTILITY_NODE_NAME}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+    controllers:
+      main:
+        strategy: Recreate
+        replicas: 1
+        containers:
+          main:
+            image:
+              repository: ghcr.io/khzaw/lofi-radio-fm
+              tag: 1797267567-a00dd4f1360663048d277f1cfaa4ce0ac0619ae0 # {"$imagepolicy": "flux-system:lofi:tag"}
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 8080
+                  periodSeconds: 30
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 8080
+                  periodSeconds: 10
+            resources:
+              requests:
+                cpu: "5m"
+                memory: "16Mi"
+              limits:
+                cpu: "50m"
+                memory: "32Mi"
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                  - ALL
+              readOnlyRootFilesystem: true
+    service:
+      main:
+        controller: main
+        type: ClusterIP
+        ports:
+          http:
+            port: 8080
+    persistence:
+      tmp:
+        enabled: true
+        type: emptyDir
+        sizeLimit: 64Mi
+        globalMounts:
+          - path: /tmp
+      nginx-cache:
+        enabled: true
+        type: emptyDir
+        sizeLimit: 64Mi
+        globalMounts:
+          - path: /var/cache/nginx

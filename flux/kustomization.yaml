@@ -98,6 +98,7 @@ resources:
   - ./kustomizations/mmcal.yaml
   - ./kustomizations/rangoon-mapper.yaml
   - ./kustomizations/ericaknight.yaml
+  - ./kustomizations/lofi.yaml
   - ./kustomizations/kroki.yaml
   # - ./kustomizations/grafana.yaml
   # - ./kustomizations/loki.yaml

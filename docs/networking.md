@@ -3,7 +3,7 @@ title: Networking and Access Topology
 summary: Current private ingress, public Tunnel, temporary-share, DNS, and dedicated-edge paths.
 status: active
 owner: homelab
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-15
 ---
 
 # Networking and Access Topology
@@ -69,7 +69,7 @@ public DNS
 
 `infrastructure/public-edge/helmrelease.yaml` owns Tunnel origin routes. `infrastructure/public-edge/share-hosts-cname.yaml` owns the proxied DNS aliases.
 
-Current permanent origins are the `khzaw.dev` apex, `blog.khzaw.dev`, `mmcal.khzaw.dev`, `rangoonmapper.khzaw.dev`, `ericaknight.me`, and `www.ericaknight.me`. `www.khzaw.dev` is an external Cloudflare redirect/DNS concern, not an in-cluster origin.
+Current permanent origins are the `khzaw.dev` apex, `blog.khzaw.dev`, `mmcal.khzaw.dev`, `rangoonmapper.khzaw.dev`, `ericaknight.me`, `www.ericaknight.me`, and `lofi.ericaknight.me`. `www.khzaw.dev` is an external Cloudflare redirect/DNS concern, not an in-cluster origin.
 
 The public path normally bypasses MetalLB and ingress-nginx.
 

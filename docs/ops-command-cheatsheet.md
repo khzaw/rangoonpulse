@@ -3,7 +3,7 @@ title: Operations Command Reference
 summary: Durable day-two commands for GitOps status, reconciliation, workloads, storage, DNS, and operator APIs.
 status: active
 owner: homelab
-last_reviewed: 2026-10-25
+last_reviewed: 2026-12-15
 ---
 
 # Operations Command Reference
@@ -85,6 +85,7 @@ Before any cleanup, prove the candidate is absent from current Pods, controllers
 make deploy-blog
 make deploy-mmcal
 make deploy-ericaknight
+make deploy-lofi
 make deploy-itvp
 make deploy-retirement
 make deploy-rangoon-mapper

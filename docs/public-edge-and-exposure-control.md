@@ -3,7 +3,7 @@ title: Public Edge and Exposure Control
 summary: Current permanent-public and temporary-share routing, ownership, state, and emergency controls.
 status: active
 owner: homelab
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-15
 ---
 
 # Public Edge and Exposure Control
@@ -34,7 +34,7 @@ cloudflared runs two replicas of the same Tunnel, one per node, enforced by requ
 
 ## Permanent-Public Sites
 
-The Tunnel routes the `khzaw.dev` apex, Blog, MMCal, Rangoon Mapper, and Erica Knight hostnames directly to their in-cluster services. These paths bypass exposure-control.
+The Tunnel routes the `khzaw.dev` apex, Blog, MMCal, Rangoon Mapper, Erica Knight, and [lofi radio](./lofi.md) hostnames directly to their in-cluster services. These paths bypass exposure-control.
 
 Permanent-public DNS aliases are declared in `share-hosts-cname.yaml`. Cloudflare redirect, Access, WAF, and cache policies not represented in this repository must be verified in Cloudflare separately.
 
@@ -64,6 +64,8 @@ A service is fully share-wired only when all three current inventories agree:
 Current mismatch: `jackett`, `subarr`, `iris`, and `athena` are catalog entries without complete static public-edge route and DNS wiring.
 
 Private-only services have no catalog entry, Tunnel route, or DNS alias because they have no external sharing need: Audiobookshelf, Flux UI, Gatus, Immich, Radarr, Shelfmark, Sonarr, Speedtest, and Tracerr. Add share wiring for them only when public access is explicitly requested.
+
+Permanent-public sites have no catalog entry or share host either: their canonical hostnames are already public, so a disabled share would be redundant. This no-share exception covers Blog, MMCal, Rangoon Mapper, Erica Knight, and lofi radio.
 
 `actual` uses the dedicated `actual-agent.khzaw.dev` host for API clients that hold a Cloudflare Access service token. Its catalog entry sets `"kind": "agent"`, which marks a standing machine endpoint rather than a temporary share: the cockpit shows it under Agent access instead of the service list, and share counts and travel posture leave it out. Entries without `kind` are shares; any other value fails startup. See [service-token hosts](./share-host-authentication.md#service-token-hosts).
 

@@ -508,6 +508,9 @@ spec:
                               - title: Miniflux
                                 url: https://rss.${BASE_DOMAIN}
                                 icon: mdi:rss
+                              - title: lofi radio
+                                url: https://lofi.${ERICAKNIGHT_DOMAIN}
+                                icon: mdi:radio
                           - title: Personal
                             links:
                               - title: Anki
@@ -1214,6 +1217,10 @@ spec:
                                 url: https://rss.${BASE_DOMAIN}
                                 check-url: http://miniflux.default.svc.cluster.local:8080/healthcheck
                                 icon: mdi:rss
+                              - title: lofi radio
+                                url: https://lofi.${ERICAKNIGHT_DOMAIN}
+                                check-url: http://lofi.default.svc.cluster.local:8080/healthz
+                                icon: mdi:radio
                               - title: Anki
                                 url: https://anki.${BASE_DOMAIN}
                                 check-url: http://anki-server.default.svc.cluster.local:8080

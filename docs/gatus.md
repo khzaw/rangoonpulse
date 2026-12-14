@@ -3,7 +3,7 @@ title: Gatus Service Monitoring
 summary: Git-managed availability checks, 60s-tier Prometheus alerts, shared PostgreSQL history, private access, and operator integrations.
 status: active
 owner: homelab
-last_reviewed: 2026-12-14
+last_reviewed: 2026-12-15
 ---
 
 # Gatus Service Monitoring
@@ -15,9 +15,9 @@ Dynacat, the Control Panel, and Grafana.
 
 ## Checks
 
-The 74 checks comprise 65 HTTP, three DNS, and six TCP checks. The inline
+The 75 checks comprise 66 HTTP, three DNS, and six TCP checks. The inline
 configuration is the authoritative endpoint inventory. Coverage spans all current
-application backends, the six permanent-public Tunnel hostnames, DNS resolution,
+application backends, the seven permanent-public Tunnel hostnames, DNS resolution,
 selected data services, and native-host access.
 
 - App checks use private HTTPS health/login/dashboard paths, retaining ingress,
@@ -43,7 +43,7 @@ Check intervals follow blast radius:
 | Interval | Checks | Reason |
 |---|---|---|
 | 60 seconds | **DNS** and **Data services** groups, TrueNAS NFS, Intel VA-API (9) | Shared dependencies including the media GPU. The only tier that sends [alerts](#alerts) |
-| 2 minutes | **Operations** and **Public sites** groups (13) | Checks for private ingress, Cloudflare Tunnel, Prometheus and Alertmanager readiness |
+| 2 minutes | **Operations** and **Public sites** groups (14) | Checks for private ingress, Cloudflare Tunnel, Prometheus and Alertmanager readiness |
 | 5 minutes | Every other check (52) | Individual app backends, infrastructure web UIs, and native-host checks |
 
 Add new checks to the 5-minute tier unless they cover a shared dependency or an

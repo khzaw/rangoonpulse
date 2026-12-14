@@ -59,6 +59,7 @@ test("Flux-managed app images stay excluded without hiding sidecars or Helm char
     ["apps/blog", "ghcr.io/khzaw/blog"],
     ["apps/ericaknight", "ghcr.io/khzaw/ericaknight"],
     ["apps/interview-prep", "ghcr.io/khzaw/interview-prep"],
+    ["apps/lofi", "ghcr.io/khzaw/lofi-radio-fm"],
     ["apps/mmcal", "ghcr.io/khzaw/mmcal"],
     ["apps/rangoon-mapper", "ghcr.io/projectrangoon/rangoon-mapper"],
     ["apps/retirement", "ghcr.io/khzaw/retirement"],

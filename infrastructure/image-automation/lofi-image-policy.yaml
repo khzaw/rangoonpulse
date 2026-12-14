@@ -1,0 +1,15 @@
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: lofi
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: lofi
+  filterTags:
+    pattern: '^(?P<ts>\d+)-[a-f0-9]{40}$'
+    extract: '$ts'
+  policy:
+    numerical:
+      order: asc

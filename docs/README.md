@@ -90,6 +90,7 @@ All repository documentation is public. These guides retain technical context ne
 - [`isponsorblocktv.md`](./isponsorblocktv.md): headless device setup and networking
 - [`live-tv-services.md`](./live-tv-services.md): Nodecast TV and Tunarr runtime, storage, and hardware access
 - [`static-site-deployment.md`](./static-site-deployment.md): self-built static-site promotion and public-edge ownership
+- [`lofi.md`](./lofi.md): permanently public lofi stream player, minimal resources, and no-share exception
 
 ## Commands
 

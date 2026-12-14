@@ -819,6 +819,14 @@ spec:
                   timeout: 10s
                 conditions:
                   - '[STATUS] == 200'
+              - name: lofi radio
+                group: Public sites
+                url: https://lofi.${ERICAKNIGHT_DOMAIN}/
+                interval: 2m
+                client:
+                  timeout: 10s
+                conditions:
+                  - '[STATUS] == 200'
               - name: MMCal
                 group: Public sites
                 url: https://mmcal.${BASE_DOMAIN}/

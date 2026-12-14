@@ -3,7 +3,7 @@ title: Secrets Inventory
 summary: Current SOPS-managed Kubernetes Secret manifests and their primary consumers.
 status: active
 owner: homelab
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-15
 ---
 
 # Secrets Inventory
@@ -25,7 +25,7 @@ All listed manifests are SOPS-encrypted under `infrastructure/secrets/` and incl
 - `exposure-control-cloudflare`: control-panel `token` for the Overview DNS record-usage chip; a Cloudflare API token limited to Zone Read and DNS Read on the base-domain zone
 - `exposure-control-github`: control-panel GitHub reads and actions
 - `gatus-secret`: `POSTGRES_PASSWORD` and `DATABASE_URL` for Gatus's restricted PostgreSQL role, runtime history, and app-owned provisioning hook; the hook also consumes `media-postgres-secret`
-- `ghcr-pull-secret`: Erica Knight, Rangoon Mapper, Retirement, and Exposure CLI private image pulls
+- `ghcr-pull-secret`: Erica Knight, lofi radio, Rangoon Mapper, Retirement, and Exposure CLI private image pulls
 - `homepage-widget-secrets`: Dynacat widgets
 - `immich-db-secret`: Immich PostgreSQL
 - `media-postgres-secret`: shared TimescaleDB administration, app-owned database provisioning hooks, and the `tracearr-timescaledb-update` Job; application runtimes use their restricted roles
@@ -51,7 +51,7 @@ All listed manifests are SOPS-encrypted under `infrastructure/secrets/` and incl
 ## `flux-system`
 
 - `cloudflare-api-token`: ExternalDNS Cloudflare access
-- `ghcr-pull-secret`: Flux image repositories for private GHCR images
+- `ghcr-pull-secret`: Flux image repositories for private GHCR images (Erica Knight, lofi radio, Rangoon Mapper, Retirement)
 
 The same logical credential may have separate namespace-scoped Secret objects. Keep each encrypted manifest because Kubernetes Secrets are namespace-bound.
 
@@ -74,7 +74,7 @@ The native Iris watchdog holds a private installed copy of `alertmanager-receive
 
 ## Maintenance
 
-BentoPDF has no application credentials; its TLS Secret is cert-manager-owned. The same ownership distinction applies to other generated certificates. GitHub Actions credentials such as `RENOVATE_TOKEN` and `TARIFF_UPDATE_TOKEN` are outside this Kubernetes inventory; see `docs/github-credentials.md` for purpose, permission checks, and rotation dependencies.
+BentoPDF has no application credentials; its TLS Secret is cert-manager-owned. lofi radio has no application credentials either; it only reuses `ghcr-pull-secret`, and Cloudflare terminates its TLS. The same ownership distinction applies to other generated certificates. GitHub Actions credentials such as `RENOVATE_TOKEN` and `TARIFF_UPDATE_TOKEN` are outside this Kubernetes inventory; see `docs/github-credentials.md` for purpose, permission checks, and rotation dependencies.
 
 When adding, renaming, or removing a Secret:
 
