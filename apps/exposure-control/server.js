@@ -336,8 +336,8 @@ const SITE_DEPLOYMENTS = [
   {
     id: "ericaknight",
     title: "Erica Knight",
-    description: "Portfolio site promoted through Flux image automation; no public ingress is enabled in-cluster.",
-    url: null,
+    description: "Public portfolio site promoted through Flux image automation.",
+    url: ERICAKNIGHT_DOMAIN ? "https://" + ERICAKNIGHT_DOMAIN : null,
     imageRepository: "ericaknight",
     imagePolicy: "ericaknight",
     imageUpdateAutomation: "ericaknight",

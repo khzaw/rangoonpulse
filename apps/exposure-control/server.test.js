@@ -374,6 +374,23 @@ test("CLI and GUI share persisted state, expiry, auth enforcement and audit thro
   await stop(child);
 });
 
+test("deployment links use the portfolio apex for Erica Knight and the lofi subdomain for radio", async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "exposure-control-deploy-"));
+  temporaryDirectories.push(directory);
+  const child = spawn(process.execPath, [SERVER_PATH], { cwd: REPO_ROOT, env: {
+    ...process.env, PORT: "0", APP_DIR: __dirname, DATA_DIR: directory,
+    PUBLIC_DOMAIN: "example.test", CONTROL_PANEL_HOST: "controlpanel.example.test",
+    ERICAKNIGHT_DOMAIN: "portfolio.test", KUBERNETES_SERVICE_HOST: "",
+  }, stdio: ["ignore", "pipe", "pipe"] });
+  children.push(child);
+  const port = await waitForStartup(child);
+  const response = await exposureRequest(port, "/api/site-deployments");
+  assert.equal(response.status, 200);
+  const { items } = response.json();
+  assert.equal(items.find((item) => item.id === "ericaknight").url, "https://portfolio.test");
+  assert.equal(items.find((item) => item.id === "lofi").url, "https://lofi.portfolio.test");
+});
+
 test("activity feed serves the audit log without Git or cluster access and never invents their state", async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "exposure-control-activity-"));
   temporaryDirectories.push(directory);
