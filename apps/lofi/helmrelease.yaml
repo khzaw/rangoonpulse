@@ -38,7 +38,7 @@ spec:
           main:
             image:
               repository: ghcr.io/khzaw/lofi-radio-fm
-              tag: 1797320798-efdf32775aec8bf4195b9c227304a0c6bcee8e5a # {"$imagepolicy": "flux-system:lofi:tag"}
+              tag: 1797324208-695db4407811a14888b6130b7eefaef29205d7f1 # {"$imagepolicy": "flux-system:lofi:tag"}
             probes:
               liveness:
                 enabled: true
