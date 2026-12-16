@@ -37,7 +37,7 @@ jobs:
       - name: Set up kubectl
         uses: azure/setup-kubectl@v5
         with:
-          version: v1.37.4
+          version: v1.38.0
 
       - name: Validate repository
         run: |
