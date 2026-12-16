@@ -3,7 +3,7 @@ title: Gatus Service Monitoring
 summary: Git-managed availability checks, 60s-tier Prometheus alerts, shared PostgreSQL history, private access, and operator integrations.
 status: active
 owner: homelab
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-16
 ---
 
 # Gatus Service Monitoring
@@ -42,9 +42,9 @@ Check intervals follow blast radius:
 
 | Interval | Checks | Reason |
 |---|---|---|
-| 60 seconds | **DNS** and **Data services** groups, TrueNAS NFS, Intel VA-API (9) | Shared dependencies including the media GPU. The only tier that sends [alerts](#alerts) |
+| 60 seconds | **DNS** and **Data services** groups, TrueNAS NFS, Intel VA-API, SABnzbd (10) | Shared dependencies including the media GPU, plus the Usenet download path. The only tier that sends [alerts](#alerts) |
 | 2 minutes | **Operations** and **Public sites** groups (14) | Checks for private ingress, Cloudflare Tunnel, Prometheus and Alertmanager readiness |
-| 5 minutes | Every other check (52) | Individual app backends, infrastructure web UIs, and native-host checks |
+| 5 minutes | Every other check (51) | Individual app backends, infrastructure web UIs, and native-host checks |
 
 Add new checks to the 5-minute tier unless they cover a shared dependency or an
 access path. Each evaluation is a write transaction in the shared PostgreSQL that
@@ -64,6 +64,11 @@ Keep known endpoint semantics when changing targets:
 - LiveSync uses CouchDB's unauthenticated `/_up` response. Health endpoints with
   a structured status field assert its healthy value instead of accepting any
   HTTP 200 JSON body.
+- SABnzbd checks `/login/` on the 60s tier. SABnzbd 5.x answers 403 when the
+  ingress's `X-Forwarded-For` arrives from an address outside
+  `xff_trusted_hosts`, so the check catches that break. The live `sabnzbd.ini`
+  (not Git) holds `verify_xff_header = 1` and `xff_trusted_hosts = 10.244.0.0/16`;
+  both are protected options, editable only in the ini with the pod stopped.
 - Transmission VPN UI checks its diagnostics API and response shape. Direct
   mode is valid, so a disabled VPN is not a failed UI check.
 - Speedtest uses `/admin/login`, exercising page rendering, sessions, and the

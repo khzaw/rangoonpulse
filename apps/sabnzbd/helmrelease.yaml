@@ -34,7 +34,6 @@ spec:
               TZ: "${TIMEZONE}"
               PUID: "1000"
               PGID: "1000"
-              SABNZBD__HOST_WHITELIST: "sabnzbd.${BASE_DOMAIN}"
             resources:
               requests:
                 cpu: "84m"

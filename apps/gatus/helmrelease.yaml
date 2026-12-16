@@ -225,7 +225,8 @@ spec:
                 - name: Grafana
                   link: https://grafana.${BASE_DOMAIN}
             # Interval tiers (docs/gatus.md): 60s for shared dependencies (DNS,
-            # Data services, TrueNAS NFS, Intel VA-API); 2m for access paths and monitoring
+            # Data services, TrueNAS NFS, Intel VA-API) plus SABnzbd, the Usenet
+            # download path; 2m for access paths and monitoring
             # (Operations, Public sites); 5m for every other check. The
             # `tier: '60s'` extra-label selects an endpoint for the Prometheus
             # Gatus alerts; add or remove it whenever an interval enters or
@@ -327,7 +328,9 @@ spec:
               - name: SABnzbd
                 group: Downloads
                 url: https://sabnzbd.${BASE_DOMAIN}/login/
-                interval: 5m
+                interval: 60s
+                extra-labels:
+                  tier: '60s'
                 client:
                   timeout: 48s
                 conditions:
