@@ -29,7 +29,7 @@ spec:
           main:
             image:
               repository: lscr.io/linuxserver/sabnzbd
-              tag: 5.2.0-ls287
+              tag: 5.2.0-ls288
             env:
               TZ: "${TIMEZONE}"
               PUID: "1000"
