@@ -17,7 +17,7 @@ spec:
       - kind: ConfigMap
         name: cluster-settings
   targetNamespace: default
-  timeout: 15m
+  timeout: 25m
   wait: true
   dependsOn:
     - name: secrets

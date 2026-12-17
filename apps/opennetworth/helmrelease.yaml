@@ -7,7 +7,8 @@ metadata:
   namespace: default
 spec:
   interval: 24h
-  timeout: 10m
+  # Cold pulls and unpacking the bundled CLI tools can take most of ten minutes on ARM.
+  timeout: 20m
   dependsOn:
     - name: media-postgres
   chart:
