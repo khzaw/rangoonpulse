@@ -1,21 +1,37 @@
 ---
 title: Agent host provisioning and cluster access
-summary: Provision agent hosts with tailnet identity, Kubernetes RBAC, runtime verification, revocation, and optional Talos access.
+summary: Verify direct Kubernetes access on operator workstations and provision external agent hosts through Tailscale.
 status: active
 owner: homelab
-last_reviewed: 2026-11-02
+last_reviewed: 2026-12-17
 ---
 
 # Agent host provisioning and cluster access
 
-External agents use the existing Tailscale Kubernetes API auth proxy. A Mac,
-Linux VM, or VPS follows the same contract: an authorized tailnet device, a
-standard kubeconfig, and Kubernetes RBAC. The chat transport only delivers the
-task; local CLI requests authenticate using the host's tailnet identity.
+## Choose the Kubernetes context
 
-For a new host, start with [Enroll a host](#enroll-a-host). The policy maintenance
-section is for an existing cluster operator; a new host does not need access to
-the operator OAuth Secret or permission to change tailnet policy.
+Check access where the agent runs commands. On an operator workstation, use
+the existing direct context for both `kubectl` and `flux` once you verify the
+target cluster and the permissions needed for the task. Leave the working
+context in place and skip Tailscale enrollment.
+
+```sh
+kubectl config current-context
+kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
+kubectl auth whoami
+kubectl auth can-i get helmrepositories.source.toolkit.fluxcd.io -n flux-system
+```
+
+The last command checks whether you can read Helm repositories. Adjust the
+verb, resource, and namespace for the intended operation. A denial applies
+to the identity and context tested. If Make and the CLI disagree, check
+[`KUBECONFIG` and the repository's ignored `kubeconfig`](./ops-command-cheatsheet.md).
+
+External agent hosts use the Tailscale Kubernetes API auth proxy and a
+Git-managed RBAC profile. Never copy workstation kubeconfigs or Talos recovery
+credentials to these hosts. For a new external host, start with
+[Enroll a host](#enroll-a-host). An existing operator manages tailnet policy.
+Enrollment requires no access to the operator OAuth Secret.
 
 ## Sources of truth
 
@@ -51,8 +67,8 @@ profiles on a host expecting observer restrictions. Operator access is deliberat
 powerful: permanent desired-state changes still go through Git/Flux, and RBAC
 does not enforce that workflow.
 
-Authentication is device-scoped. Every process that reaches the proxy through the
-same tailnet device can receive that device's role. Separate OS users and separate
+Proxy authentication is device-scoped. Every process reaching the proxy through
+the same tailnet device can receive that device's role. Separate OS users and separate
 kubeconfig files do not create separate RBAC identities. Use separate tailnet
 devices for agents with different trust levels. These profiles govern Kubernetes
 API access; the policy fragment does not restrict unrelated tailnet network ACLs.
@@ -169,10 +185,7 @@ so no Kubernetes certificate renewal job or OS-specific scheduler is needed.
 Each device retains its own tailnet identity and can be revoked independently.
 
 The default file is `~/.kube/config` for that account. Check any `KUBECONFIG`
-override in the agent service before assuming it uses this file. Preserve
-unrelated contexts and keep private direct-LAN recovery credentials separate.
-If an existing checkout has an ignored `kubeconfig`, inspect its context too:
-Make prefers that file unless an explicit `KUBECONFIG` overrides it.
+override in the agent service and preserve unrelated contexts.
 
 ### 4. Give the agent its repository and execution environment
 
@@ -240,7 +253,7 @@ changing the authorized device tag, not editing the client's kubeconfig.
 | Symptom | Check and correction |
 | --- | --- |
 | `Forbidden` | Check `kubectl auth whoami`, the assigned tag, and the Git-managed bindings. Observer write denials are expected. Do not replace working authentication to fix an RBAC decision. |
-| `Unauthorized` or an expired certificate | Inspect the selected server/context, `KUBECONFIG`, and any ignored repository kubeconfig. The normal agent context uses the tailnet proxy rather than a copied administrator certificate. |
+| `Unauthorized` or an expired certificate | Inspect the selected server, context, `KUBECONFIG`, and any ignored repository kubeconfig. On an external agent host, verify that the server is the tailnet proxy. |
 | Wrong username or missing tag group | Check device tags and application grants that override Kubernetes groups. User-owned devices authenticate as the tailnet user until tagged. |
 | Timeout, DNS failure, or TLS `EOF` | Check Tailscale is running, the proxy peer is online, HTTPS/network policy, and operator logs. First-use certificate issuance can take time; retry after checking the proxy. Keep certificate verification enabled. |
 | Works over SSH but fails in the bot | Compare the actual tool's user, `HOME`, `PATH`, `KUBECONFIG`, sandbox, and terminal backend. A remote sandbox does not inherit the provisioning shell's kubeconfig or network identity. |
@@ -302,7 +315,7 @@ operator tag does not grant it.
 The auth proxy shares the Tailscale operator's lifecycle. A proxy, tailnet, or
 cluster outage can prevent this access even when the underlying nodes are up.
 Maintain private direct-LAN operator/Talos recovery credentials separately from
-the default agent kubeconfig; see [Kubernetes upgrades](./kubernetes-upgrade.md).
+the external agent kubeconfig. See [Kubernetes upgrades](./kubernetes-upgrade.md).
 The native sentinel retains its independent health-only identity and direct LAN
 API check, as described in [native operations](./iris-operations.md).
 

@@ -18,7 +18,7 @@ All repository documentation is public. These guides retain technical context ne
 
 ## Networking, DNS, And Access
 
-- [`agent-access.md`](./agent-access.md): new host provisioning, interactive/headless tailnet enrollment, RBAC checks, agent runtime setup, revocation, and optional Talos access
+- [`agent-access.md`](./agent-access.md): direct workstation access, external agent enrollment through Tailscale, RBAC checks, revocation, and Talos access
 - [`networking.md`](./networking.md): three access paths, DNS ownership, and topology
 - [`canal.md`](./canal.md): Talos-owned CNI bootstrap, image compatibility, controlled updates, and network verification
 - [`lan-access.md`](./lan-access.md): private LAN/Tailscale path and LAN-device proxies
