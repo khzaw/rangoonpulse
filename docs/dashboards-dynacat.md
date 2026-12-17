@@ -3,7 +3,7 @@ title: Dynacat Dashboard
 summary: Private dashboard, streaming updates, widget credentials, cache behavior, and verification.
 status: active
 owner: homelab
-last_reviewed: 2026-12-14
+last_reviewed: 2026-12-18
 ---
 
 # Dashboard: Dynacat
@@ -55,7 +55,9 @@ The dashboard runs on the ARM64 utility node, `talos-uua-g6r`, with the multiarc
   keeps its last posts while rate-limited.
 - RSS fetches time out after five seconds. Prefer an author's own feed over an aggregator that is slow to respond;
   Planet Emacslife regularly exceeds the limit.
-- The theme stays monochrome. Color marks exceptions only: amber for warnings, red for failures.
+- The theme stays monochrome except for state: green for healthy, amber for warnings, red for failures.
+  `positive-color` sets the green for check dots, monitor and indexer icons, and monitor history, and also colors
+  market gains and available calendar releases. Use a plain `rp-dot` for rows that carry no health state.
   `user.css` holds the density overrides and the small `rp-*` classes the custom API templates use.
 - Dynacat prefers locally installed Berkeley Mono or Berkeley Mono Variable. Other clients load
   Berkeley Mono SemiCondensed (400 and 500) through two exact `/fonts/` paths on the private

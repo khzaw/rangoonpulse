@@ -154,7 +154,7 @@ spec:
             theme:
               background-color: 0 0 6
               primary-color: 0 0 88
-              positive-color: 0 0 78
+              positive-color: 126 55 72
               negative-color: 0 72 66
               contrast-multiplier: 1.2
               text-saturation-multiplier: 0
@@ -1410,7 +1410,7 @@ spec:
                             <tr><td><span class="rp-dot {{ if eq $platformsUp $platforms }}ok{{ else }}warn{{ end }}"></span> Chat platforms</td><td class="text-right">{{ $platformsUp }}/{{ $platforms }}</td></tr>
                             <tr><td><span class="rp-dot {{ if eq $probesUp $probes }}ok{{ else }}bad{{ end }}"></span> Cluster sentinel</td><td class="text-right">{{ $probesUp }}/{{ $probes }} probes</td></tr>
                             <tr><td><span class="rp-dot {{ if eq $pending 0 }}ok{{ else }}warn{{ end }}"></span> Pending notices</td><td class="text-right">{{ $pending }}</td></tr>
-                            <tr><td><span class="rp-dot ok"></span> Active agents</td><td class="text-right">{{ $r.Int "data.result.#(metric.k==\"agents\").value.1" }}</td></tr>
+                            <tr><td><span class="rp-dot"></span> Active agents</td><td class="text-right">{{ $r.Int "data.result.#(metric.k==\"agents\").value.1" }}</td></tr>
                           </table>`}}
 
                       - type: custom-api
@@ -2217,7 +2217,7 @@ spec:
               background: var(--color-text-subdue);
               flex-shrink: 0;
             }
-            .rp-dot.ok { background: var(--color-text-base); }
+            .rp-dot.ok { background: var(--color-positive); }
             .rp-dot.warn { background: var(--color-upcoming); }
             .rp-dot.bad { background: var(--color-negative); }
 
