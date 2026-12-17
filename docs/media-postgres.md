@@ -17,6 +17,7 @@ last_reviewed: 2026-12-11
 - RomM: `romm`, provisioned by its own pre-install/pre-upgrade hook; see [RomM](./romm.md)
 - Miniflux: `miniflux`, provisioned by its own pre-install/pre-upgrade hook; see [Miniflux](./miniflux.md)
 - Norish: `norish`, provisioned by its own pre-install/pre-upgrade hook; see [Norish](./norish.md)
+- [Open Net Worth](./opennetworth.md) uses `opennetworth` with a 15-connection owner and a separate two-connection SQL reader provisioned by its Helm hook.
 - Gatus: `gatus`, provisioned by its own pre-install/pre-upgrade hook; see [Gatus](./gatus.md)
 
 Monthly homelab power costs (Kubernetes nodes plus Iris from enrollment) reuse the existing maintenance database `postgres`,
@@ -99,6 +100,7 @@ All database credentials are SOPS-managed:
 - `romm-secret`, consumed by RomM and its database-provisioning hook
 - `miniflux-secret`, consumed by Miniflux and its database-provisioning hook
 - `norish-secret`, consumed by Norish and its database-provisioning hook
+- `opennetworth-secret`, consumed by Open Net Worth, its startup dump and its provisioning hook
 - `gatus-secret`, consumed by Gatus and its database-provisioning hook
 
 Initialization creates roles and databases on first boot only. Keep init configuration and Secret values aligned when rebuilding storage.
@@ -117,7 +119,7 @@ A 16-connection role limit bounds its ten concurrent endpoint evaluations and da
 
 ## Backup Status
 
-The only repository-defined dumps are the update Job's pre-update `tracearr` dumps on `media-postgres-backup` (1Gi `truenas-nfs`, Flux pruning disabled). They are taken only before a TimescaleDB extension update and cover no other database. The repository defines no scheduled dump, physical backup, snapshot, or offsite copy for media-postgres. A shared database increases the blast radius of storage loss; do not treat local-path persistence as backup.
+The extension update Job dumps `tracearr` to `media-postgres-backup` (1Gi `truenas-nfs`, Flux pruning disabled). Open Net Worth dumps its own database on [pod startup](./opennetworth.md#persistence-and-recovery). Both retain the newest three copies. The repository defines no scheduled dump, physical backup, snapshot, or offsite copy for media-postgres. A shared database increases the blast radius of storage loss; do not treat local-path persistence as backup.
 
 ## Verification
 

@@ -15,7 +15,7 @@ Dynacat, the Control Panel, and Grafana.
 
 ## Checks
 
-The 75 checks comprise 66 HTTP, three DNS, and six TCP checks. The inline
+The 76 checks comprise 67 HTTP, three DNS, and six TCP checks. The inline
 configuration is the authoritative endpoint inventory. Coverage spans all current
 application backends, the seven permanent-public Tunnel hostnames, DNS resolution,
 selected data services, and native-host access.
@@ -44,7 +44,7 @@ Check intervals follow blast radius:
 |---|---|---|
 | 60 seconds | **DNS** and **Data services** groups, TrueNAS NFS, Intel VA-API, SABnzbd (10) | Shared dependencies including the media GPU, plus the Usenet download path. The only tier that sends [alerts](#alerts) |
 | 2 minutes | **Operations** and **Public sites** groups (14) | Checks for private ingress, Cloudflare Tunnel, Prometheus and Alertmanager readiness |
-| 5 minutes | Every other check (51) | Individual app backends, infrastructure web UIs, and native-host checks |
+| 5 minutes | Every other check (52) | Individual app backends, infrastructure web UIs, and native-host checks |
 
 Add new checks to the 5-minute tier unless they cover a shared dependency or an
 access path. Each evaluation is a write transaction in the shared PostgreSQL that

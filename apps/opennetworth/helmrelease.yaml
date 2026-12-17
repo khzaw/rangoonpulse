@@ -1,0 +1,306 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/fluxcd-community/flux2-schemas/main/helmrelease-helm-v2.json
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: opennetworth
+  namespace: default
+spec:
+  interval: 24h
+  timeout: 10m
+  dependsOn:
+    - name: media-postgres
+  chart:
+    spec:
+      chart: app-template
+      version: "5.4.0"
+      sourceRef:
+        kind: HelmRepository
+        name: bjw-s-charts
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    defaultPodOptionsStrategy: merge
+    defaultPodOptions:
+      nodeSelector:
+        kubernetes.io/hostname: ${UTILITY_NODE_NAME}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+
+    controllers:
+      main:
+        forceRename: opennetworth
+        # A single scheduler and writer. Stop it before the next backup and migration.
+        replicas: 1
+        strategy: Recreate
+        initContainers:
+          backup:
+            image:
+              repository: postgres
+              tag: "19.0-alpine"
+            command: [sh, -ec]
+            args:
+              - |
+                umask 077
+                mkdir -p /state/home /state/dumps
+                cd /state/dumps
+                pg_dump -w -Fc --file=next.tmp
+                pg_restore --list next.tmp >/dev/null
+                mv next.tmp "book-$(date -u +%Y%m%dT%H%M%SZ).dump"
+                # Keep the three newest verified dumps, including the pre-upgrade copy.
+                set -- book-*.dump
+                while [ "$#" -gt 3 ]; do
+                  rm -- "$1"
+                  shift
+                done
+            env:
+              PGHOST: media-postgres.default.svc.cluster.local
+              PGDATABASE: opennetworth
+              PGUSER: opennetworth
+              PGCONNECT_TIMEOUT: "10"
+              PGPASSWORD:
+                valueFrom:
+                  secretKeyRef:
+                    name: opennetworth-secret
+                    key: POSTGRES_PASSWORD
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: [ALL]
+            resources:
+              requests:
+                cpu: 25m
+                memory: 32Mi
+              limits:
+                cpu: 250m
+                memory: 128Mi
+
+        containers:
+          main:
+            image:
+              repository: ghcr.io/open-net-worth-ai/open-net-worth
+              tag: "0.1.87"
+            env:
+              - name: TZ
+                value: "${TIMEZONE}"
+              - name: AUTH_TRUST_LOOPBACK
+                value: "false"
+              - name: CORS_ORIGINS
+                value: https://opennetworth.${BASE_DOMAIN},https://${SHARE_HOST_PREFIX}opennetworth.${BASE_DOMAIN}
+              - name: FORWARDED_ALLOW_IPS
+                value: "${POD_CIDR}"
+              - name: CACHE_DIR
+                value: /tmp/cache
+              - name: OPENBLAS_NUM_THREADS
+                value: "1"
+              - name: AUTH_PASSWORD
+                valueFrom:
+                  secretKeyRef:
+                    name: opennetworth-secret
+                    key: AUTH_PASSWORD
+              - name: AUTH_SESSION_KEY
+                valueFrom:
+                  secretKeyRef:
+                    name: opennetworth-secret
+                    key: AUTH_SESSION_KEY
+              - name: AUTH_API_TOKEN
+                valueFrom:
+                  secretKeyRef:
+                    name: opennetworth-secret
+                    key: AUTH_API_TOKEN
+              - name: POSTGRES_PASSWORD
+                valueFrom:
+                  secretKeyRef:
+                    name: opennetworth-secret
+                    key: POSTGRES_PASSWORD
+              - name: SQL_CONSOLE_PASSWORD
+                valueFrom:
+                  secretKeyRef:
+                    name: opennetworth-secret
+                    key: SQL_CONSOLE_PASSWORD
+              - name: ONW_DATABASE_URL
+                value: postgresql+psycopg://opennetworth:$(POSTGRES_PASSWORD)@media-postgres.default.svc.cluster.local:5432/opennetworth
+              - name: ONW_SQL_CONSOLE_DATABASE_URL
+                value: postgresql+psycopg://opennetworth_sql:$(SQL_CONSOLE_PASSWORD)@media-postgres.default.svc.cluster.local:5432/opennetworth
+              # The init container must successfully dump PostgreSQL before this process starts.
+              - name: ONW_MIGRATE_ASSUME_BACKUP
+                value: "1"
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: [ALL]
+            resources:
+              requests:
+                cpu: 50m
+                memory: 256Mi
+              limits:
+                cpu: 750m
+                memory: 768Mi
+            probes:
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/health
+                    port: 8080
+                  timeoutSeconds: 5
+                  periodSeconds: 5
+                  failureThreshold: 60
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/auth/status
+                    port: 8080
+                  timeoutSeconds: 5
+                  periodSeconds: 15
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/health
+                    port: 8080
+                  timeoutSeconds: 5
+                  periodSeconds: 30
+
+      # Only this hook receives the shared administrator credential.
+      database:
+        type: job
+        serviceAccount:
+          name: default
+        annotations:
+          helm.sh/hook: pre-install,pre-upgrade
+          helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        job:
+          backoffLimit: 3
+          activeDeadlineSeconds: 300
+        containers:
+          main:
+            image:
+              repository: postgres
+              tag: "19.0-alpine"
+            command: [sh, -ec]
+            args:
+              - |
+                psql -X -w -q -v ON_ERROR_STOP=1 -v ECHO=none <<'SQL'
+                \getenv app_password APP_PASSWORD
+                \getenv sql_password SQL_CONSOLE_PASSWORD
+                SELECT pg_advisory_lock(1330534144, 1);
+                SELECT 'CREATE ROLE opennetworth LOGIN'
+                WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'opennetworth')
+                \gexec
+                SELECT 'CREATE ROLE opennetworth_sql LOGIN'
+                WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'opennetworth_sql')
+                \gexec
+                ALTER ROLE opennetworth LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 15 PASSWORD :'app_password';
+                ALTER ROLE opennetworth_sql LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 2 PASSWORD :'sql_password';
+                SELECT 'CREATE DATABASE opennetworth OWNER opennetworth'
+                WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'opennetworth')
+                \gexec
+                ALTER DATABASE opennetworth OWNER TO opennetworth;
+                REVOKE ALL ON DATABASE opennetworth FROM PUBLIC;
+                GRANT CONNECT ON DATABASE opennetworth TO opennetworth_sql;
+                SELECT pg_advisory_unlock(1330534144, 1);
+                SQL
+            env:
+              PGHOST: media-postgres.default.svc.cluster.local
+              PGDATABASE: postgres
+              PGUSER: postgres
+              PGCONNECT_TIMEOUT: "10"
+              PGPASSWORD:
+                valueFrom:
+                  secretKeyRef:
+                    name: media-postgres-secret
+                    key: POSTGRES_PASSWORD
+              APP_PASSWORD:
+                valueFrom:
+                  secretKeyRef:
+                    name: opennetworth-secret
+                    key: POSTGRES_PASSWORD
+              SQL_CONSOLE_PASSWORD:
+                valueFrom:
+                  secretKeyRef:
+                    name: opennetworth-secret
+                    key: SQL_CONSOLE_PASSWORD
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: [ALL]
+            resources:
+              requests:
+                cpu: 25m
+                memory: 32Mi
+              limits:
+                cpu: 250m
+                memory: 128Mi
+
+    service:
+      main:
+        controller: main
+        ports:
+          http:
+            port: 8080
+
+    ingress:
+      main:
+        enabled: true
+        className: nginx
+        annotations:
+          external-dns.alpha.kubernetes.io/hostname: opennetworth.${BASE_DOMAIN}
+          cert-manager.io/cluster-issuer: letsencrypt-prod
+          nginx.ingress.kubernetes.io/ssl-redirect: "true"
+          nginx.ingress.kubernetes.io/proxy-body-size: "200m"
+          nginx.ingress.kubernetes.io/proxy-buffering: "off"
+          nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+          nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+        hosts:
+          - host: opennetworth.${BASE_DOMAIN}
+            paths:
+              - path: /
+                pathType: Prefix
+                service:
+                  identifier: main
+                  port: http
+        tls:
+          - secretName: opennetworth-tls
+            hosts:
+              - opennetworth.${BASE_DOMAIN}
+
+    persistence:
+      data:
+        type: persistentVolumeClaim
+        storageClass: truenas-nfs
+        accessMode: ReadWriteOnce
+        size: 2Gi
+        retain: true
+        advancedMounts:
+          main:
+            backup:
+              - path: /state
+            main:
+              - path: /home/onw
+                subPath: home
+      tmp:
+        type: emptyDir
+        sizeLimit: 512Mi
+        advancedMounts:
+          main:
+            main:
+              - path: /tmp

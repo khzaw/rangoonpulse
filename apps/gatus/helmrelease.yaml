@@ -765,6 +765,15 @@ spec:
                 conditions:
                   - '[STATUS] == 200'
                   - '[BODY].status == ok'
+              - name: Open Net Worth
+                group: Personal apps
+                url: https://opennetworth.${BASE_DOMAIN}/api/health
+                interval: 5m
+                client:
+                  timeout: 10s
+                conditions:
+                  - '[STATUS] == 200'
+                  - '[BODY].status == ok'
               - name: Reactive Resume
                 group: Personal apps
                 url: https://build-resume.${BASE_DOMAIN}/

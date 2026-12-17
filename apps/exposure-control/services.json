@@ -39,6 +39,13 @@
     "authMode": "cloudflare-access"
   },
   {
+    "id": "opennetworth",
+    "name": "Open Net Worth",
+    "target": "http://opennetworth.default.svc.cluster.local:8080",
+    "description": "Personal finance and net worth tracking",
+    "authMode": "cloudflare-access"
+  },
+  {
     "id": "jellyfin",
     "name": "Jellyfin",
     "target": "http://jellyfin.default.svc.cluster.local:8096",

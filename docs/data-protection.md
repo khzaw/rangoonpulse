@@ -23,6 +23,8 @@ Both use Litestream (version pinned in the HelmRelease), five-second synchroniza
 
 The media-postgres `tracearr` database gets a verified `pg_dump -Fc` on `media-postgres-backup` (`truenas-nfs`) before each automatic TimescaleDB extension update. The newest three are kept. These dumps follow image updates, not a schedule; see [extension updates](./media-postgres.md#extension-updates).
 
+[Open Net Worth](./opennetworth.md#persistence-and-recovery) keeps its three newest startup dumps of `opennetworth` on its TrueNAS claim, separate from the app home directory. The dumps cover PostgreSQL only.
+
 These copies protect against loss of the local node disk. They are still in the same homelab and are not offsite disaster recovery.
 
 ## Current Gaps
@@ -33,7 +35,7 @@ Important persistent systems without repository-defined automated backups includ
 
 - Interview Prep SQLite
 - Vaultwarden application data and dedicated PostgreSQL
-- media-postgres and its application databases, including Gatus history; `tracearr` has only its pre-update dumps
+- media-postgres and its application databases, including Gatus history; `tracearr` and `opennetworth` have only event-driven dumps
 - Immich PostgreSQL and local machine-learning/cache state
 - Prometheus TSDB, Alertmanager silences, and Grafana state
 - exposure-control runtime state

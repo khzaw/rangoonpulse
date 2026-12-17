@@ -191,7 +191,7 @@ Every service below is declared in [the Flux reconciliation tree](flux/kustomiza
 
 | Area | Services |
 |---|---|
-| Finance | Actual Budget, Retirement |
+| Finance | Actual Budget, [Open Net Worth](docs/opennetworth.md), Retirement |
 | Study and notes | Interview Prep, Obsidian LiveSync, Anki sync |
 | RSS | [Miniflux](docs/miniflux.md) |
 | Recipes | [Norish](docs/norish.md) |

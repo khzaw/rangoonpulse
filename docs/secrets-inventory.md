@@ -31,6 +31,7 @@ All listed manifests are SOPS-encrypted under `infrastructure/secrets/` and incl
 - `media-postgres-secret`: shared TimescaleDB administration, app-owned database provisioning hooks, and the `tracearr-timescaledb-update` Job; application runtimes use their restricted roles
 - `miniflux-secret`: `POSTGRES_PASSWORD`, `DATABASE_URL`, `ADMIN_USERNAME`, and `ADMIN_PASSWORD` for Miniflux's restricted database role and initial administrator; its provisioning hook also consumes `media-postgres-secret`
 - `norish-secret`: `POSTGRES_PASSWORD` and `DATABASE_URL` for Norish's restricted database role, `MASTER_KEY` for its encrypted fields, and `OBSCURA_CDP_TOKEN` shared with its renderer sidecar; its provisioning hook also consumes `media-postgres-secret`
+- `opennetworth-secret` supplies `POSTGRES_PASSWORD` to the hook, backup and app, `SQL_CONSOLE_PASSWORD` to the hook and app, and `AUTH_PASSWORD`, `AUTH_SESSION_KEY` and `AUTH_API_TOKEN` for [first-use authentication](./opennetworth.md#database-and-credentials). The hook also uses `media-postgres-secret`.
 - `power-ledger-db`: `writer-password` and `reader-password` for the isolated monthly cost table; `snapshot-token` for collector-to-Control Panel publication. Reader copy in monitoring must rotate together.
 - `obsidian-livesync-secret`: CouchDB/LiveSync credentials
 - `reactive-resume-app-secret`: Reactive Resume application secrets

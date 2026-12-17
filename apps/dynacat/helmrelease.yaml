@@ -528,6 +528,9 @@ spec:
                               - title: Actual Budget
                                 url: https://actual.${BASE_DOMAIN}
                                 icon: di:actual-budget
+                              - title: Open Net Worth
+                                url: https://opennetworth.${BASE_DOMAIN}
+                                icon: mdi:wallet-outline
                               - title: Retirement
                                 url: https://retirement.${BASE_DOMAIN}
                                 icon: mdi:chart-areaspline
@@ -1243,6 +1246,10 @@ spec:
                                 url: https://actual.${BASE_DOMAIN}
                                 check-url: http://actualbudget.default.svc.cluster.local:5006
                                 icon: di:actual-budget
+                              - title: Open Net Worth
+                                url: https://opennetworth.${BASE_DOMAIN}
+                                check-url: http://opennetworth.default.svc.cluster.local:8080/api/health
+                                icon: mdi:wallet-outline
                               - title: Retirement
                                 url: https://retirement.${BASE_DOMAIN}
                                 check-url: http://retirement.default.svc.cluster.local:8080/health
@@ -1463,6 +1470,7 @@ spec:
                           - snapetech-org/seerrng
                           - chrisbenincasa/tunarr
                           - actualbudget/actual
+                          - open-net-worth-ai/open-net-worth-releases
                           - alam00000/bentopdf
                           - dani-garcia/vaultwarden
                           - TwiN/gatus

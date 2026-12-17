@@ -42,6 +42,7 @@ APP_TEMPLATE_RELEASE_FILE_MAP = {
     "miniflux": "apps/miniflux/helmrelease.yaml",
     "norish": "apps/norish/helmrelease.yaml",
     "obsidian-livesync": "apps/obsidian-livesync/helmrelease.yaml",
+    "opennetworth": "apps/opennetworth/helmrelease.yaml",
     "prowlarr": "apps/prowlarr/helmrelease.yaml",
     "radarr": "apps/radarr/helmrelease.yaml",
     "reactive-resume": "apps/reactive-resume/helmrelease.yaml",
