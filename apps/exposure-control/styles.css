@@ -776,49 +776,53 @@ th { position: sticky; top: 0; z-index: 2; padding-block: 10px; border-top: 0; b
   .upd-toolbar .search-shell { width: 100%; }
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .has-full-tooltip::after {
-    position: absolute;
-    left: 0;
-    bottom: calc(100% + 8px);
-    z-index: 5;
-    max-width: min(380px, 70vw);
-    padding: 6px 8px;
-    border: 1px solid var(--border-strong);
-    background: var(--bg-base);
-    font: 11px/1.4 var(--font-mono);
-    white-space: normal;
-    overflow-wrap: anywhere;
-    opacity: 0;
-    pointer-events: none;
-    transform: translateY(3px) scale(.98);
-    transform-origin: left bottom;
-    transition: opacity 125ms var(--ease-out), transform 125ms var(--ease-out);
-  }
-  .has-full-tooltip::after { content: attr(data-full-tooltip); }
-  .has-full-tooltip:hover::after { opacity: 1; transform: none; }
-}
-
 /* ----------------------------------------------------------- deployments */
 
-/* A ledger of sites: rows share one column grid, so tags and actions align. */
-.deploy-list { display: grid; grid-template-columns: minmax(120px, 1.1fr) auto minmax(0, 1.35fr) minmax(0, 1.2fr) auto auto; column-gap: clamp(14px, 1.7vw, 28px); border-bottom: 1px solid var(--table-divider); }
-.deploy-list > .empty-state, .deploy-list > .table-shell { grid-column: 1 / -1; }
-.deploy-row { position: relative; display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; padding: 14px 0; border-top: 1px solid var(--table-divider); }
+/* A directory of sites. The address is the largest type on a row and the row's
+   link, so the destination reads before anything is clicked. */
+#deploy .page-head { padding-block: 8px 10px; }
+.deploy-summary { display: flex; align-items: flex-end; gap: 14px; min-height: 34px; line-height: 1; }
+.deploy-summary .matrix { flex: none; height: 34px; color: var(--text-1); }
+.deploy-tally { display: flex; flex-wrap: wrap; gap: 5px 14px; }
+.deploy-tally .is-error { color: var(--red); }
+.deploy-next { color: var(--yellow); }
+.deploy-list { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; column-gap: clamp(22px, 2.6vw, 40px); border-bottom: 1px solid var(--table-divider); }
+.deploy-list > .empty-state { grid-column: 1 / -1; }
+.deploy-row { position: relative; display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; min-height: 92px; padding: 18px 0; border-top: 1px solid var(--table-divider); }
 .deploy-row:first-child { border-top-color: var(--border-strong); }
-.deploy-name { display: grid; gap: 3px; min-width: 0; }
-.site-deploy-tag { position: relative; display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 10px; align-items: baseline; min-width: 0; }
-.site-deploy-tag > span { font: 500 10px var(--font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); }
-.site-deploy-tag strong { font: 400 11.5px var(--font-mono); overflow-wrap: anywhere; }
-.deploy-scanned { color: var(--text-3); font: 11px var(--font-mono); white-space: nowrap; }
-.deploy-actions { display: flex; align-items: center; justify-content: flex-end; gap: 22px; }
-.deploy-actions button { padding-inline: 0; }
-.deploy-actions .link, .travel-action-group .link { min-height: 36px; font-size: 13px; }
+.deploy-mark { position: relative; display: grid; place-items: center; width: 44px; height: 44px; color: var(--text-1); transition: color 180ms ease; }
+.deploy-mark .matrix { height: 43.2px; }
+.deploy-mark .lamp { position: absolute; right: -13px; bottom: .4px; }
+/* Every name in one case: sites arrive as MMCal, lofi radio and ITVP. */
+.deploy-name { font-size: 19px; font-weight: 600; font-variant-caps: all-small-caps; letter-spacing: .075em; line-height: 1.2; white-space: nowrap; }
+.deploy-site { display: grid; justify-items: start; gap: 5px; min-width: 0; }
+.deploy-link { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; color: var(--text-3); font-size: clamp(19px, 1.85vw, 26px); letter-spacing: -.035em; line-height: 1.25; }
+.deploy-link > span { min-width: 0; overflow-wrap: anywhere; background: linear-gradient(currentColor, currentColor) no-repeat 0 100% / 0 1px; transition: background-size 260ms var(--ease-out); }
+.deploy-link b { color: var(--text-1); font-weight: 500; }
+.deploy-link svg { flex: none; width: .86em; height: .86em; transition: color 150ms ease, transform 220ms var(--ease-out); }
+.deploy-link[href]::after { content: ""; position: absolute; inset: 0; }
+.deploy-build { position: relative; z-index: 1; display: grid; justify-items: end; gap: 3px; font: 12px/1.4 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.deploy-age { color: var(--text-1); }
+.deploy-commit { color: var(--text-3); font-size: 11px; }
+.deploy-commit .deploy-next { margin-left: 5px; }
+.deploy-action { position: relative; z-index: 1; }
+.deploy-action button { padding-inline: 0; color: var(--text-2); }
+.deploy-row.is-waiting .deploy-action button { color: var(--text-1); font-weight: 600; }
+.deploy-note { color: var(--text-2); font: 11px/1.5 var(--font-mono); overflow-wrap: anywhere; }
+.deploy-note:empty { display: none; }
+.deploy-note.is-warning { color: var(--yellow); }
+.deploy-note.is-error { color: var(--red); }
+@media (hover: hover) and (pointer: fine) {
+  .deploy-row:has(.deploy-link[href]:hover) .deploy-mark { color: var(--signal); }
+  .deploy-link[href]:hover > span { background-size: 100% 1px; }
+  .deploy-link[href]:hover svg { color: var(--signal); transform: translate(3px, -3px); }
+}
+/* On first load the marks print left to right, one column of squares at a time.
+   The last must finish inside the 300ms that fx.replay keeps the class on. */
+.deploy-list.is-revealing .deploy-mark .matrix { animation: markIn 180ms steps(11, end) both; animation-delay: calc(min(var(--i), 7) * 16ms); }
+@keyframes markIn { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+.travel-action-group .link { min-height: 36px; font-size: 13px; }
 
-.deploy-progress { color: var(--text-2); font: 11px var(--font-mono); }
-.deploy-progress:empty { display: none; }
-.deploy-progress.is-error, .site-deploy-errors { color: var(--red); }
-.site-deploy-errors { font: 11px/1.5 var(--font-mono); }
 .status-line { position: relative; padding: 0 0 8px; color: var(--text-2); font: 11px/1.6 var(--font-mono); }
 .status-line:empty { display: none; }
 /* A pending reconcile gets one travelling line. */
@@ -1421,8 +1425,8 @@ body:has(.sidebar:modal, .palette:modal) { overflow: hidden; }
 @keyframes glint { 75%, 100% { transform: translateX(100%); } }
 .is-backgrounded .skeleton-line::after { animation-play-state: paused; }
 .job-card[aria-hidden] .job-brief { margin-block: 22px; }
-.deploy-row[aria-hidden] .deploy-actions { min-height: 36px; }
-.deploy-row[aria-hidden] .pill::before { display: none; }
+.deploy-row[aria-hidden] .deploy-name { width: 130px; }
+.deploy-row[aria-hidden] .deploy-site { justify-items: stretch; }
 .is-revealing { animation: fade 180ms var(--ease-out); }
 
 /* ------------------------------------------------------------ responsive */
@@ -1517,13 +1521,13 @@ body:has(.sidebar:modal, .palette:modal) { overflow: hidden; }
   .nav-rail { gap: 12px; }
   .nav-group-label { padding-bottom: 4px; }
 }
-/* Mid widths stack the two tags in one column between the state and the actions. */
-@media (min-width: 721px) and (max-width: 1180px) {
-  .deploy-list { grid-template-columns: minmax(120px, 1fr) auto minmax(0, 1.4fr) auto; }
-  .deploy-row > .site-deploy-tag { grid-column: 3; }
-  .deploy-row > .deploy-name, .deploy-row > .pill, .deploy-row > .deploy-actions { grid-row: 1 / 3; }
-  .deploy-row > .deploy-actions { grid-column: 4; }
-  .deploy-scanned { display: none; }
+/* Without room for both, the name sits over its address. */
+@media (max-width: 1180px) {
+  .deploy-list { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+  .deploy-row { row-gap: 3px; }
+  .deploy-row > * { grid-row: 1 / 3; }
+  .deploy-row > .deploy-name { grid-area: 1 / 2; align-self: end; font-size: 17px; }
+  .deploy-row > .deploy-site { grid-area: 2 / 2; align-self: start; }
 }
 @media (max-width: 980px) {
   :root { --topbar-h: 68px; }
@@ -1637,14 +1641,15 @@ body:has(.sidebar:modal, .palette:modal) { overflow: hidden; }
   .job-runs-shell td:first-child { grid-column: 1 / 3; }
   .job-runs-shell .job-log-cell { grid-column: 3; grid-row: 1; }
   .job-log-btn { padding-right: 0; }
-  #siteDeploySummary { font-size: 11px; }
-  .deploy-list { grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; }
-  .deploy-row { row-gap: 8px; }
-  .deploy-row > * { grid-column: 1 / -1; }
-  .deploy-row > .deploy-name { grid-column: 1; }
-  .deploy-row > .pill { grid-column: 2; grid-row: 1; }
-  .deploy-row > .deploy-actions { justify-content: space-between; }
-  .deploy-scanned { display: none; }
+  #deploy .page-actions { flex-wrap: nowrap; }
+  /* The address keeps the full width; the build and Deploy share the line below. */
+  .deploy-list { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 24px; }
+  .deploy-row { padding-bottom: 6px; }
+  .deploy-row > .deploy-site { grid-column: 2 / 4; }
+  .deploy-row > .deploy-mark { align-self: start; }
+  .deploy-row > .deploy-build { grid-area: 3 / 2; display: flex; align-items: baseline; gap: 12px; }
+  .deploy-row > .deploy-action { grid-area: 3 / 3; }
+  .deploy-link { font-size: clamp(16px, 5vw, 21px); }
   .feed-head { padding: 10px 0 16px; gap: 22px; }
   .feed-title { gap: 12px; }
   .feed-head .eyebrow { font-size: 10px; }
@@ -1716,7 +1721,6 @@ body:has(.sidebar:modal, .palette:modal) { overflow: hidden; }
   .feed-headline .matrix { height: 27.2px; }
   .feed-counters { gap: 16px; }
   .pulse-jump button::after, .upd-figure:enabled::after { display: none; }
-  #siteDeploySummary { width: 100%; }
   .dock :is(a, button) { font-size: 10px; }
   .nav-pill { padding-inline: 6px; font-size: 12px; }
 }
@@ -1729,11 +1733,11 @@ body:has(.sidebar:modal, .palette:modal) { overflow: hidden; }
   .search-shell input, input.text-input, input.job-input, .secret-key-name, .secret-key-value, select { font-size: 16px; }
   .job-details > summary, .tuning-run-lines > summary, .freshness summary { min-height: 44px; }
   .ext-link { min-height: 32px; }
-  .palette-item, .deploy-actions .link, .travel-action-group .link, .travel-card .row-main { min-height: 44px; }
+  .palette-item, .travel-action-group .link, .travel-card .row-main { min-height: 44px; }
 }
 
 .keyboard *, .keyboard *::before, .keyboard *::after { transition: none !important; }
-.keyboard :is(.section, .palette, .sidebar, .feed-row, .secret-key-row, .access-panel-body, .job-details > *, .disclosure > *, .freshness .meta-line, .success-check, .matrix-sweep path, #checkSummary, #machineDetail),
+.keyboard :is(.section, .palette, .sidebar, .feed-row, .secret-key-row, .access-panel-body, .job-details > *, .disclosure > *, .freshness .meta-line, .success-check, .matrix-sweep path, .deploy-mark .matrix, #checkSummary, #machineDetail),
 .keyboard :is(.sidebar, .palette)::backdrop { animation: none !important; }
 .keyboard :is(button, a):active { transform: none; }
 

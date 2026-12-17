@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { test } = require('node:test');
 const vm = require('node:vm');
+const Feed = require('./feed.js');
 
 const appSource = readFileSync(require.resolve('./app.js'), 'utf8');
 function functionsBetween(start, end) {
@@ -51,6 +52,7 @@ function node(dataset = {}) {
 
 function harness(fetch) {
   const clock = fakeClock();
+  clock.Feed = Feed;
   const document = { body: node(), activeElement: null };
   document.activeElement = document.body;
   let cards = [];
@@ -77,7 +79,7 @@ function harness(fetch) {
     },
   };
   const context = {
-    window: clock, document, fetch,
+    window: clock, document, fetch, URL,
     CSS: { escape: (value) => value },
     activePage: 'deploy',
     activitySequence: 0,
@@ -88,7 +90,7 @@ function harness(fetch) {
     siteDeployAllBtn: { ...node(), lastElementChild: node() }, siteDeployRefreshBtn: node(), siteDeployMsgEl: node(),
     siteDeploySummaryEl: node(), siteDeployOverviewStripEl: node(), siteDeployListEl: list,
     dashboardState: {},
-    fmtTime: (value) => value || 'n/a', fmtDateTime: (value) => value || 'n/a',
+    fmtTime: (value) => value || 'n/a', fmtDateTime: (value) => value || 'n/a', fmtAgo: (value) => 'age:' + value.toISOString(),
     setBtnLoading(button, on) { button.disabled = on; },
     setSiteDeployMsg(message, error) { context.siteDeployMsgEl.textContent = message; context.siteDeployMsgEl.error = Boolean(error); },
   };
@@ -104,15 +106,67 @@ function harness(fetch) {
 const ok = (data = {}) => ({ ok: true, json: async () => data });
 const targets = { items: [{ id: 'blog', title: 'Blog', ready: true }, { id: 'docs', title: 'Docs', ready: true }] };
 
-test('the deployment list keeps the full policy tag and only labels exact matches', () => {
+test('a row says nothing when its image is current and names the next build when one waits', () => {
   const { context } = harness();
-  const currentTag = '20261212-a123456789abcdef';
+  const currentTag = '1797431314-ca1b84f370a070a0bd1f5435da8d8b4e386ed215';
+  const latestTag = '1797497086-7f5fc23b248910c3cd00adee612c64b7ae1a268e';
   const item = { ...targets.items[0], currentTag, latestTag: currentTag };
   context.renderSiteDeployments({ items: [item] });
-  assert.match(context.siteDeployListEl.innerHTML, /<strong>Matches<\/strong>/);
-  assert.ok(context.siteDeployListEl.innerHTML.includes('title="' + currentTag + '"'));
-  context.renderSiteDeployments({ items: [{ ...item, latestTag: currentTag + '1' }, targets.items[1]] });
-  assert.doesNotMatch(context.siteDeployListEl.innerHTML, /Matches/);
+  const current = context.siteDeployListEl.innerHTML;
+  assert.match(current, /ca1b84f/);
+  assert.ok(current.includes(currentTag), 'the full tag stays in the tooltip');
+  assert.ok(current.includes('age:2026-12-16T14:28:34.000Z'), 'the tag prefix is the build time');
+  assert.doesNotMatch(current, /Matches|policy|deploy-next|is-waiting/i);
+  assert.doesNotMatch(context.siteDeploySummaryEl.innerHTML, /waiting|error/);
+  context.renderSiteDeployments({ items: [{ ...item, latestTag }, targets.items[1]] });
+  assert.match(context.siteDeployListEl.innerHTML, /is-waiting.*deploy-next.*7f5fc23/s);
+  assert.equal(context.siteDeployListEl.innerHTML.match(/is-waiting/g).length, 1, 'a site without tags is not waiting');
+  assert.match(context.siteDeploySummaryEl.innerHTML, /2\/2 <\/span>ready.*1 waiting/);
+  context.renderSiteDeployments({ items: [{ ...item, latestTag: null }] });
+  assert.doesNotMatch(context.siteDeployListEl.innerHTML, /is-waiting/, 'an unreadable policy is not an update');
+});
+
+test('each address stresses what sets it apart and links to the exact destination', () => {
+  const { context } = harness();
+  const text = (url) => context.siteAddress(url).replace(/<wbr>/g, '');
+  assert.equal(text('https://blog.example.dev'), '<b>blog</b>.example.dev');
+  assert.equal(text('https://example.me'), '<b>example.me</b>');
+  assert.equal(text('https://docs.example.dev/docs/'), '<b>docs</b>.example.dev<b>/docs</b>');
+  assert.doesNotMatch(text('https://a.example.dev/"><img src=x>'), /<img|">/);
+  context.renderSiteDeployments({ items: [{ ...targets.items[0], url: 'https://blog.example.dev/x/' }, targets.items[1]] });
+  const html = context.siteDeployListEl.innerHTML;
+  assert.match(html, /<a class="deploy-link" href="https:\/\/blog\.example\.dev\/x\/"/);
+  assert.equal(html.match(/<a /g).length, 1);
+  assert.match(html, /No address/);
+});
+
+test('a lamp without words means ready; anything else is written out', () => {
+  const { context } = harness();
+  const failing = { id: 'docs', title: 'Docs', ready: false, kustomizationReady: { status: 'True' }, helmReleaseReady: { status: 'False', reason: 'UpgradeFailed' } };
+  context.renderSiteDeployments({ items: [targets.items[0]] });
+  assert.match(context.siteDeployListEl.innerHTML, /lamp status/);
+  assert.doesNotMatch(context.siteDeployListEl.innerHTML, /deploy-note is-/);
+  context.renderSiteDeployments({ items: [failing] });
+  assert.match(context.siteDeployListEl.innerHTML, /lamp warning.*not ready.*is-warning">Helm UpgradeFailed</s);
+  assert.doesNotMatch(context.siteDeployListEl.innerHTML, /Flux ready/);
+  context.renderSiteDeployments({ items: [{ ...targets.items[0], errors: ['policy <missing>'] }] });
+  assert.match(context.siteDeployListEl.innerHTML, /lamp warning.*is-error">policy &lt;missing&gt;</s);
+  assert.match(context.siteDeploySummaryEl.innerHTML, /1 error</);
+});
+
+test('marks belong to configured sites on one grid, and a site without one prints its initial', () => {
+  const { context } = harness();
+  const server = readFileSync(require.resolve('./server.js'), 'utf8');
+  const block = server.slice(server.indexOf('const SITE_DEPLOYMENTS = ['), server.indexOf('const SITE_DEPLOYMENT_BY_ID'));
+  const ids = [...block.matchAll(/^    id: "([^"]+)"/gm)].map((match) => match[1]);
+  const marks = vm.runInContext('SITE_MARKS', context);
+  assert.ok(ids.length && Object.keys(marks).length);
+  for (const [id, rows] of Object.entries(marks)) {
+    assert.ok(ids.includes(id), id + ' is not a configured site');
+    assert.equal(rows.length, 11, id);
+    for (const row of rows) assert.match(row, /^[#.]{11}$/, id);
+  }
+  assert.equal(context.siteMark({ id: 'zine', title: 'Zine' }), Feed.matrix('Z'));
 });
 
 test('quick requests never reveal the orb and clear their delayed callbacks', async () => {
@@ -178,11 +232,11 @@ test('a selected deployment keeps its delayed beam and disabled control across r
   clock.advance(1);
   assert.equal(cards()[0].classList.contains('is-beaming'), true);
   assert.equal(cards()[1].classList.contains('is-beaming'), false);
-  context.finishSiteDeployment(operation, false, '5/5 controllers acknowledged');
+  context.finishSiteDeployment(operation, false, 'Requested');
   assert.equal(cards()[0].classList.contains('is-beaming'), false);
   assert.equal(cards()[0].classList.contains('is-deploying'), false);
   assert.equal(cards()[0].button.disabled, false);
-  assert.equal(cards()[0].progress.textContent, 'Reconcile requested');
+  assert.equal(cards()[0].progress.textContent, 'Requested');
   assert.equal(context.siteDeployAllBtn.disabled, false);
 });
 
@@ -215,12 +269,11 @@ test('request completion stops deployment animation before the inventory refresh
   // Flush the POST's fetch and JSON continuations, leaving inventory fetch unresolved.
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(cards()[0].classList.contains('is-deploying'), false);
-  assert.equal(cards()[0].progress.textContent, 'Reconcile requested');
-  assert.match(context.siteDeployMsgEl.textContent, /1\/2 controllers acknowledged/);
-  assert.doesNotMatch(context.siteDeployMsgEl.textContent, /deployed|release verified/i);
+  assert.equal(cards()[0].progress.textContent, 'Requested · 1/2 controllers');
+  assert.equal(context.siteDeployMsgEl.textContent, '', 'one site reports in its own row only');
   get.resolve(ok(targets));
   await deployment;
-  assert.equal(cards()[0].progress.textContent, 'Reconcile requested');
+  assert.equal(cards()[0].progress.textContent, 'Requested · 1/2 controllers');
   assert.equal(cards()[0].button.disabled, false);
   clock.advance(5000);
   assert.equal(clock.pending, 0);
@@ -234,7 +287,7 @@ test('failed deploy requests stop delayed animation and permit retry', async () 
   post.reject(new Error('Flux unavailable'));
   await deployment;
   clock.advance(5000);
-  assert.equal(cards()[0].progress.textContent, 'Reconcile request failed');
+  assert.equal(cards()[0].progress.textContent, 'Failed · Flux unavailable');
   assert.equal(cards()[0].progress.classList.contains('is-error'), true);
   assert.equal(cards()[0].button.disabled, false);
   assert.equal(context.siteDeployAllBtn.disabled, false);
@@ -243,12 +296,14 @@ test('failed deploy requests stop delayed animation and permit retry', async () 
   assert.ok(context.beginSiteDeployment('blog'));
 });
 
-test('image tags retain the timestamp and canonical short SHA with the full tag in the tooltip', () => {
+test('promoted tags split into build time and short commit; other tags print as they are', () => {
   const { context } = harness();
-  const full = '1790411919-5eed42690a443133a9fada7375b9a3c8a85194c4';
-  assert.equal(context.shortHash(full), '1790411919-5eed426');
-  assert.match(context.deployTag('current', full), new RegExp('title="' + full + '"'));
-  assert.equal(context.shortHash('v1.2.3'), 'v1.2.3');
+  const build = context.imageBuild('1790411919-5eed42690a443133a9fada7375b9a3c8a85194c4');
+  assert.equal(build.id, '5eed426');
+  assert.equal(build.builtAt.getTime(), 1790411919000);
+  assert.deepEqual({ ...context.imageBuild('v1.2.3') }, { id: 'v1.2.3', builtAt: null });
+  assert.deepEqual({ ...context.imageBuild(null) }, { id: 'n/a', builtAt: null });
+  assert.equal(context.acknowledgment([{ handled: true }, { handled: true }]), 'Requested');
 });
 
 for (const outcome of ['success', 'failure']) {
@@ -269,7 +324,7 @@ for (const outcome of ['success', 'failure']) {
     assert.equal(context.siteDeployMsgEl.classList.contains('is-beaming'), true);
     assert.equal(cards().every((card) => card.button.disabled), true);
     assert.equal(context.siteDeployRefreshBtn.disabled, false);
-    if (outcome === 'failure') assert.equal(context.siteDeploySummaryEl.textContent, 'Deploy snapshot unavailable');
+    if (outcome === 'failure') assert.equal(context.siteDeploySummaryEl.textContent, 'Unavailable');
     post.reject(new Error('deployment stopped'));
     await deployment;
     clock.advance(5000);
@@ -288,7 +343,7 @@ test('concurrent targets share one beam, handing it back when the newest request
   clock.advance(3000);
   assert.equal(cards()[0].classList.contains('is-beaming'), false);
   assert.equal(cards()[1].classList.contains('is-beaming'), true);
-  assert.equal(cards().every((card) => card.progress.textContent === 'Requesting Flux reconcile…'), true);
+  assert.equal(cards().every((card) => card.progress.textContent === 'Reconciling…'), true);
   context.finishSiteDeployment(second, false);
   assert.equal(cards()[0].classList.contains('is-beaming'), true);
   assert.equal(cards()[1].classList.contains('is-beaming'), false);

@@ -546,10 +546,9 @@
           if (page === 'jobs') return '<div class="job-card" aria-hidden="true">' +
             '<div class="job-head">' + skeletonLine(width / 2 + '%', '18px') + skeletonLine('64px') + '</div>' +
             '<div class="job-brief">' + skeletonLine('38%') + '</div>' + skeletonLine('120px') + '</div>';
-          return '<div class="deploy-row" aria-hidden="true"><div class="deploy-name">' + title + '</div>' +
-            '<div class="pill">' + skeletonLine('44px') + '</div><div class="site-deploy-tag">' + detail + title + '</div>' +
-            '<div class="site-deploy-tag">' + detail + title + '</div><div class="deploy-scanned">' + skeletonLine('52px') +
-            '</div><div class="deploy-actions">' + skeletonLine('96px') + '</div></div>';
+          return '<div class="deploy-row" aria-hidden="true"><div class="deploy-mark">' + skeletonLine('44px', '44px') + '</div>' +
+            '<div class="deploy-name">' + title + '</div><div class="deploy-site">' + skeletonLine(width / 1.6 + '%', '22px') + '</div>' +
+            '<div class="deploy-build">' + skeletonLine('76px') + '</div><div class="deploy-action">' + skeletonLine('46px') + '</div></div>';
         }).join('');
       }
 
@@ -1070,9 +1069,66 @@
         return text.length <= 26 ? text : text.slice(0, 25) + '…';
       }
 
-      function deployTag(label, value, matched = false) {
-        const full = String(value || 'n/a');
-        return '<span class="site-deploy-tag has-full-tooltip" title="' + attrText(full) + '" data-full-tooltip="' + attrText(full) + '"><span>' + escapeHtml(label) + '</span><strong>' + (matched ? 'Matches' : escapeHtml(shortHash(full))) + '</strong></span>';
+      // One drawing per site on an 11-square grid. A site without one prints its initial.
+      const SITE_MARKS = {
+        blog: ['........##.', '.......####', '......#.###', '.....#...#.', '....#...#..', '...#...#...', '..#...#....', '.##..#.....', '.####......', '...........', '###########'],
+        mmcal: ['..#.....#..', '###########', '###########', '#.........#', '#.#.#.#.#.#', '#.........#', '#.#.#.#.#.#', '#.........#', '#.#.#.....#', '#.........#', '###########'],
+        ericaknight: ['...#.......', '...###.....', '..######...', '.##.#####..', '.########..', '####.#####.', '###..#####.', '....######.', '...######..', '..########.', '.#########.'],
+        lofi: ['...#####...', '..#.....#..', '.#.......#.', '#.........#', '#.........#', '#.........#', '###.....###', '###.....###', '###.....###', '###.....###', '.#.......#.'],
+        itvp: ['.#########.', '#.........#', '#...###...#', '#..#...#..#', '#.....#...#', '#....#....#', '#.........#', '#....#....#', '.##.######.', '..#.#......', '..##.......'],
+        'rangoon-mapper': ['...#####...', '..#######..', '.###...###.', '.##.....##.', '.##.....##.', '.###...###.', '..#######..', '...#####...', '...#####...', '....###....', '.....#.....'],
+        retirement: ['.....#.....', '.#.......#.', '....###....', '...#####...', '#.#######.#', '..#######..', '..#######..', '...........', '###########', '...........', '..#######..'],
+        docs: ['.####.####.', '#....#....#', '#.##.#.##.#', '#....#....#', '#.##.#.##.#', '#....#....#', '#.##.#.##.#', '#....#....#', '#....#....#', '.####.####.', '.....#.....'],
+      };
+
+      function siteMark(item) {
+        const mark = SITE_MARKS[item.id];
+        return mark ? window.Feed.bitmap(mark) : window.Feed.matrix(String(item.title || item.id).slice(0, 1));
+      }
+
+      // The registered domain repeats down the list, so it recedes and the part
+      // that tells one destination from the next stays ink.
+      function siteAddress(url) {
+        const { host, pathname } = new URL(url);
+        const labels = host.split('.');
+        const own = labels.length > 2 ? labels.slice(0, -2).join('.') : host;
+        const path = pathname.replace(/\/+$/, '');
+        return '<b>' + escapeHtml(own) + '</b>' + escapeHtml(host.slice(own.length)).replace('.', '<wbr>.') + (path ? '<b>' + escapeHtml(path) + '</b>' : '');
+      }
+
+      // Promoted tags read <build time in epoch seconds>-<commit>.
+      function imageBuild(tag) {
+        const match = String(tag || '').match(/^(\d{10})-([a-f0-9]{7,64})$/i);
+        return match
+          ? { id: match[2].slice(0, 7), builtAt: new Date(Number(match[1]) * 1000) }
+          : { id: shortHash(tag), builtAt: null };
+      }
+
+      function buildMarkup(item) {
+        const current = imageBuild(item.currentTag);
+        const waiting = siteIsWaiting(item) ? imageBuild(item.latestTag) : null;
+        const detail = (current.builtAt ? 'Built ' + fmtDateTime(current.builtAt) + '\n' : '') + (item.currentTag || 'No image') + (waiting ? '\nNext ' + item.latestTag : '');
+        return '<div class="deploy-build" title="' + attrText(detail) + '">' +
+          (current.builtAt ? '<span class="deploy-age">' + escapeHtml(fmtAgo(current.builtAt)) + '</span>' : '') +
+          '<span class="deploy-commit">' + escapeHtml(current.id) + (waiting ? '<span class="deploy-next"><span aria-hidden="true">→</span><span class="sr-only">, next</span> ' + escapeHtml(waiting.id) + '</span>' : '') + '</span>' +
+        '</div>';
+      }
+
+      function siteIsWaiting(item) {
+        return Boolean(item.currentTag && item.latestTag && item.latestTag !== item.currentTag);
+      }
+
+      // Only what is wrong: a ready site has nothing to say.
+      function siteIssues(item) {
+        const states = item.ready ? [] : [['Flux', item.kustomizationReady], ['Helm', item.helmReleaseReady]]
+          .filter(([, condition]) => !condition || condition.status !== 'True')
+          .map(([name, condition]) => name + ' ' + conditionLabel(condition));
+        return states.concat(item.errors || []).join(' · ');
+      }
+
+      function acknowledgment(steps) {
+        const handled = steps.filter((step) => step.handled).length;
+        return 'Requested' + (handled < steps.length ? ' · ' + handled + '/' + steps.length + ' controllers' : '');
       }
 
       function syncSiteDeploymentActivity() {
@@ -1082,7 +1138,6 @@
         const beamOperation = allPending ? null : pendingOperations.filter((operation) => operation.beaming).at(-1);
         const anyPending = pendingOperations.length > 0;
         siteDeployAllBtn.disabled = anyPending;
-        siteDeployAllBtn.lastElementChild.textContent = allPending ? 'Reconciling all…' : 'Deploy all';
         siteDeployMsgEl.classList.toggle('is-deploying', allPending);
         siteDeployMsgEl.classList.toggle('is-beaming', Boolean(allPending && all.beaming));
         siteDeployListEl.querySelectorAll('[data-site-id]').forEach((card) => {
@@ -1092,11 +1147,9 @@
           card.classList.toggle('is-beaming', Boolean(pending && operation === beamOperation));
           const button = card.querySelector('[data-site-deploy-run]');
           button.disabled = pending || allPending;
-          button.firstElementChild.textContent = pending ? 'Reconciling…' : 'Deploy';
           const progress = card.querySelector('.deploy-progress');
           progress.textContent = operation ? operation.label : '';
           progress.classList.toggle('is-error', Boolean(operation && operation.error));
-          progress.title = operation ? operation.detail || '' : '';
         });
       }
 
@@ -1106,7 +1159,7 @@
         const anyPending = Array.from(siteDeployOperations.values()).some((operation) => operation.pending);
         if (allPending || samePending || (siteId === '*' && anyPending)) return null;
         if (siteId === '*') siteDeployOperations.clear();
-        const operation = { pending: true, beaming: false, label: 'Requesting Flux reconcile…' };
+        const operation = { pending: true, beaming: false, label: 'Reconciling…' };
         // Keep insertion order aligned with request start, including retries.
         siteDeployOperations.delete(siteId);
         siteDeployOperations.set(siteId, operation);
@@ -1118,13 +1171,12 @@
         return operation;
       }
 
-      function finishSiteDeployment(operation, error, detail) {
+      function finishSiteDeployment(operation, error, label) {
         window.clearTimeout(operation.timer);
         operation.pending = false;
         operation.beaming = false;
         operation.error = Boolean(error);
-        operation.label = error ? 'Reconcile request failed' : 'Reconcile requested';
-        operation.detail = detail || '';
+        operation.label = label;
         syncSiteDeploymentActivity();
       }
 
@@ -1135,35 +1187,35 @@
         dashboardState.siteDeployments = data;
         const readyCount = items.filter((item) => item && item.ready).length;
         const errorCount = items.filter((item) => item && item.errors && item.errors.length).length;
-        siteDeploySummaryEl.textContent = readyCount + '/' + items.length + ' ready' + (errorCount ? ' · ' + errorCount + ' with errors' : '') + ' · ' + fmtTime(data.checkedAt);
+        const waitingCount = items.filter((item) => item && siteIsWaiting(item)).length;
+        const count = readyCount + '/' + items.length;
+        siteDeploySummaryEl.title = 'Checked ' + fmtTime(data.checkedAt);
+        siteDeploySummaryEl.innerHTML = window.Feed.matrix(count) + '<span class="deploy-tally"><span><span class="sr-only">' + count + ' </span>ready</span>' +
+          (waitingCount ? '<span class="deploy-next">' + waitingCount + ' waiting</span>' : '') +
+          (errorCount ? '<span class="is-error">' + errorCount + (errorCount === 1 ? ' error' : ' errors') + '</span>' : '') + '</span>';
 
         if (!items.length) {
           siteDeployListEl.innerHTML = '<div class="empty-state">No sites.</div>';
           syncSiteDeploymentActivity();
           return;
         }
-        // One ledger row per site; the list's column grid aligns tags and actions.
-        siteDeployListEl.innerHTML = items.map((item) => {
-          const ready = item.ready;
-          const link = item.url ? '<a class="link" href="' + escapeHtml(item.url) + '" target="_blank" rel="noreferrer">Open<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg></a>' : '<span class="muted">internal</span>';
-          const errorText = item.errors && item.errors.length ? '<div class="site-deploy-errors">' + escapeHtml(item.errors.join(' · ')) + '</div>' : '';
-          const readyDetail = 'Kustomization: ' + conditionLabel(item.kustomizationReady) + ' · Helm: ' + conditionLabel(item.helmReleaseReady);
+        // The address is the row's headline and its link, so where a site lives is never behind a generic label.
+        siteDeployListEl.innerHTML = items.map((item, index) => {
+          const name = item.title || item.id;
+          const issues = siteIssues(item);
           return (
-            '<article class="deploy-row" data-site-id="' + attrText(item.id) + '">' +
-              '<div class="deploy-name">' +
-                '<h3 class="card-title">' + escapeHtml(item.title || item.id) + '</h3>' +
-                (ready ? '' : '<div class="meta-line">' + escapeHtml(readyDetail) + '</div>') +
-                '<div class="deploy-progress" role="status" aria-live="polite"></div>' +
-                errorText +
+            '<article class="deploy-row' + (siteIsWaiting(item) ? ' is-waiting' : '') + '" data-site-id="' + attrText(item.id) + '" style="--i:' + index + '">' +
+              '<div class="deploy-mark">' + siteMark(item) + '<span class="lamp ' + (issues ? 'warning' : 'status') + '"></span></div>' +
+              '<h3 class="deploy-name">' + escapeHtml(name) + '<span class="sr-only">' + (item.ready ? ' ready' : ' not ready') + '</span></h3>' +
+              '<div class="deploy-site">' +
+                (item.url
+                  ? '<a class="deploy-link" href="' + attrText(item.url) + '" target="_blank" rel="noreferrer"><span>' + siteAddress(item.url) + '</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg></a>'
+                  : '<span class="deploy-link">No address</span>') +
+                (issues ? '<p class="deploy-note ' + (item.errors && item.errors.length ? 'is-error' : 'is-warning') + '">' + escapeHtml(issues) + '</p>' : '') +
+                '<p class="deploy-note deploy-progress" role="status" aria-live="polite"></p>' +
               '</div>' +
-              '<span class="pill" data-tone="' + (ready ? 'ok' : 'warning') + '" title="' + attrText(readyDetail) + '">' + (ready ? 'ready' : 'check') + '</span>' +
-              deployTag('current', item.currentTag || 'n/a') +
-              deployTag('policy', item.latestTag || 'n/a', item.latestTag && item.latestTag === item.currentTag) +
-              '<span class="deploy-scanned" title="' + attrText('Scanned ' + fmtDateTime(item.lastScanTime)) + '">' + escapeHtml(fmtTime(item.lastScanTime)) + '</span>' +
-              '<div class="deploy-actions">' +
-                link +
-                '<button type="button" data-site-deploy-run="' + attrText(item.id) + '" aria-label="Deploy ' + attrText(item.title || item.id) + '"><span>Deploy</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-launch"/></svg></button>' +
-              '</div>' +
+              buildMarkup(item) +
+              '<div class="deploy-action"><button type="button" data-site-deploy-run="' + attrText(item.id) + '" aria-label="Deploy ' + attrText(name) + '">Deploy</button></div>' +
             '</article>'
           );
         }).join('');
@@ -1178,19 +1230,19 @@
         const hasPendingOperation = () => Array.from(siteDeployOperations.values()).some((operation) => operation.pending);
         if (force) {
           setBtnLoading(siteDeployRefreshBtn, true);
-          if (!hasPendingOperation()) setSiteDeployMsg('Refreshing…');
+          if (!hasPendingOperation()) setSiteDeployMsg('');
         }
         try {
           const payload = await request('/api/site-deployments', 'GET');
           renderSiteDeployments(payload);
           if (force && !hasPendingOperation()) setSiteDeployMsg('');
         } catch (err) {
-          siteDeploySummaryEl.textContent = 'Deploy snapshot unavailable';
+          siteDeploySummaryEl.textContent = 'Unavailable';
           // Keep existing controls and any in-flight operation visible on a failed refresh.
           if (!dashboardState.siteDeployments) {
             siteDeployListEl.innerHTML = '<div class="empty-state">' + escapeHtml(err.message) + '</div>';
           }
-          if (!hasPendingOperation()) setSiteDeployMsg('Could not refresh deploy targets: ' + err.message, true);
+          if (!hasPendingOperation()) setSiteDeployMsg('Refresh failed · ' + err.message, true);
         } finally {
           if (force) setBtnLoading(siteDeployRefreshBtn, false);
         }
@@ -1200,18 +1252,13 @@
         const restoreFocus = document.activeElement === button;
         const operation = beginSiteDeployment(siteId);
         if (!operation) return;
-        setSiteDeployMsg('Reconciling ' + siteId + '…');
+        setSiteDeployMsg('');
         try {
           const payload = await request('/api/site-deployments/' + encodeURIComponent(siteId) + '/run', 'POST', {});
-          const handled = (payload.steps || []).filter((step) => step.handled).length;
-          const total = (payload.steps || []).length;
-          const acknowledgment = handled + '/' + total + ' controllers acknowledged.';
-          finishSiteDeployment(operation, false, acknowledgment);
-          setSiteDeployMsg(siteId + ' · ' + acknowledgment);
+          finishSiteDeployment(operation, false, acknowledgment(payload.steps || []));
           await loadSiteDeployments();
         } catch (err) {
-          finishSiteDeployment(operation, true, err.message);
-          setSiteDeployMsg(err.message, true);
+          finishSiteDeployment(operation, true, 'Failed · ' + err.message);
         } finally {
           if (restoreFocus && activePage === 'deploy' && document.activeElement === document.body) {
             siteDeployListEl.querySelector('[data-site-deploy-run="' + CSS.escape(siteId) + '"]:not(:disabled)')?.focus({ preventScroll: true });
@@ -1225,16 +1272,12 @@
         setSiteDeployMsg('Reconciling all…');
         try {
           const payload = await request('/api/site-deployments/run', 'POST', {});
-          const steps = (payload.results || []).flatMap((result) => result.steps || []);
-          const handled = steps.filter((step) => step.handled).length;
-          const total = steps.length;
-          const acknowledgment = handled + '/' + total + ' controllers acknowledged.';
-          finishSiteDeployment(operation, false, acknowledgment);
-          setSiteDeployMsg('all · ' + acknowledgment);
+          finishSiteDeployment(operation, false);
+          setSiteDeployMsg(acknowledgment((payload.results || []).flatMap((result) => result.steps || [])));
           await loadSiteDeployments();
         } catch (err) {
-          finishSiteDeployment(operation, true, err.message);
-          setSiteDeployMsg(err.message, true);
+          finishSiteDeployment(operation, true);
+          setSiteDeployMsg('Failed · ' + err.message, true);
         }
       }
 

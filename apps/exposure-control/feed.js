@@ -87,6 +87,12 @@
     return '<svg class="matrix' + (o.sweep ? ' matrix-sweep' : '') + '" viewBox="0 0 ' + round(width) + ' ' + round(ROWS - (1 - fill)) + '" aria-hidden="true" focusable="false">' + body + '</svg>';
   }
 
+  // A drawing on the same grid: one string per row, # for a lit square.
+  function bitmap(rows) {
+    const d = rows.flatMap((row, y) => [...row].map((cell, x) => (cell === '#' ? 'M' + x + ' ' + y + 'h.8v.8h-.8z' : ''))).join('');
+    return '<svg class="matrix" viewBox="0 0 ' + round(rows[0].length - 0.2) + ' ' + round(rows.length - 0.2) + '" aria-hidden="true" focusable="false"><path d="' + d + '"/></svg>';
+  }
+
   /* ---------------------------------------------------------------- time */
 
   const TIME_ZONE = 'Asia/Singapore';
@@ -294,5 +300,5 @@
       (list.length > limit ? '<button type="button" class="feed-more" data-feed-more>Older<span>' + (list.length - limit) + '</span></button>' : '');
   }
 
-  return { GLYPHS, ROWS, STATES, VIEWS, escape, matrix, clock, dayLabel, age, headlineMarkup, countersMarkup, statusLine, select, busiestAreas, filtersMarkup, initials, rowMarkup, listMarkup };
+  return { GLYPHS, ROWS, STATES, VIEWS, escape, matrix, bitmap, clock, dayLabel, age, headlineMarkup, countersMarkup, statusLine, select, busiestAreas, filtersMarkup, initials, rowMarkup, listMarkup };
 });
