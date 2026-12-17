@@ -309,7 +309,7 @@ const SITE_DEPLOYMENTS = [
     id: "blog",
     title: "Blog",
     description: "Personal site and blog promoted from the latest ghcr.io/khzaw/blog image tag.",
-    url: "https://blog." + PUBLIC_DOMAIN,
+    url: "https://" + PUBLIC_DOMAIN,
     imageRepository: "blog",
     imagePolicy: "blog",
     imageUpdateAutomation: "blog",

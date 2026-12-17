@@ -39,7 +39,7 @@ Normal promotion is asynchronous. To request it immediately after the image is p
 make deploy-blog
 ```
 
-The same action is available from `controlpanel.khzaw.dev/#deploy`.
+The same action is available from `controlpanel.khzaw.dev/#deploy`, which links to the apex.
 
 Other self-built image-automated targets are MMCal, Erica Knight, [lofi radio](./lofi.md), Interview Prep, Retirement, Rangoon Mapper, and [Docs](./docs-site.md). Their exact intervals and public/private paths are authoritative in `infrastructure/image-automation/` and each app manifest.
 

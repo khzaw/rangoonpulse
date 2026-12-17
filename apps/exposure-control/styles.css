@@ -778,27 +778,26 @@ th { position: sticky; top: 0; z-index: 2; padding-block: 10px; border-top: 0; b
 
 /* ----------------------------------------------------------- deployments */
 
-/* A directory of sites. The address is the largest type on a row and the row's
-   link, so the destination reads before anything is clicked. */
+/* A directory of sites. The address is the row's title and its link; the part
+   that names the site is lit, so no separate label is needed. */
 #deploy .page-head { padding-block: 8px 10px; }
 .deploy-summary { display: flex; align-items: flex-end; gap: 14px; min-height: 34px; line-height: 1; }
 .deploy-summary .matrix { flex: none; height: 34px; color: var(--text-1); }
 .deploy-tally { display: flex; flex-wrap: wrap; gap: 5px 14px; }
 .deploy-tally .is-error { color: var(--red); }
 .deploy-next { color: var(--yellow); }
-.deploy-list { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; column-gap: clamp(22px, 2.6vw, 40px); border-bottom: 1px solid var(--table-divider); }
+.deploy-list { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: clamp(28px, 2.8vw, 42px); border-bottom: 1px solid var(--table-divider); }
 .deploy-list > .empty-state { grid-column: 1 / -1; }
 .deploy-row { position: relative; display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; min-height: 92px; padding: 18px 0; border-top: 1px solid var(--table-divider); }
 .deploy-row:first-child { border-top-color: var(--border-strong); }
 .deploy-mark { position: relative; display: grid; place-items: center; width: 44px; height: 44px; color: var(--text-1); transition: color 180ms ease; }
 .deploy-mark .matrix { height: 43.2px; }
 .deploy-mark .lamp { position: absolute; right: -13px; bottom: .4px; }
-/* Every name in one case: sites arrive as MMCal, lofi radio and ITVP. */
-.deploy-name { font-size: 19px; font-weight: 600; font-variant-caps: all-small-caps; letter-spacing: .075em; line-height: 1.2; white-space: nowrap; }
 .deploy-site { display: grid; justify-items: start; gap: 5px; min-width: 0; }
-.deploy-link { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; color: var(--text-3); font-size: clamp(19px, 1.85vw, 26px); letter-spacing: -.035em; line-height: 1.25; }
-.deploy-link > span { min-width: 0; overflow-wrap: anywhere; background: linear-gradient(currentColor, currentColor) no-repeat 0 100% / 0 1px; transition: background-size 260ms var(--ease-out); }
-.deploy-link b { color: var(--text-1); font-weight: 500; }
+.deploy-link { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; color: var(--text-3); font-size: clamp(21px, 2.05vw, 29px); letter-spacing: -.035em; line-height: 1.25; }
+.deploy-link > span { min-width: 0; overflow-wrap: anywhere; background: linear-gradient(var(--text-1), var(--text-1)) no-repeat 0 100% / 0 1px; transition: background-size 260ms var(--ease-out); }
+.deploy-link b { color: var(--signal); font-weight: 600; }
+.deploy-row:has(.lamp.warning) .deploy-link b { color: var(--yellow); }
 .deploy-link svg { flex: none; width: .86em; height: .86em; transition: color 150ms ease, transform 220ms var(--ease-out); }
 .deploy-link[href]::after { content: ""; position: absolute; inset: 0; }
 .deploy-build { position: relative; z-index: 1; display: grid; justify-items: end; gap: 3px; font: 12px/1.4 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -1425,7 +1424,6 @@ body:has(.sidebar:modal, .palette:modal) { overflow: hidden; }
 @keyframes glint { 75%, 100% { transform: translateX(100%); } }
 .is-backgrounded .skeleton-line::after { animation-play-state: paused; }
 .job-card[aria-hidden] .job-brief { margin-block: 22px; }
-.deploy-row[aria-hidden] .deploy-name { width: 130px; }
 .deploy-row[aria-hidden] .deploy-site { justify-items: stretch; }
 .is-revealing { animation: fade 180ms var(--ease-out); }
 
@@ -1520,14 +1518,6 @@ body:has(.sidebar:modal, .palette:modal) { overflow: hidden; }
   .nav-health { display: none; }
   .nav-rail { gap: 12px; }
   .nav-group-label { padding-bottom: 4px; }
-}
-/* Without room for both, the name sits over its address. */
-@media (max-width: 1180px) {
-  .deploy-list { grid-template-columns: auto minmax(0, 1fr) auto auto; }
-  .deploy-row { row-gap: 3px; }
-  .deploy-row > * { grid-row: 1 / 3; }
-  .deploy-row > .deploy-name { grid-area: 1 / 2; align-self: end; font-size: 17px; }
-  .deploy-row > .deploy-site { grid-area: 2 / 2; align-self: start; }
 }
 @media (max-width: 980px) {
   :root { --topbar-h: 68px; }
@@ -1645,10 +1635,10 @@ body:has(.sidebar:modal, .palette:modal) { overflow: hidden; }
   /* The address keeps the full width; the build and Deploy share the line below. */
   .deploy-list { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 24px; }
   .deploy-row { padding-bottom: 6px; }
-  .deploy-row > .deploy-site { grid-column: 2 / 4; }
-  .deploy-row > .deploy-mark { align-self: start; }
-  .deploy-row > .deploy-build { grid-area: 3 / 2; display: flex; align-items: baseline; gap: 12px; }
-  .deploy-row > .deploy-action { grid-area: 3 / 3; }
+  .deploy-row > .deploy-site { grid-area: 1 / 2 / 2 / 4; }
+  .deploy-row > .deploy-mark { grid-area: 1 / 1 / 3 / 2; align-self: start; }
+  .deploy-row > .deploy-build { grid-area: 2 / 2; display: flex; align-items: baseline; gap: 12px; }
+  .deploy-row > .deploy-action { grid-area: 2 / 3; }
   .deploy-link { font-size: clamp(16px, 5vw, 21px); }
   .feed-head { padding: 10px 0 16px; gap: 22px; }
   .feed-title { gap: 12px; }

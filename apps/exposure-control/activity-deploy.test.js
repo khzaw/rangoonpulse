@@ -126,18 +126,19 @@ test('a row says nothing when its image is current and names the next build when
   assert.doesNotMatch(context.siteDeployListEl.innerHTML, /is-waiting/, 'an unreadable policy is not an update');
 });
 
-test('each address stresses what sets it apart and links to the exact destination', () => {
+test('each address lights the part that names the site and links to the exact destination', () => {
   const { context } = harness();
   const text = (url) => context.siteAddress(url).replace(/<wbr>/g, '');
-  assert.equal(text('https://blog.example.dev'), '<b>blog</b>.example.dev');
-  assert.equal(text('https://example.me'), '<b>example.me</b>');
-  assert.equal(text('https://docs.example.dev/docs/'), '<b>docs</b>.example.dev<b>/docs</b>');
+  assert.equal(text('https://calendar.example.dev'), '<b>calendar</b>.example.dev');
+  assert.equal(text('https://example.dev'), '<b>example.dev</b>');
+  assert.equal(text('https://lab.example.dev/docs/'), 'lab.example.dev/<b>docs</b>');
   assert.doesNotMatch(text('https://a.example.dev/"><img src=x>'), /<img|">/);
-  context.renderSiteDeployments({ items: [{ ...targets.items[0], url: 'https://blog.example.dev/x/' }, targets.items[1]] });
+  context.renderSiteDeployments({ items: [{ ...targets.items[0], url: 'https://example.dev/x/' }, targets.items[1]] });
   const html = context.siteDeployListEl.innerHTML;
-  assert.match(html, /<a class="deploy-link" href="https:\/\/blog\.example\.dev\/x\/"/);
+  assert.match(html, /<a class="deploy-link" href="https:\/\/example\.dev\/x\/"/);
   assert.equal(html.match(/<a /g).length, 1);
-  assert.match(html, /No address/);
+  assert.match(html, /<h3 class="sr-only">Blog ready<\/h3>/, 'the name stays available to screen readers');
+  assert.match(html, /<span class="deploy-link"><b>docs<\/b><\/span>/, 'a site without an address shows its name');
 });
 
 test('a lamp without words means ready; anything else is written out', () => {

@@ -547,7 +547,7 @@
             '<div class="job-head">' + skeletonLine(width / 2 + '%', '18px') + skeletonLine('64px') + '</div>' +
             '<div class="job-brief">' + skeletonLine('38%') + '</div>' + skeletonLine('120px') + '</div>';
           return '<div class="deploy-row" aria-hidden="true"><div class="deploy-mark">' + skeletonLine('44px', '44px') + '</div>' +
-            '<div class="deploy-name">' + title + '</div><div class="deploy-site">' + skeletonLine(width / 1.6 + '%', '22px') + '</div>' +
+            '<div class="deploy-site">' + skeletonLine(width / 1.6 + '%', '24px') + '</div>' +
             '<div class="deploy-build">' + skeletonLine('76px') + '</div><div class="deploy-action">' + skeletonLine('46px') + '</div></div>';
         }).join('');
       }
@@ -1086,14 +1086,15 @@
         return mark ? window.Feed.bitmap(mark) : window.Feed.matrix(String(item.title || item.id).slice(0, 1));
       }
 
-      // The registered domain repeats down the list, so it recedes and the part
-      // that tells one destination from the next stays ink.
+      // One part of an address names the site: its path, else its subdomain, else
+      // the domain itself. That part is lit and the rest recedes.
       function siteAddress(url) {
         const { host, pathname } = new URL(url);
+        const path = pathname.replace(/^\/+|\/+$/g, '');
         const labels = host.split('.');
-        const own = labels.length > 2 ? labels.slice(0, -2).join('.') : host;
-        const path = pathname.replace(/\/+$/, '');
-        return '<b>' + escapeHtml(own) + '</b>' + escapeHtml(host.slice(own.length)).replace('.', '<wbr>.') + (path ? '<b>' + escapeHtml(path) + '</b>' : '');
+        const name = path || (labels.length > 2 ? labels.slice(0, -2).join('.') : host);
+        const lit = '<b>' + escapeHtml(name) + '</b>';
+        return path ? escapeHtml(host) + '<wbr>/' + lit : lit + escapeHtml(host.slice(name.length)).replace('.', '<wbr>.');
       }
 
       // Promoted tags read <build time in epoch seconds>-<commit>.
@@ -1206,11 +1207,11 @@
           return (
             '<article class="deploy-row' + (siteIsWaiting(item) ? ' is-waiting' : '') + '" data-site-id="' + attrText(item.id) + '" style="--i:' + index + '">' +
               '<div class="deploy-mark">' + siteMark(item) + '<span class="lamp ' + (issues ? 'warning' : 'status') + '"></span></div>' +
-              '<h3 class="deploy-name">' + escapeHtml(name) + '<span class="sr-only">' + (item.ready ? ' ready' : ' not ready') + '</span></h3>' +
+              '<h3 class="sr-only">' + escapeHtml(name) + (item.ready ? ' ready' : ' not ready') + '</h3>' +
               '<div class="deploy-site">' +
                 (item.url
                   ? '<a class="deploy-link" href="' + attrText(item.url) + '" target="_blank" rel="noreferrer"><span>' + siteAddress(item.url) + '</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg></a>'
-                  : '<span class="deploy-link">No address</span>') +
+                  : '<span class="deploy-link"><b>' + escapeHtml(name.toLowerCase()) + '</b></span>') +
                 (issues ? '<p class="deploy-note ' + (item.errors && item.errors.length ? 'is-error' : 'is-warning') + '">' + escapeHtml(issues) + '</p>' : '') +
                 '<p class="deploy-note deploy-progress" role="status" aria-live="polite"></p>' +
               '</div>' +
