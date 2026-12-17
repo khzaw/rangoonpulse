@@ -54,9 +54,16 @@ The Control Panel can reveal and edit its five keys.
 
 ## Persistence and recovery
 
-The retained 2Gi `opennetworth` claim uses `truenas-nfs`. The app mounts only
-`home/` at `/home/onw` for attachments, settings files and CLI state. Cache and
-temporary files use a 512Mi ephemeral volume.
+The retained 1Gi `opennetworth-home` claim mounts at `/home/onw` for attachments,
+settings files and CLI state. It uses `local-path` on the utility node because
+Open Net Worth checks that its maintenance and automation locks belong to UID
+1000. The NAS reports those files as owned by UID 0. Copy the home directory
+with the app stopped before moving nodes. Cache and temporary files use a
+512Mi ephemeral volume.
+
+Only the backup init container mounts the retained 2Gi `opennetworth` claim
+on `truenas-nfs`. The dumps exclude the home directory, which needs a separate
+copy for recovery.
 
 On each new pod, the backup init container writes a custom-format PostgreSQL
 dump, checks its contents list with `pg_restore --list`, and keeps the three
@@ -66,7 +73,7 @@ for [upstream PostgreSQL migrations](https://github.com/open-net-worth-ai/open-n
 The in-app file backup omits PostgreSQL. Pod starts are irregular and repeated
 starts can replace older dumps. There is no scheduled or offsite backup.
 
-For recovery, stop writers and preserve the claim before starting any new pods.
+For recovery, stop writers and preserve both claims before starting any new pods.
 Restore a selected dump into a clean database with the same roles, verify the
 schema and ledger, and pair it with the matching home directory. Follow the
 [restore rules](./data-protection.md#restore-rules). A successful archive listing

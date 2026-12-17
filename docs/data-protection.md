@@ -34,6 +34,7 @@ The repository does not define centralized backup software, offsite replication,
 Important persistent systems without repository-defined automated backups include:
 
 - Interview Prep SQLite
+- Open Net Worth attachments and other files on the node-local home claim
 - Vaultwarden application data and dedicated PostgreSQL
 - media-postgres and its application databases, including Gatus history; `tracearr` and `opennetworth` have only event-driven dumps
 - Immich PostgreSQL and local machine-learning/cache state

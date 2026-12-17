@@ -54,7 +54,7 @@ spec:
             args:
               - |
                 umask 077
-                mkdir -p /state/home /state/dumps
+                mkdir -p /state/dumps
                 cd /state/dumps
                 pg_dump -w -Fc --file=next.tmp
                 pg_restore --list next.tmp >/dev/null
@@ -285,7 +285,8 @@ spec:
               - opennetworth.${BASE_DOMAIN}
 
     persistence:
-      data:
+      # The release name keeps the backup PVC stable with multiple claims.
+      opennetworth:
         type: persistentVolumeClaim
         storageClass: truenas-nfs
         accessMode: ReadWriteOnce
@@ -295,9 +296,17 @@ spec:
           main:
             backup:
               - path: /state
+      # The app requires its own UID on lock files. The NAS maps writes to UID 0.
+      home:
+        type: persistentVolumeClaim
+        storageClass: local-path
+        accessMode: ReadWriteOnce
+        size: 1Gi
+        retain: true
+        advancedMounts:
+          main:
             main:
               - path: /home/onw
-                subPath: home
       tmp:
         type: emptyDir
         sizeLimit: 512Mi
