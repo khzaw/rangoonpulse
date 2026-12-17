@@ -37,7 +37,7 @@ spec:
           main:
             image:
               repository: ghcr.io/khzaw/ericaknight
-              tag: 1784131187-9f31e632028a773f3a1c9d8b0015e6b8ea9483c8 # {"$imagepolicy": "flux-system:ericaknight:tag"}
+              tag: 1797471204-4fd2a21e5c49158914ba137bc05cca5703de2079 # {"$imagepolicy": "flux-system:ericaknight:tag"}
             probes:
               liveness:
                 enabled: true
