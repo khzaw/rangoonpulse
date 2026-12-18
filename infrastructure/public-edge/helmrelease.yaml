@@ -58,7 +58,7 @@ spec:
           main:
             image:
               repository: cloudflare/cloudflared
-              tag: "2026.12.1"
+              tag: "2026.12.2"
             args:
               - tunnel
               - --no-autoupdate
