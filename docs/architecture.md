@@ -3,7 +3,7 @@ title: Repository Architecture Map
 summary: Current source-of-truth map for cluster configuration, workloads, platform services, and operator guidance.
 status: active
 owner: homelab
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-19
 ---
 
 # Repository Architecture Map
@@ -38,9 +38,9 @@ Flux sources, reconciliation units, and post-build substitutions:
 - `flux/kustomizations/*.yaml`: component reconciliation boundaries and dependencies
 - `flux/repositories/`: Helm and OCI sources
 - `flux/cluster-settings.yaml`: shared non-secret constants
-- `flux/flux-system/gotk-components.yaml`: generated Flux controller manifest
+- `flux/flux-system/controllers/`: Renovate-managed Flux distribution and cluster CPU patches
 
-The generated controller manifest is not part of the ordinary workload reconciliation path. Controller upgrades are controlled operator actions; application and infrastructure desired state remains GitOps-managed.
+The root reconciliation tree excludes `flux/flux-system/`. An operator [rolls out the published controller render](./flux-web-ui.md#controller-upgrades) separately from the Git sync objects.
 
 ### Talos Configuration
 

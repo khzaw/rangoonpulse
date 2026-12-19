@@ -17,6 +17,8 @@ last_reviewed: 2026-12-19
 
 Renovate owns normal chart, image, GitHub Actions, and other declared dependency updates except where package/path rules delegate ownership or intentionally pin a dependency.
 
+The native [Flux manager](https://docs.renovatebot.com/modules/manager/flux/#flux-system-manifests-support) tracks `fluxcd/flux2` as one distribution through `flux/flux-system/controllers/gotk-components.yaml`. It regenerates all six controllers and their CRDs together. The Git sync manifest is excluded. Review and merge the PR manually, then follow the [controller rollout procedure](./flux-web-ui.md#controller-upgrades). The Flux Operator UI chart has its own HelmRelease.
+
 The `flux` manager tracks both Helm charts and inline `HelmRelease` values; `helm-values` is scoped to standalone `*values.yaml` files (such as `apps/actualbudget/values.yaml`) so `HelmRelease` files are not scanned twice. The two AdGuard releases use file-specific branches matching `flux` and `helm-values` because they are separate rollout units. Self-built image tags, including the static sites, `interview-prep`, `retirement`, and the docs site, are disabled by an image-only `packageRules` entry because Flux image automation owns their promotion. Do not use `ignorePaths` for these apps: it also hides their `app-template` chart and any public sidecars from Renovate.
 
 Do not infer Renovate failure from the control panel update count. The control panel compares live workload images with registry tags; Renovate compares Git declarations under manager, versioning, ignore, and PR-limit policy.

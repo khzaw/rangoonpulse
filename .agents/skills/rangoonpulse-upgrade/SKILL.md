@@ -41,7 +41,7 @@ Change only the actual owner field. Do not make Renovate and Flux image automati
 
 For controllers such as ExternalDNS, validate behavior changes that can delete external state with non-destructive/dry-run policy before restoring sync mode.
 
-For Flux controllers, remember that `flux/flux-system/gotk-components.yaml` is not in the ordinary root reconciliation path; follow `docs/flux-web-ui.md`.
+Renovate proposes Flux distribution updates. Follow `docs/flux-web-ui.md` for the separate operator rollout. Use `kubectl kustomize flux/flux-system/controllers` for the published manifest with CPU patches. Never apply the raw export or include the parent directory's sync objects in a controller upgrade.
 
 ## Validate And Publish
 

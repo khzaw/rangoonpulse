@@ -80,12 +80,21 @@ jobs:
         with:
           version: v4.3.3
 
-      - name: Check workload CPU headroom
+      - name: Verify Flux export and check workload CPU headroom
+        shell: bash
         env:
-          CAPACITY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          base="$CAPACITY_BASE"
+          base="$BASE_SHA"
           if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
             base="HEAD^"
+          fi
+          manifest=flux/flux-system/controllers/gotk-components.yaml
+          if ! git diff --quiet "$base" HEAD -- "$manifest"; then
+            version=$(sed -n 's/^# Flux Version: //p' "$manifest")
+            [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+            docker run --rm --network none "ghcr.io/fluxcd/flux-cli:$version" install --export \
+              --components-extra=image-reflector-controller,image-automation-controller \
+              | diff -u "$manifest" -
           fi
           python scripts/check_git_capacity.py --base "$base"

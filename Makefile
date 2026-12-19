@@ -208,6 +208,7 @@ check-shell: ## Syntax-check shell scripts
 test-python: ## Run Python unit tests
 	python3 -m unittest scripts/tests/test_adguard_filters.py scripts/tests/test_adguard_dns.py
 	python3 -m unittest discover -s infrastructure/resource-advisor/tests -p 'test_*.py'
+	python3 -m unittest scripts/tests/test_flux_controllers.py
 	python3 -m unittest scripts/tests/test_check_git_capacity.py
 	python3 -m unittest scripts/tests/test_tailscale_capacity.py
 	python3 -m unittest scripts/tests/test_agent_access_policy.py

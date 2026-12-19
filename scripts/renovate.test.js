@@ -9,6 +9,18 @@ const rule = config.packageRules.find((entry) =>
 );
 const versionPattern = new RegExp(rule.versioning.replace(/^regex:/, ""));
 
+test("Renovate tracks Flux as a single distribution with manual merge and rollout", () => {
+  const manifest = "flux/flux-system/controllers/gotk-components.yaml";
+  assert.ok(config.enabledManagers.includes("flux"));
+  assert.ok(!config.ignorePaths.some((glob) => path.matchesGlob(manifest, glob)));
+  assert.ok(config.ignorePaths.some((glob) => path.matchesGlob("flux/flux-system/gotk-sync.yaml", glob)));
+  const flux = config.packageRules.find((entry) =>
+    entry.matchManagers?.includes("flux") && entry.matchPackageNames?.includes("fluxcd/flux2"),
+  );
+  assert.equal(flux.automerge, false);
+  assert.ok(flux.prBodyNotes.some((note) => note.includes("docs/flux-web-ui.md#controller-upgrades")));
+});
+
 test("Jellyfin 12 tags expose numeric app, Ubuntu, and LinuxServer versions", () => {
   const match = versionPattern.exec("12.0ubu2604-ls48");
   assert.ok(match, "two-part Jellyfin versions must be accepted");
