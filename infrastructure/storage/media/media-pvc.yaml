@@ -71,4 +71,4 @@ spec:
   storageClassName: truenas-nfs
   resources:
     requests:
-      storage: 50Gi
+      storage: 150Gi

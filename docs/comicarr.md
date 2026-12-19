@@ -29,7 +29,7 @@ Image and resource values are authoritative in `apps/comicarr/helmrelease.yaml` 
 
 - `/config` -> `comicarr` (`2Gi` `local-path` `ReadWriteOnce`, node-affined SQLite database, `config.ini`, logs, and encryption keys; no repository-defined automated backup)
 - `/downloads` -> shared `downloads` (`truenas-nvme-downloads` `ReadWriteMany`), matching SABnzbd and Transmission paths
-- `/comics` -> shared `comics` (`50Gi` `truenas-nfs` `ReadWriteMany`, `subPath: comics`), mounted at `/comics` in BookOrbit
+- `/comics` -> shared `comics` (`150Gi` `truenas-nfs` `ReadWriteMany`, `subPath: comics`), mounted at `/comics` in BookOrbit
 - `/manga` -> shared `comics` (`subPath: manga`), mounted at `/manga` in BookOrbit
 
 Comicarr tags imported archives with `ComicInfo.xml` and writes them into `/comics` (and optionally `/manga`). BookOrbit exposes `/comics` as a separate `book_per_file` library so multi-issue comic series folders keep one reader entry per `.cbz`/`.cbr` issue without conflicting with the `book_per_folder` ebook library at `/books`. See [book library storage](./book-library-storage.md).

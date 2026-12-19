@@ -26,7 +26,7 @@ All claims below are in namespace `default` and use expandable TrueNAS-backed `t
 |---|---|---|---|
 | `books` | `20Gi` / `ReadWriteMany` | Ebook library and `bookdrop/` | BookOrbit `/books`; Shelfmark `/books` and `/bookdrop` (`subPath: bookdrop`) |
 | `audiobooks` | `20Gi` / `ReadWriteMany` | Audiobook library files | Audiobookshelf and Shelfmark `/audiobooks`, both from the volume root |
-| `comics` | `50Gi` / `ReadWriteMany` | Comic (`comics/`) and manga (`manga/`) libraries | Comicarr and BookOrbit `/comics` (`subPath: comics`) and `/manga` (`subPath: manga`) |
+| `comics` | `150Gi` / `ReadWriteMany` | Comic (`comics/`) and manga (`manga/`) libraries | Comicarr and BookOrbit `/comics` (`subPath: comics`) and `/manga` (`subPath: manga`) |
 | `bookorbit` | `5Gi` / `ReadWriteOnce` | Covers, author images, user assets, import staging, migration backups | BookOrbit `/data` |
 | `audiobookshelf-data` | `1Gi` / `ReadWriteOnce` | `config/` for SQLite and migrations; `metadata/` for covers, cache, logs, backups, and other app assets | Audiobookshelf `/config` (`subPath: config`) and `/metadata` (`subPath: metadata`) |
 
