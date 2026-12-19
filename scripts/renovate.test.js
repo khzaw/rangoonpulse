@@ -9,7 +9,7 @@ const rule = config.packageRules.find((entry) =>
 );
 const versionPattern = new RegExp(rule.versioning.replace(/^regex:/, ""));
 
-test("Renovate tracks Flux as a single distribution with manual merge and rollout", () => {
+test("Renovate proposes monthly Flux distribution updates with manual merge and rollout", () => {
   const manifest = "flux/flux-system/controllers/gotk-components.yaml";
   assert.ok(config.enabledManagers.includes("flux"));
   assert.ok(!config.ignorePaths.some((glob) => path.matchesGlob(manifest, glob)));
@@ -17,6 +17,10 @@ test("Renovate tracks Flux as a single distribution with manual merge and rollou
   const flux = config.packageRules.find((entry) =>
     entry.matchManagers?.includes("flux") && entry.matchPackageNames?.includes("fluxcd/flux2"),
   );
+  assert.equal(config.timezone, "Asia/Singapore");
+  assert.deepEqual(flux.matchPackageNames, ["fluxcd/flux2"]);
+  assert.deepEqual(flux.schedule, ["* 8-13 1 * *"]);
+  assert.equal(flux.updateNotScheduled, false);
   assert.equal(flux.automerge, false);
   assert.ok(flux.prBodyNotes.some((note) => note.includes("docs/flux-web-ui.md#controller-upgrades")));
 });

@@ -58,9 +58,11 @@
   ],
   "packageRules": [
     {
-      "description": "Review the Flux distribution and roll out its controllers separately after merge.",
+      "description": "Propose Flux distribution updates monthly for manual review and rollout.",
       "matchManagers": ["flux"],
       "matchPackageNames": ["fluxcd/flux2"],
+      "schedule": ["* 8-13 1 * *"],
+      "updateNotScheduled": false,
       "automerge": false,
       "prBodyNotes": [
         "Review API migrations, Kubernetes compatibility and the rendered diff before merging. Merge publishes the manifest only. Follow [Flux controller upgrades](https://github.com/khzaw/rangoonpulse/blob/master/docs/flux-web-ui.md#controller-upgrades) and apply the patched render from `flux/flux-system/controllers`."
