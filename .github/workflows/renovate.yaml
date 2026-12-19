@@ -3,7 +3,8 @@ name: Renovate
 on:
   workflow_dispatch:
   schedule:
-    - cron: "23 */6 * * *"
+    # 08:23 Singapore time on the first of each month, inside the Flux update window.
+    - cron: "23 0 1 * *"
 
 permissions:
   contents: read

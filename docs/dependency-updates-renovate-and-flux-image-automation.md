@@ -12,14 +12,14 @@ last_reviewed: 2026-12-19
 
 - configuration: `renovate.json` (discovered automatically by the workflow without passing a duplicate global `configurationFile`)
 - workflow: `.github/workflows/renovate.yaml`
-- execution: GitHub Actions every six hours
+- execution: GitHub Actions on the first of each month at 08:23 Singapore time (00:23 UTC)
 - PR concurrency and hourly creation limits: seven
 
 Renovate owns normal chart, image, GitHub Actions, and other declared dependency updates except where package/path rules delegate ownership or intentionally pin a dependency.
 
 The native [Flux manager](https://docs.renovatebot.com/modules/manager/flux/#flux-system-manifests-support) tracks `fluxcd/flux2` as one distribution through `flux/flux-system/controllers/gotk-components.yaml`. It regenerates all six controllers and their CRDs together. The Git sync manifest is excluded. Review and merge the PR manually, then follow the [controller rollout procedure](./flux-web-ui.md#controller-upgrades). The Flux Operator UI chart has its own HelmRelease.
 
-Renovate creates or refreshes the Flux distribution branch only on the first of each month from 08:00 until 14:00 Singapore time. This window includes one scheduled run at 08:23 and allows for workflow delays. Other runs can still look up releases. The monthly schedule applies only to `fluxcd/flux2`, so HelmRelease updates keep their usual cadence.
+For urgent updates or to pick up queued dependencies after PR slots open, select **Run Renovate** in the Control Panel or run the workflow manually in GitHub Actions. Only `fluxcd/flux2` has an additional restriction. Renovate creates or refreshes its branch from 08:00 until 14:00 Singapore time on the first of each month, including on manual runs.
 
 The `flux` manager tracks both Helm charts and inline `HelmRelease` values; `helm-values` is scoped to standalone `*values.yaml` files (such as `apps/actualbudget/values.yaml`) so `HelmRelease` files are not scanned twice. The two AdGuard releases use file-specific branches matching `flux` and `helm-values` because they are separate rollout units. Self-built image tags, including the static sites, `interview-prep`, `retirement`, and the docs site, are disabled by an image-only `packageRules` entry because Flux image automation owns their promotion. Do not use `ignorePaths` for these apps: it also hides their `app-template` chart and any public sidecars from Renovate.
 

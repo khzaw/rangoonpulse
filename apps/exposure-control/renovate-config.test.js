@@ -12,8 +12,10 @@ const workflow = fs.readFileSync(
   "utf8",
 );
 
-test("Renovate refills the bounded PR queue every six hours", () => {
-  assert.match(workflow, /cron:\s*["']23 \*\/6 \* \* \*["']/);
+test("Renovate checks monthly and supports manual runs from the Control Panel", () => {
+  const schedules = [...workflow.matchAll(/-\s*cron:\s*["']([^"']+)["']/g)];
+  assert.deepEqual(schedules.map((match) => match[1]), ["23 0 1 * *"]);
+  assert.match(workflow, /^  workflow_dispatch:/m);
   assert.doesNotMatch(workflow, /configurationFile:\s*renovate\.json/);
   assert.equal(renovate.dependencyDashboard?.enabled, true);
   assert.equal(renovate.prConcurrentLimit, 7);
