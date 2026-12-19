@@ -12,10 +12,10 @@ last_reviewed: 2026-12-19
 
 - configuration: `renovate.json` (discovered automatically by the workflow without passing a duplicate global `configurationFile`)
 - workflow: `.github/workflows/renovate.yaml`
-- execution: GitHub Actions on the first of each month at 08:23 Singapore time (00:23 UTC)
+- execution: GitHub Actions daily at 08:23 Singapore time (00:23 UTC)
 - PR concurrency and hourly creation limits: seven
 
-Renovate owns normal chart, image, GitHub Actions, and other declared dependency updates except where package/path rules delegate ownership or intentionally pin a dependency.
+Renovate proposes chart, image, GitHub Actions, and other dependency updates unless package or path rules delegate ownership or pin a dependency. Flux checks Git and reconciles the cluster on its own schedule.
 
 The native [Flux manager](https://docs.renovatebot.com/modules/manager/flux/#flux-system-manifests-support) tracks `fluxcd/flux2` as one distribution through `flux/flux-system/controllers/gotk-components.yaml`. It regenerates all six controllers and their CRDs together. The Git sync manifest is excluded. Review and merge the PR manually, then follow the [controller rollout procedure](./flux-web-ui.md#controller-upgrades). The Flux Operator UI chart has its own HelmRelease.
 

@@ -12,9 +12,9 @@ const workflow = fs.readFileSync(
   "utf8",
 );
 
-test("Renovate checks monthly and supports manual runs from the Control Panel", () => {
+test("Renovate checks daily and supports manual runs from the Control Panel", () => {
   const schedules = [...workflow.matchAll(/-\s*cron:\s*["']([^"']+)["']/g)];
-  assert.deepEqual(schedules.map((match) => match[1]), ["23 0 1 * *"]);
+  assert.deepEqual(schedules.map((match) => match[1]), ["23 0 * * *"]);
   assert.match(workflow, /^  workflow_dispatch:/m);
   assert.doesNotMatch(workflow, /configurationFile:\s*renovate\.json/);
   assert.equal(renovate.dependencyDashboard?.enabled, true);

@@ -98,7 +98,7 @@ Each app has one directory under `apps/` and one Flux Kustomization under `flux/
 
 Four automations also write to Git:
 
-- Renovate checks monthly for chart, image, GitHub Actions, and [Flux controller updates](docs/flux-web-ui.md#controller-upgrades). An operator rolls out Flux controller upgrades after merge.
+- Renovate checks for dependency updates daily. It proposes [Flux controller upgrades](docs/flux-web-ui.md#controller-upgrades) monthly. An operator rolls them out after merge.
 - Flux image automation commits new tags for the self-built images.
 - [Resource Advisor](docs/resource-advisor.md) reads retained Prometheus metrics and opens pull requests that resize workloads within a shared growth budget. CI renders each affected workload and checks that the nodes have enough CPU for it, with room left for rollouts and scheduled jobs.
 - The Control Panel commits secret edits encrypted with SOPS. It is also the private web UI for temporary shares, telemetry, a timeline of Git changes reaching the cluster, deployments, scheduled jobs, and resource tuning.
@@ -206,7 +206,7 @@ Every service below is declared in [the Flux reconciliation tree](flux/kustomiza
 | Workflow | Trigger | Purpose |
 |---|---|---|
 | [CI](.github/workflows/ci.yaml) | Push to `master`, pull request, manual | Runs `make validate-all`, the PromQL alert tests and the power ledger SQL test, verifies changed Flux exports and checks CPU headroom for changed workloads |
-| [Renovate](.github/workflows/renovate.yaml) | Monthly, manual | Opens pull requests for chart, image, GitHub Actions, and Flux distribution updates |
+| [Renovate](.github/workflows/renovate.yaml) | Daily, manual | Opens pull requests for chart, image, and GitHub Actions updates. Flux distribution PRs are monthly. |
 | [Exposure CLI image](.github/workflows/exposure-cli.yaml) | Push to `master` or pull request that touches the CLI, manual | Tests and builds the native exposure CLI for `amd64` and `arm64`. Pushes to `master` publish the multi-architecture image to GHCR |
 | [Docs site image](.github/workflows/docs-site.yaml) | Push to `master` or pull request that touches `docs/` or `docs-site/`, manual | Syncs `docs/`, builds and link-checks the Starlight portal, and pushes the multi-architecture image to GHCR on `master` |
 | [Comicarr page optimizer](.github/workflows/comicarr-optimizer.yaml) | Push to `master` or pull request that touches `apps/comicarr/`, manual | Runs the page optimizer tests inside the Comicarr image the cluster runs |
