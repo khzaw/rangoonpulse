@@ -3,7 +3,7 @@ title: Dependency Updates
 summary: Current Renovate, Flux image automation, ownership boundaries, cadence, and verification.
 status: active
 owner: homelab
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-19
 ---
 
 # Dependency Updates
@@ -60,7 +60,7 @@ There is no shared `image-update-automation.yaml`. Inspect the per-app objects.
 
 ### Scanner Storage And Upgrades
 
-The scanner uses the Flux artifact-storage backend with `FluxStorage=true`, enabled explicitly on image-reflector-controller `v1.2.5`. Controller and CRD ownership is documented in [Flux controller maintenance](./flux-web-ui.md#flux-controller-manifest). The `/data` emptyDir is a derived tag cache, not application storage. A restart or backend switch rebuilds it by rescanning the registries; neither action changes the declared one/three/six-hour intervals or per-app writer ownership.
+The image reflector uses Flux artifact storage by default. Controller and CRD ownership is documented in [Flux controller maintenance](./flux-web-ui.md#flux-controller-manifest). The `/data` emptyDir is a derived tag cache, not application storage. A restart or backend switch rebuilds it by rescanning the registries; neither action changes the declared one/three/six-hour intervals or per-app writer ownership.
 
 Before a cache-rebuilding upgrade, capture the eight selected policy image references, scan results, Git image tags, and original suspension states. Temporarily suspend the owning `image-automation` Kustomization first, then each ImageUpdateAutomation, and verify no writer reconciliation is still running. Leave repository/policy reconciliation enabled so the new scanner can rebuild. This prevents registry discoveries during the rebuild from immediately promoting application images.
 
