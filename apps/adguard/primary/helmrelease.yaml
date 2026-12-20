@@ -190,6 +190,32 @@ spec:
                   mv "$TMP" "$CFG"
                 fi
 
+                # Keep Dynacat on private ingress even when public DNS serves the docs.
+                TMP="$(mktemp "$DATA/conf/.dashboard.XXXXXX")"
+                trap 'rm -f "$TMP"' EXIT
+                awk -v prefix='|rangoonpulse.${BASE_DOMAIN}^$dnsrewrite=' -v vip='${INGRESS_VIP}' '
+                  function write_rules() {
+                    print "user_rules:"
+                    print "  - \"" prefix vip "\""
+                  }
+                  /^user_rules:/ {
+                    if ($0 !~ /^user_rules: *(\[\])? *$/) exit 1
+                    write_rules()
+                    seen = in_rules = 1
+                    next
+                  }
+                  /^[^[:space:]]/ { in_rules = 0 }
+                  in_rules && /^  - / {
+                    rule = substr($0, 5)
+                    sub(/^["\047]/, "", rule)
+                    if (index(rule, prefix) == 1) next
+                  }
+                  { print }
+                  END { if (!seen) write_rules() }
+                ' "$CFG" > "$TMP"
+                mv "$TMP" "$CFG"
+                trap - EXIT
+
                 # Keep the LG telemetry subscription enabled without replacing runtime filters.
                 LG_FILTER_URL="https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.lgwebos.txt"
                 TMP="$(mktemp "$DATA/conf/.lg-filter.XXXXXX")"

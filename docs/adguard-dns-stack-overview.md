@@ -3,7 +3,7 @@ title: AdGuard DNS Stack: Router Setup and Architecture
 summary: Current operating guidance for AdGuard DNS Stack: Router Setup and Architecture.
 status: active
 owner: homelab
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-20
 ---
 
 # AdGuard DNS Stack: Router Setup and Architecture
@@ -71,6 +71,13 @@ What stays the same:
 What changes:
 - LAN clients query the AdGuard pair (`10.0.0.233`, `10.0.0.234`) from router DHCP/DNS settings.
 - AdGuard applies filtering/policies and forwards to upstream resolvers.
+
+Both instances override the exact name `rangoonpulse.${BASE_DOMAIN}` for the
+private dashboard. Startup merges one `$dnsrewrite` rule into `user_rules`
+on each PVC, preserving unrelated rules. With filtering enabled, A queries
+return `${INGRESS_VIP}` and AAAA and HTTPS queries return no records, so
+clients do not learn an alternate public destination. Keep the rule on both
+resolvers and verify all three record types after a DNS change.
 
 ```mermaid
 flowchart LR

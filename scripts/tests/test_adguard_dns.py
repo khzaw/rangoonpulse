@@ -10,7 +10,8 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[2]
-UPSTREAM_IPS = yaml.safe_load((ROOT / "flux/cluster-settings.yaml").read_text())["data"]["DNS_UPSTREAM_IPS"]
+SETTINGS = yaml.safe_load((ROOT / "flux/cluster-settings.yaml").read_text())["data"]
+UPSTREAM_IPS = SETTINGS["DNS_UPSTREAM_IPS"]
 UPSTREAM_URLS = [f"https://{ip}/dns-query" for ip in UPSTREAM_IPS.split()]
 
 
@@ -19,10 +20,41 @@ def startup(instance):
         (ROOT / "apps/adguard" / instance / "helmrelease.yaml").read_text()
     )
     script = manifest["spec"]["values"]["controllers"]["main"]["containers"]["main"]["args"][0]
-    return script.replace("${DNS_UPSTREAM_IPS}", UPSTREAM_IPS)
+    for key in ("DNS_UPSTREAM_IPS", "BASE_DOMAIN", "INGRESS_VIP"):
+        script = script.replace("${" + key + "}", SETTINGS[key])
+    return script
 
 
 class AdGuardDNSTests(unittest.TestCase):
+    def test_dashboard_rewrite_is_exact_and_preserves_other_rules(self):
+        prefix = f"|rangoonpulse.{SETTINGS['BASE_DOMAIN']}^$dnsrewrite="
+        rule = prefix + SETTINGS["INGRESS_VIP"]
+        existing = f"""user_rules:
+  - '@@||example.com^'
+  - '{prefix}192.0.2.1'
+  - '|other.example^$dnsrewrite=192.0.2.2'
+filters: []
+"""
+        for instance in ("primary", "secondary"):
+            block = startup(instance).split("# Keep Dynacat on private ingress", 1)[1]
+            block = block.split("\n", 1)[1].split("# Keep the LG", 1)[0]
+            for config in ("filters: []\n", "filters: []\nuser_rules: []\n", existing):
+                with self.subTest(instance=instance, config=config), tempfile.TemporaryDirectory() as directory:
+                    conf = Path(directory) / "conf"
+                    conf.mkdir()
+                    path = conf / "AdGuardHome.yaml"
+                    path.write_text(config)
+                    expected = [rule]
+                    if config == existing:
+                        expected += ["@@||example.com^", "|other.example^$dnsrewrite=192.0.2.2"]
+                    for _ in range(2):
+                        subprocess.run(
+                            ["sh", "-eu", "-c", block],
+                            env=dict(os.environ, DATA=directory, CFG=str(path)),
+                            check=True,
+                        )
+                        self.assertEqual(yaml.safe_load(path.read_text()), {"user_rules": expected, "filters": []})
+
     def normalize_retention(self, config: str, instance: str) -> str:
         script = startup(instance)
         subprocess.run(["sh", "-n"], input=script, text=True, check=True)
