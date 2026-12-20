@@ -69,7 +69,7 @@ public DNS
 
 `infrastructure/public-edge/helmrelease.yaml` owns Tunnel origin routes. `infrastructure/public-edge/share-hosts-cname.yaml` owns the proxied DNS aliases.
 
-Current permanent origins are the `khzaw.dev` apex, `blog.khzaw.dev`, `mmcal.khzaw.dev`, `rangoonmapper.khzaw.dev`, `ericaknight.me`, `www.ericaknight.me`, and `lofi.ericaknight.me`. `www.khzaw.dev` is an external Cloudflare redirect/DNS concern, not an in-cluster origin.
+The Tunnel serves the entire hostname for the `khzaw.dev` apex, `blog.khzaw.dev`, `mmcal.khzaw.dev`, `rangoonmapper.khzaw.dev`, `ericaknight.me`, `www.ericaknight.me`, and `lofi.ericaknight.me`. Cloudflare manages the `www.khzaw.dev` redirect outside the cluster.
 
 The [documentation site](./docs-site.md) shares `rangoonpulse.khzaw.dev`
 with private Dynacat. Public DNS points to the Tunnel, which sends only

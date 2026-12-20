@@ -73,7 +73,7 @@ A service is fully share-wired only when all three current inventories agree:
 
 Private-only services include Audiobookshelf, Flux UI, Gatus, Immich, Jackett, Norish, Open Net Worth, Radarr, Shelfmark, Sonarr, Speedtest, Subarr, and Tracerr.
 
-Blog, MMCal, Rangoon Mapper, Erica Knight, and lofi radio use permanent public routes on their canonical hostnames and have no temporary shares.
+Blog, MMCal, Rangoon Mapper, Erica Knight, lofi radio, and the Rangoonpulse docs use permanent public routes and have no temporary shares.
 
 `actual` uses the dedicated `actual-agent.khzaw.dev` host for API clients that hold a Cloudflare Access service token. Its catalog entry sets `"kind": "agent"`, which marks a standing machine endpoint rather than a temporary share: the cockpit shows it under Agent access instead of the service list, and share counts and travel posture leave it out. Entries without `kind` are shares; any other value fails startup. See [service-token hosts](./share-host-authentication.md#service-token-hosts).
 
