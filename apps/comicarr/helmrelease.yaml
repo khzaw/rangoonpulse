@@ -75,10 +75,10 @@ spec:
               PGID: "1000"
             resources:
               requests:
-                cpu: "62m"
-                memory: "320Mi"
+                cpu: "78m"
+                memory: "400Mi"
               limits:
-                cpu: "1250m"
+                cpu: "1562m"
                 memory: "2048Mi"
             probes:
               startup:
