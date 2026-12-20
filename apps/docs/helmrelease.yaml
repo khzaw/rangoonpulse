@@ -81,7 +81,7 @@ spec:
       main:
         enabled: true
         className: nginx
-        # Dynacat owns DNS (ExternalDNS) and TLS (dynacat-tls) for rangoonpulse.${BASE_DOMAIN}.
+        # Share Dynacat's private TLS certificate. Public DNS belongs to public-edge.
         annotations:
           nginx.ingress.kubernetes.io/ssl-redirect: "true"
         hosts:

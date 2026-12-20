@@ -3,7 +3,7 @@ title: LAN and Tailscale Access
 summary: Current private access contract for ingress services, LAN-device proxies, and the Mac mini edge.
 status: active
 owner: homelab
-last_reviewed: 2026-11-16
+last_reviewed: 2026-12-20
 ---
 
 # LAN and Tailscale Access
@@ -61,6 +61,13 @@ client's local network DNS. Exit-node DNS is a separate policy; enable **Use wit
 exit node** on the nameservers when AdGuard should also serve exit-node clients.
 
 Permanent-public Tunnel hostnames are different: they should resolve to Cloudflare edge addresses, not RFC1918 addresses.
+
+The exception is `rangoonpulse.khzaw.dev`. Both AdGuards resolve it to
+`${INGRESS_VIP}` for Dynacat at `/` and the [docs](./docs-site.md) at `/docs/`.
+Public DNS reaches only the docs through Cloudflare. A 404 at `/` on a
+connected client can mean its browser uses a separate secure DNS provider
+or its Tailscale DNS settings are off. Compare the client's actual DNS answer
+with each AdGuard before troubleshooting ingress.
 
 ## Verification
 

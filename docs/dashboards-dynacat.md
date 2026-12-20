@@ -3,13 +3,16 @@ title: Dynacat Dashboard
 summary: Private dashboard, streaming updates, widget credentials, cache behavior, and verification.
 status: active
 owner: homelab
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-20
 ---
 
 # Dashboard: Dynacat
 
 Dynacat is the dashboard and service hub at **https://rangoonpulse.khzaw.dev**.
-It uses the normal private ingress VIP access path on LAN and through Tailscale.
+LAN and Tailscale clients must use [AdGuard DNS](./lan-access.md#dns) to reach
+the private ingress VIP. Public DNS leads to Cloudflare, which serves only
+[the documentation](./docs-site.md) and returns 404 for dashboard pages and APIs.
+Keep ExternalDNS annotations off both Ingresses.
 
 ## GitOps sources
 

@@ -75,7 +75,7 @@ Flux applies each commit on `master` to the cluster. Prometheus and Grafana coll
 
 The service map shows each group of workloads and how traffic reaches it. Black lines are the private path, amber lines are the permanent public path through Cloudflare Tunnel, and green lines are temporary shares. Click the image to open it at full size. `make diagrams` renders it from [its D2 source](docs/diagrams/service-map.d2), and [the diagram guide](docs/diagrams.md) explains how to read it.
 
-[How it works](#how-it-works) · [Architecture](#architecture) · [Hardware](#hardware) · [Services](#services) · [Workflows](#cicd-workflows) · [Screenshots](#screenshots) · [Docs](docs/README.md)
+[How it works](#how-it-works) · [Architecture](#architecture) · [Hardware](#hardware) · [Services](#services) · [Workflows](#cicd-workflows) · [Screenshots](#screenshots) · [Docs](https://rangoonpulse.khzaw.dev/docs/)
 
 ---
 
@@ -196,8 +196,8 @@ Every service below is declared in [the Flux reconciliation tree](flux/kustomiza
 | RSS | [Miniflux](docs/miniflux.md) |
 | Recipes | [Norish](docs/norish.md) |
 | Personal tools | 75 Soft, Reactive Resume, Vaultwarden, ChartDB, BentoPDF |
-| Dashboards and utilities | Dynacat, [Docs site](docs/docs-site.md), Speedtest Tracker, Kroki, Flux UI |
-| Self-built public sites | [Blog](https://blog.khzaw.dev), [MMCal](https://mmcal.khzaw.dev), [Rangoon Mapper](https://rangoonmapper.khzaw.dev), [Erica Knight](https://ericaknight.me), [lofi radio](https://lofi.ericaknight.me) |
+| Dashboards and utilities | Dynacat, Speedtest Tracker, Kroki, Flux UI |
+| Self-built public sites | [Rangoonpulse docs](https://rangoonpulse.khzaw.dev/docs/), [Blog](https://blog.khzaw.dev), [MMCal](https://mmcal.khzaw.dev), [Rangoon Mapper](https://rangoonmapper.khzaw.dev), [Erica Knight](https://ericaknight.me), [lofi radio](https://lofi.ericaknight.me) |
 
 ---
 

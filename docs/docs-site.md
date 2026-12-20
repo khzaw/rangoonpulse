@@ -3,12 +3,14 @@ title: Documentation Site
 summary: Starlight documentation portal built from docs/ and served at rangoonpulse.khzaw.dev/docs/.
 status: active
 owner: homelab
-last_reviewed: 2026-11-27
+last_reviewed: 2026-12-20
 ---
 
 # Documentation Site
 
-The browsable documentation site serves the Markdown guides in `docs/` at **https://rangoonpulse.khzaw.dev/docs/**. It uses the private ingress VIP on LAN and Tailscale and shares the `rangoonpulse.khzaw.dev` origin with [Dynacat](./dashboards-dynacat.md).
+The public [documentation site](https://rangoonpulse.khzaw.dev/docs/) serves
+the Markdown guides in `docs/` without authentication. It shares its hostname
+with the private [Dynacat dashboard](./dashboards-dynacat.md).
 
 ## Source And Sync Pipeline
 
@@ -43,15 +45,25 @@ The same deployment action is available at `controlpanel.khzaw.dev/#deploy`.
 
 ### Shared Hostname Contract
 
-`apps/docs/helmrelease.yaml` attaches an `ingress-nginx` Ingress for `rangoonpulse.${BASE_DOMAIN}` on `path: /docs` (`pathType: Prefix`) referencing the existing `dynacat-tls` Secret.
+| Resolver | Destination | Accessible paths |
+|---|---|---|
+| Public DNS, including cluster DNS | Cloudflare Tunnel | `/docs` redirects to `/docs/`. The docs, assets and search index load under that prefix. Other paths return 404. |
+| LAN or Tailscale using AdGuard | Private ingress VIP | `/docs` and its descendants go to the docs Service. Dynacat serves `/` and `/api/*`. |
 
-- `apps/dynacat` remains the sole owner of ExternalDNS (`rangoonpulse.${BASE_DOMAIN}`) and the cert-manager `Certificate` (`dynacat-tls`). Do not add `external-dns` or `cert-manager` annotations to the `docs` Ingress.
-- `ingress-nginx` merges both Ingress resources under one server block, routing `/docs` and `/docs/*` to the `docs` Service and leaving `/` and `/api/*` on Dynacat.
+`public-edge/rangoonpulse-cname` owns the proxied ExternalDNS record.
+The [Tunnel rule](./public-edge-and-exposure-control.md#permanent-public-sites)
+targets the static Service directly. Keep assets under `/docs/` and never
+point the Tunnel at the shared private ingress.
+
+Both private Ingresses use `dynacat-tls`, managed by `apps/dynacat`.
+Keep ExternalDNS annotations off both Ingresses and cert-manager annotations
+off the docs Ingress. [AdGuard](./adguard-dns-stack-overview.md) handles the
+private DNS answer. A browser using public DNS gets the public view even on LAN.
 
 ## Exposure, Resources, And Credentials
 
-- **Temporary share**: disabled-by-default share `share-docs.khzaw.dev` is wired in `apps/exposure-control/services.json`, `infrastructure/public-edge/helmrelease.yaml`, and `infrastructure/public-edge/share-hosts-cname.yaml`. Canonical access remains private.
-- **Placement and scaling**: pinned to `${UTILITY_NODE_NAME}` with `RollingUpdate` (`maxSurge: 1`, `maxUnavailable: 0`), `readOnlyRootFilesystem: true`, bounded `emptyDir` mounts at `/tmp` and `/var/cache/nginx`, requests `25m` CPU / `64Mi` memory, and limits `100m` CPU / `128Mi` memory. No HPA is configured because a single static nginx container serves private homelab traffic comfortably within those bounds.
+- **Public access**: the docs path is permanent and independent of temporary share state.
+- **Placement and scaling**: pinned to `${UTILITY_NODE_NAME}` with `RollingUpdate` (`maxSurge: 1`, `maxUnavailable: 0`), `readOnlyRootFilesystem: true`, bounded `emptyDir` mounts at `/tmp` and `/var/cache/nginx`, requests `25m` CPU / `64Mi` memory, and limits `100m` CPU / `128Mi` memory. One static nginx replica serves both paths without an HPA.
 - **Resource Advisor**: registered in `APP_TEMPLATE_RELEASE_FILE_MAP` in `infrastructure/resource-advisor/advisor.py`.
 - **Application credentials**: none. The app serves static documentation from a public GHCR image.
 - **Managed TLS metadata**: reuses cert-manager Certificate `dynacat-tls` (`default` namespace, `letsencrypt-prod` issuer, owned by `apps/dynacat/certificate.yaml`).
@@ -62,6 +74,14 @@ The same deployment action is available at `controlpanel.khzaw.dev/#deploy`.
 flux get kustomization docs -n flux-system
 kubectl get helmrelease docs -n default
 kubectl rollout status deployment/docs -n default --timeout=180s
-curl -fsS -o /dev/null -w '%{http_code}\n' https://rangoonpulse.khzaw.dev/docs/
-curl -fsS -o /dev/null -w '%{http_code}\n' https://rangoonpulse.khzaw.dev/api/healthz
+host=rangoonpulse.khzaw.dev
+edge=$(dig @1.1.1.1 +short "$host" A | head -1)
+private=$(dig @10.0.0.233 +short "$host" A | head -1)
+# Expect 200, 404, 404 on the public edge and three 200s on private ingress.
+for ip in "$edge" "$private"; do
+  for path in /docs/ / /api/healthz; do
+    curl -sS --resolve "$host:443:$ip" -o /dev/null \
+      -w '%{remote_ip} %{url_effective} %{http_code}\n' "https://$host$path"
+  done
+done
 ```

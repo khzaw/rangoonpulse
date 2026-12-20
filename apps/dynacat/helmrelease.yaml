@@ -120,8 +120,8 @@ spec:
                   name: blog
                   port: 8080
 
+        # AdGuard sends private clients here. Public DNS belongs to the docs Tunnel route.
         annotations:
-          external-dns.alpha.kubernetes.io/hostname: rangoonpulse.${BASE_DOMAIN}
           nginx.ingress.kubernetes.io/ssl-redirect: "true"
           cert-manager.io/cluster-issuer: letsencrypt-prod
           nginx.ingress.kubernetes.io/proxy-buffering: "off"
