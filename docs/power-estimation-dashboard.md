@@ -3,7 +3,7 @@ title: Energy dashboard
 summary: Host power signals, energy and cost estimates, tariff changes and the monthly ledger.
 status: active
 owner: homelab
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-20
 ---
 
 # Energy dashboard
@@ -346,8 +346,10 @@ defines no separate backup for this ledger; disk loss loses its saved history.
 `default/power-cost-ledger` runs at **00:15 Singapore on Mondays and the first day
 of each month** (`15 0 1 * 1`, standard cron day-of-month/day-of-week OR semantics).
 A manual bootstrap run seeds the first partial month. The extra month-start run
-finalizes the previous month without waiting for Monday. Grafana and Pulse show
-recorded totals, not a continuously updating month-to-date projection.
+finalizes the previous month without waiting for Monday. Grafana and Pulse's
+monthly bars show recorded totals only. The Control Panel Overview adds live
+samples after the latest checkpoint for a
+[month-to-date figure](./controlpanel-pulse.md#overview-power).
 
 The job reuses the already-cached TimescaleDB image's shell, BusyBox `wget`, and
 `psql`: no dependency installs or additional steady-state service. Requests are
@@ -381,7 +383,8 @@ its small explicit resources remain operator-owned.
   coverage are time-gated. The existing-node baseline stays **2**, not 4.
   Another membership change needs an explicit effective-time policy, not just a count
   bump that would mark earlier intervals missing. Changing the recording interval
-  also requires updating this collector.
+  also requires updating this collector and the Control Panel's month-to-date
+  integration (`SAMPLE_SECONDS` in `apps/exposure-control/power-ledger.js`).
 - Missing measurements, NaN observations, and outages beyond available retention
   remain missing, not fabricated zero consumption. Checkpoints can progress past a
   lost interval while retaining its partial-coverage status. API errors/warnings,

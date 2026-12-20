@@ -3,7 +3,7 @@ title: Control Panel Pulse
 summary: Read-only node, power, storage, and placement telemetry in the operator cockpit.
 status: active
 owner: homelab
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-20
 ---
 
 # Control Panel Pulse
@@ -25,11 +25,12 @@ The page refreshes every 60 seconds only while visible and selected, and refresh
 when reopened. Metrics load independently of control actions. Missing readings
 render as unavailable; a failed refresh does not present old readings as live.
 
-Overview reads six of the same named queries (`node_cpu`, `node_mem`,
-`cluster_watts`, `restarts_1h`, `node_role`, `node_ready`) for its four readings
-and machine details. Overview reuses a live result for 30 seconds unless
-manually refreshed. Both pages share an in-flight request for these six queries
-so switching pages cannot overwrite a newer sample. Other pages do not poll metrics.
+Overview reads seven of the same named queries (`node_cpu`, `node_mem`,
+`cluster_watts`, `homelab_watts`, `restarts_1h`, `node_role`, `node_ready`) for
+its four readings and machine details, plus the month-to-date power cost below.
+Overview reuses a live result for 30 seconds unless manually refreshed. Both
+pages share an in-flight request for these reads so switching pages cannot
+overwrite a newer sample. Other pages do not poll metrics.
 
 The four 24-hour plots share a cursor. Hover, touch or drag any plot to read
 all four at one timestamp. Arrow keys move one sample, Page Up and Page Down
@@ -42,6 +43,28 @@ for Iris, plus the TrueNAS chassis/CPU/disk model. They are cost estimates, not
 calibrated wall-meter measurements. Iris
 history before the sensor rollout retains its earlier CPU model; stale sensor
 samples contribute no Iris watts or cost, without a CPU/idle fallback.
+
+## Overview power
+
+Overview's Power reading leads with the Singapore calendar month's estimated
+homelab electricity cost so far. The current `homelab_watts` draw sits at the
+right of the same baseline, above the 24-hour plot's live point. Both cover the
+Kubernetes nodes, Iris and TrueNAS. Pulse's top strip keeps its Kubernetes-only
+`cluster_watts` plot.
+
+`GET /api/power-month-to-date` adds two parts. The first is the saved
+[monthly ledger](#monthly-electricity-cost) total for the current month. The
+second integrates raw `homelab:node_estimated_cost_sgd_per_hour` samples after
+that row's checkpoint, using the collector's `SGD/hour * 120 / 3600` rule, so
+the figure does not jump when a weekly collection lands. Prometheus keeps only
+14 days, so it cannot provide a whole month alone. Without a current-month row,
+the live part starts at Singapore midnight on the first day.
+
+The response reports combined sample coverage. Coverage under 95 percent marks
+the reading `partial`. The backend caches the figure for 60 seconds, clears it
+when a new ledger snapshot arrives, and rejects query parameters. It returns
+unavailable, never a stale or live-only total, when the ledger snapshot cannot
+be read or when no live samples have arrived for more than three evaluations.
 
 ## Nodes and power
 

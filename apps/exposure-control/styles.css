@@ -483,13 +483,25 @@ svg.rack-board, svg.hardware { stroke: none; fill: none; display: block; width: 
 .chip[data-tone]::before { background: var(--light); }
 .chip strong { color: var(--text-1); font: 500 12.5px/1.4 var(--font-mono); }
 .vitals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px var(--gutter); padding-block: 14px; }
-.vital { display: grid; align-content: start; min-width: 0; transition: transform 150ms var(--ease-out); }
+.vital { --figure: clamp(28px, 3.5cqi, 44px); display: grid; align-content: start; min-width: 0; transition: transform 150ms var(--ease-out); }
 .vital-label { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; font-weight: 500; }
 .vital-label svg { width: 17px; height: 17px; }
 .vital-label .vital-link { margin-left: auto; width: 15px; height: 15px; color: var(--text-3); transition: transform 160ms var(--ease-out); }
-.vital-value { margin-top: 11px; font: 500 clamp(28px, 3.5cqi, 44px)/1.1 var(--font-sans); letter-spacing: -.052em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vital-value { margin-top: 11px; font: 500 var(--figure)/1.1 var(--font-sans); letter-spacing: -.052em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .vital-spark { height: 36px; margin-top: 14px; color: var(--text-1); min-width: 0; }
 .vital[data-tone="warning"] .vital-spark { color: var(--yellow); }
+/* Power: the month's cost leads; the live draw rides the same baseline at the
+   right edge, directly above the sparkline's last point. */
+.vital-cost { grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }
+.vital-cost .vital-label, .vital-cost .vital-spark { grid-column: 1 / -1; }
+.vital-cost .vital-value { align-self: last baseline; }
+.vital-money::before { content: "S$"; margin-right: .16em; color: var(--text-3); font-size: .42em; font-weight: 500; letter-spacing: 0; vertical-align: .98em; }
+.vital-money.is-empty::before { content: none; }
+/* Rolling digits sit .05em above the line's baseline; follow them, not the strut. */
+.vital-aux { align-self: last baseline; transform: translateY(calc(var(--figure) * -.05)); color: var(--text-2); font: 500 13px/1 var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -.01em; white-space: nowrap; }
+.vital-aux i { margin-right: 7px; color: var(--text-3); font: 500 9.5px/1 var(--font-mono); font-style: normal; letter-spacing: .12em; text-transform: uppercase; }
+.vital-aux span { margin-left: .28em; color: var(--text-3); }
+@media (max-width: 389px) { .vital-aux i { display: none; } }
 .vital:active { transform: scale(.98); }
 .digest { display: grid; gap: 22px var(--gutter); grid-template-columns: 1.12fr 1fr .98fr; border-top: 1px solid var(--border); padding-top: 10px; }
 .digest-part { min-width: 0; }
@@ -1474,7 +1486,8 @@ body:has(.sidebar:modal, .palette:modal) { overflow: hidden; }
   .hero-body:has(#machineReadout:not([hidden])) .hero-actions { display: none; }
   .rack-scene { width: 72%; right: -10%; }
   .vitals { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 10px 0 14px; gap: 22px var(--gutter); }
-  .vital-value { font-size: 27px; margin-top: 6px; }
+  .vital { --figure: 27px; }
+  .vital-value { margin-top: 6px; }
   .vital-spark { height: 27px; margin-top: 8px; }
   .vital-label .vital-link { display: block; }
   .digest { grid-template-columns: minmax(0, 1fr); padding-top: 0; gap: 12px; }

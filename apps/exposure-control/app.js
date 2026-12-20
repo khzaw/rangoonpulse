@@ -833,11 +833,40 @@
         ];
       }
 
+      const monthName = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' });
+      const sgtStamp = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Singapore', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+      // Overview leads Power with what the month has cost so far; the live draw
+      // that is adding to it sits beside the figure, above the line's last point.
+      function powerVital(series) {
+        const P = window.Pulse;
+        const cost = dashboardState.powerMonth;
+        const live = cost?.state === 'live' && P.numeric(cost.costSgd);
+        const [year, month] = (live ? cost.month : new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 7)).split('-').map(Number);
+        const partial = live && P.numeric(cost.coveragePercent) && cost.coveragePercent < 95;
+        const caption = 'Power · ' + monthName.format(Date.UTC(year, month - 1, 1)) + (partial ? ' · partial' : '');
+        const figure = live ? cost.costSgd.toFixed(2) : '—';
+        const watts = P.last(series);
+        const detail = live ? [
+          'Month to date S$ ' + figure,
+          cost.recordedThrough ? 'S$ ' + cost.recordedSgd.toFixed(2) + ' saved through ' + sgtStamp.format(new Date(cost.recordedThrough)) + ' SGT, S$ ' + cost.liveSgd.toFixed(2) + ' live since' : 'live samples only',
+          P.numeric(cost.coveragePercent) ? P.number(cost.coveragePercent, 1) + '% coverage' : '',
+        ].filter(Boolean).join(' · ') : 'Month to date unavailable';
+        return {
+          caption,
+          label: caption + ', ' + (live ? 'S$ ' + figure + ' so far' : 'cost unavailable') + ', ' + P.fmt.watts(watts) + ' now · Pulse',
+          title: detail + ' · ' + P.fmt.watts(watts) + ' now',
+          value: '<span class="vital-value vital-money' + (live ? '' : ' is-empty') + '" data-roll="' + attrText(figure) + '">' + figure + '</span>' +
+            '<span class="vital-aux"><i>now</i>' + (P.numeric(watts) ? P.number(watts) + '<span>W</span>' : '—') + '</span>',
+        };
+      }
+
       function renderVitals() {
         const P = window.Pulse;
         const nodes = overviewNodes();
         renderMachines(nodes);
-        const cells = vitalSeries(nodes);
+        // Cost covers every monitored host, so its wattage must too (Pulse's strip keeps Kubernetes only).
+        const cells = vitalSeries(nodes).map((cell) => cell[0] === 'Power' ? ['Power', pulseMetric('homelab_watts')?.series?.[0], P.fmt.watts, Infinity] : cell);
         const vitals = document.getElementById('overviewVitals');
         const { histories } = P.alignSeries(cells.map(([, series]) => series));
         cells.forEach(([label, series, format, threshold], index) => {
@@ -851,11 +880,14 @@
             vitals.appendChild(link);
           }
           link.dataset.tone = P.last(series) > threshold ? 'warning' : 'neutral';
-          const caption = label === 'Restarts' ? 'Restarts · 1h' : label;
-          link.setAttribute('aria-label', caption + ' ' + value + ' · Pulse');
+          const power = label === 'Power' ? powerVital(series) : null;
+          const caption = power ? power.caption : label === 'Restarts' ? 'Restarts · 1h' : label;
+          link.classList.toggle('vital-cost', Boolean(power));
+          link.setAttribute('aria-label', power ? power.label : caption + ' ' + value + ' · Pulse');
+          if (power) link.title = power.title;
           link.innerHTML = '<span class="vital-label"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-' + label.toLowerCase() + '"/></svg>' + caption +
             '<svg class="vital-link" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg></span>' +
-            '<span class="vital-value" data-roll="' + attrText(value) + '">' + value + '</span>' +
+            (power ? power.value : '<span class="vital-value" data-roll="' + attrText(value) + '">' + value + '</span>') +
             '<span class="vital-spark">' + (history.some(P.numeric) ? P.sparkline(history, { width: 240, height: 36, dot: true, fill: true, label: label + ', 24 hours' }) : '') + '</span>';
         });
         const load = nodes.core.ready === 1 ? P.last(nodes.core.cpu) : null;
@@ -877,11 +909,20 @@
         }
       }
 
+      async function loadPowerMonth() {
+        try {
+          dashboardState.powerMonth = await request('/api/power-month-to-date', 'GET');
+        } catch {
+          // An old total is not this month's figure; show it as unavailable.
+          dashboardState.powerMonth = { state: 'unavailable' };
+        }
+      }
+
       function loadVitals(force) {
         if (vitalsPending) return vitalsPending;
         if (!['overview', 'pulse'].includes(activePage) || document.hidden || (!force && Date.now() - vitalsAt < 30000)) return;
-        const names = ['node_cpu', 'node_mem', 'cluster_watts', 'restarts_1h', 'node_role', 'node_ready'];
-        vitalsPending = loadMetrics(names, '24h').then(() => {
+        const names = ['node_cpu', 'node_mem', 'cluster_watts', 'homelab_watts', 'restarts_1h', 'node_role', 'node_ready'];
+        vitalsPending = Promise.all([loadMetrics(names, '24h'), loadPowerMonth()]).then(() => {
           vitalsAt = pulseMetric('node_ready').state === 'live' ? Date.now() : 0;
           renderVitals();
           if (hasLoadedDashboard) renderOverview();

@@ -317,6 +317,37 @@ test('Overview and Pulse share pending metrics and drop readings on failure', as
   await context.loadVitals(true);
   assert.equal(context.dashboardState.metrics['node_ready|24h'].state, 'degraded');
   assert.equal(context.dashboardState.metrics['node_cpu|24h'].series.length, 0);
+  assert.equal(context.dashboardState.powerMonth.state, 'unavailable');
   context.document.hidden = true;
   assert.equal(context.loadVitals(true), undefined);
+});
+
+test('Overview Power leads with the month-to-date cost and keeps the live draw secondary', () => {
+  const context = {
+    window: { Pulse: require('./pulse') }, attrText: String,
+    dashboardState: { powerMonth: {
+      state: 'live', month: '2026-12', costSgd: 10.3893, recordedSgd: 6.9324, liveSgd: 3.4569,
+      recordedThrough: '2026-12-13T16:10:00.000Z', coveragePercent: 99.23,
+    } },
+  };
+  vm.createContext(context);
+  vm.runInContext(between('      const monthName =', '      function renderVitals()'), context);
+  const watts = { values: [[1, 61], [2, 69.44]] };
+  const tile = context.powerVital(watts);
+  assert.equal(tile.caption, 'Power · Dec');
+  assert.match(tile.value, /^<span class="vital-value vital-money" data-roll="10.39">10.39<\/span>/);
+  assert.match(tile.value, /<span class="vital-aux"><i>now<\/i>69.4<span>W<\/span><\/span>$/);
+  assert.equal(tile.label, 'Power · Dec, S$ 10.39 so far, 69.4\u00a0W now · Pulse');
+  assert.match(tile.title, /^Month to date S\$ 10.39 · S\$ 6.93 saved through 14 Dec, 00:10 SGT, S\$ 3.46 live since · 99.2% coverage/);
+
+  context.dashboardState.powerMonth.coveragePercent = 80;
+  assert.equal(context.powerVital(watts).caption, 'Power · Dec · partial');
+
+  // An unavailable month never shows a stale total or a currency sign beside the dash.
+  context.dashboardState.powerMonth = { state: 'unavailable' };
+  const missing = context.powerVital({ values: [] });
+  assert.match(missing.caption, /^Power · [A-Z][a-z]{2}$/);
+  assert.match(missing.value, /vital-money is-empty" data-roll="—">—</);
+  assert.match(missing.value, /<i>now<\/i>—<\/span>$/);
+  assert.match(missing.label, /cost unavailable/);
 });
