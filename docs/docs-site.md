@@ -79,9 +79,9 @@ edge=$(dig @1.1.1.1 +short "$host" A | head -1)
 private=$(dig @10.0.0.233 +short "$host" A | head -1)
 # Expect 200, 404, 404 on the public edge and three 200s on private ingress.
 for ip in "$edge" "$private"; do
-  for path in /docs/ / /api/healthz; do
+  for uri in /docs/ / /api/healthz; do
     curl -sS --resolve "$host:443:$ip" -o /dev/null \
-      -w '%{remote_ip} %{url_effective} %{http_code}\n' "https://$host$path"
+      -w '%{remote_ip} %{url_effective} %{http_code}\n' "https://$host$uri"
   done
 done
 ```
