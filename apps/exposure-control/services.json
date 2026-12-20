@@ -32,12 +32,6 @@
     "authMode": "cloudflare-access"
   },
   {
-    "id": "jellyfin",
-    "name": "Jellyfin",
-    "target": "http://jellyfin.default.svc.cluster.local:8096",
-    "description": "Jellyfin"
-  },
-  {
     "id": "seerr",
     "name": "SeerrNG",
     "target": "http://seerrng.default.svc.cluster.local:5055",

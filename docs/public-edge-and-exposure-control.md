@@ -71,7 +71,7 @@ A service is fully share-wired only when all three current inventories agree:
 
 `iris` and `athena` appear in the catalog without matching public Tunnel routes or DNS aliases.
 
-Private-only services include Audiobookshelf, Flux UI, Gatus, Immich, Jackett, Norish, Open Net Worth, Radarr, Shelfmark, Sonarr, Speedtest, Subarr, and Tracerr.
+Private-only services include Audiobookshelf, Flux UI, Gatus, Immich, Jackett, Jellyfin, Norish, Open Net Worth, Radarr, Shelfmark, Sonarr, Speedtest, Subarr, and Tracerr.
 
 Blog, MMCal, Rangoon Mapper, Erica Knight, lofi radio, and the Rangoonpulse docs use permanent public routes and have no temporary shares.
 
