@@ -3,7 +3,7 @@ title: Public Edge and Exposure Control
 summary: Current permanent-public and temporary-share routing, ownership, state, and emergency controls.
 status: active
 owner: homelab
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-20
 ---
 
 # Public Edge and Exposure Control
@@ -35,6 +35,12 @@ cloudflared runs two replicas of the same Tunnel, one per node, enforced by requ
 ## Permanent-Public Sites
 
 The Tunnel routes the `khzaw.dev` apex, Blog, MMCal, Rangoon Mapper, Erica Knight, and [lofi radio](./lofi.md) hostnames directly to their in-cluster services. These paths bypass exposure-control.
+
+On `rangoonpulse.khzaw.dev`, the Tunnel matches only `^/docs(/|$)` and sends
+the original path to the static [docs Service](./docs-site.md). The final
+`http_status:404` handles all other paths, including `/` and `/api/healthz`.
+Keep this route pointed directly at the docs Service. The shared private
+ingress also serves Dynacat and must never be the public origin.
 
 Permanent-public DNS aliases are declared in `share-hosts-cname.yaml`. Cloudflare redirect, Access, WAF, and cache policies not represented in this repository must be verified in Cloudflare separately.
 

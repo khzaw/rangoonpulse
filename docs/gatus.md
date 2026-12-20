@@ -3,7 +3,7 @@ title: Gatus Service Monitoring
 summary: Git-managed availability checks, 60s-tier Prometheus alerts, shared PostgreSQL history, private access, and operator integrations.
 status: active
 owner: homelab
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-20
 ---
 
 # Gatus Service Monitoring
@@ -17,13 +17,16 @@ Dynacat, the Control Panel, and Grafana.
 
 The 76 checks comprise 67 HTTP, three DNS, and six TCP checks. The inline
 configuration is the authoritative endpoint inventory. Coverage spans all current
-application backends, the seven permanent-public Tunnel hostnames, DNS resolution,
+application backends, permanent public Tunnel routes, DNS resolution,
 selected data services, and native-host access.
 
 - App checks use private HTTPS health/login/dashboard paths, retaining ingress,
   DNS, and TLS coverage. Internal services without a canonical hostname use their
   cluster-local health endpoints. Public-site checks traverse Cloudflare and
   include the blog apex and Erica Knight WWW redirect as distinct edge routes.
+- In **Operations**, Dynacat checks the private Service at `/api/healthz`.
+  Docs checks the shared hostname at `/docs/` through cluster DNS. Only the
+  docs path has a public Tunnel route. Keep both endpoint keys for continuity.
 - The **OpenClaw & Hermes** group keeps gateway, cached readiness, dashboard,
   and HTTPS edge checks separate. All seven HTTP checks require JSON `ok: true`
   and HTTP 200; an additional TCP check covers Iris SSH.

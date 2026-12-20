@@ -666,7 +666,8 @@ spec:
                   - '[BODY].ok == true'
               - name: Dynacat
                 group: Operations
-                url: https://rangoonpulse.${BASE_DOMAIN}/api/healthz
+                # Cluster DNS follows the public docs route. Keep the dashboard check private.
+                url: http://dynacat.default.svc.cluster.local:8080/api/healthz
                 interval: 2m
                 client:
                   timeout: 10s
