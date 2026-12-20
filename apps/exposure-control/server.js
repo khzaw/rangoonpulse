@@ -2797,6 +2797,50 @@ async function getPowerLedgerSnapshot() {
   return powerLedgerRequest;
 }
 
+async function prometheusVector(expr, atMs) {
+  const url = new URL("/api/v1/query", PROMETHEUS_URL);
+  url.searchParams.set("query", expr);
+  url.searchParams.set("time", (atMs / 1000).toFixed(3));
+  const response = await withMetricsQuerySlot(() => requestUrl(url.toString(), {
+    headers: { accept: "application/json", "user-agent": "exposure-control/1.0" },
+    timeoutMs: METRICS_HTTP_TIMEOUT_MS,
+    totalTimeoutMs: METRICS_HTTP_TIMEOUT_MS,
+    maxBodyBytes: METRICS_MAX_UPSTREAM_BYTES,
+  }));
+  if (response.statusCode !== 200) throw new Error("prometheus request failed (" + response.statusCode + ")");
+  const payload = JSON.parse(response.body);
+  if (payload.status !== "success" || payload.data?.resultType !== "vector" || !Array.isArray(payload.data.result) || payload.data.result.length > 500) {
+    throw new Error("invalid Prometheus response");
+  }
+  return payload.data.result.map((row) => Number(row?.value?.[1]));
+}
+
+// Overview's headline: saved ledger total plus raw samples after its checkpoint.
+let powerMonthCache = null;
+let powerMonthRequest = null;
+async function getPowerMonthToDate() {
+  if (powerMonthCache && powerMonthCache.expires > Date.now()) return powerMonthCache.value;
+  if (powerMonthRequest) return powerMonthRequest;
+  powerMonthRequest = (async () => {
+    const window = powerLedger.monthToDateWindow(await getPowerLedgerSnapshot(), Date.now());
+    const span = Math.floor(window.now - window.from);
+    let live = { costPerHourSum: 0, samples: 0, series: 0 };
+    if (span > 0) {
+      const selector = "homelab:node_estimated_cost_sgd_per_hour[" + span + "ms]";
+      const [sums, counts] = await Promise.all([
+        prometheusVector("sum(sum_over_time(" + selector + "))", window.now),
+        prometheusVector("count_over_time(" + selector + ")", window.now),
+      ]);
+      if (![...sums, ...counts].every((value) => Number.isFinite(value) && value >= 0)) throw new Error("invalid power cost samples");
+      live = { costPerHourSum: sums[0] ?? 0, samples: counts.reduce((sum, value) => sum + value, 0), series: counts.length };
+    }
+    const value = powerLedger.monthToDate(window, live);
+    powerMonthCache = { value, expires: Date.now() + 60000 };
+    return value;
+  })().finally(() => { powerMonthRequest = null; });
+  return powerMonthRequest;
+}
+
 function managedJobPath(job, suffix) {
   return "/apis/batch/v1/namespaces/" +
     encodeURIComponent(job.namespace) +
@@ -4911,9 +4955,19 @@ async function handleApi(req, res, parsedUrl) {
       }
       await kubeUpsertConfigMap("default", POWER_LEDGER_CONFIGMAP, { "ledger.json": JSON.stringify(snapshot) }, { "app.kubernetes.io/managed-by": "power-cost-ledger" });
       powerLedgerCache = null;
+      powerMonthCache = null;
       return sendJson(res, 200, { saved: true });
     } catch {
       return sendJson(res, 400, { error: "Monthly ledger snapshot could not be saved" });
+    }
+  }
+
+  if (pathname === "/api/power-month-to-date" && req.method === "GET") {
+    if ([...parsedUrl.searchParams].length) return sendJson(res, 400, { error: "No query parameters supported" });
+    try {
+      return sendJson(res, 200, await getPowerMonthToDate());
+    } catch {
+      return sendJson(res, 503, { state: "unavailable", costSgd: null, error: "Month-to-date cost unavailable" });
     }
   }
 

@@ -487,6 +487,7 @@ async function startMetricsPanel(handler, env = {}) {
   const panelPort = await waitForStartup(child);
   return {
     request: (query) => requestPanel(panelPort, "/api/metrics?" + query),
+    get: (pathname) => requestPanel(panelPort, pathname),
     telemetry: () => requestPanel(panelPort, "/metrics"),
     observations,
     maxActive: () => maxActive,
@@ -551,6 +552,16 @@ test("metrics normalize non-finite values and expose absent data without fake ze
   assert.deepEqual(snapshot.metrics.tariff.series, []);
   assert.equal(snapshot.metrics.rpi_low_voltage.state, "unavailable");
   assert.equal(snapshot.metrics.rpi_low_voltage.series[0].values[0][1], null);
+});
+
+test("month-to-date cost requires the saved ledger and never presents live samples alone as the month", async () => {
+  const panel = await startMetricsPanel((url) => prometheusPayload(url));
+  assert.equal((await panel.get("/api/power-month-to-date?month=2026-12")).status, 400);
+  const response = await panel.get("/api/power-month-to-date");
+  assert.equal(response.status, 503);
+  assert.equal(response.json().state, "unavailable");
+  assert.equal(response.json().costSgd, null);
+  assert.equal(panel.observations.length, 0);
 });
 
 test("metrics share in-flight requests, cache results, and reuse instant metrics across windows", async () => {
