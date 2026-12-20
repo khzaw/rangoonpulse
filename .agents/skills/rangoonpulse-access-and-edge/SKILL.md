@@ -39,6 +39,7 @@ A working share requires the catalog, Tunnel route, and DNS alias to agree. Cata
 
 ## Guardrails
 
+- Default new services to private access. Add a share catalog entry, Tunnel route, and DNS alias only when temporary sharing is requested for that service. Leave new shares disabled by default.
 - Keep narrow `/32` Tailscale routes unless broad LAN routing is explicit.
 - Keep TrueNAS Tailscale Accept Routes disabled.
 - Keep private canonical hostnames separate from public share hosts unless a current override is deliberate.

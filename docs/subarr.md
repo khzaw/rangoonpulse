@@ -1,14 +1,14 @@
 ---
 title: Subarr
-summary: Current Subarr runtime, SQLite/media storage, dashboard integration, and incomplete public-share wiring.
+summary: Private subtitle management, SQLite and media storage, and dashboard integration.
 status: active
 owner: homelab
-last_reviewed: 2026-10-25
+last_reviewed: 2026-12-20
 ---
 
 # Subarr
 
-Subarr is the subtitle-management service at `subarr.khzaw.dev`.
+Subarr manages subtitles at `subarr.khzaw.dev` over the LAN or Tailscale.
 
 ## Source And Runtime
 
@@ -24,8 +24,6 @@ The local SQLite state makes Subarr node-affined and has no repository-defined a
 ## Integration
 
 Dynacat owns the Arr Stack link, health monitor, and upstream release widget.
-
-Subarr appears in `apps/exposure-control/services.json`, but it currently has no matching cloudflared route or public-edge CNAME. It is catalog-visible, not a working public share. Add all three wiring surfaces together before claiming temporary public access.
 
 Subarr is not in Resource Advisor's auto-apply map.
 

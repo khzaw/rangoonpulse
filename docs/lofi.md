@@ -1,9 +1,9 @@
 ---
 title: lofi radio
-summary: Permanently public static player for a lofi stream, its Tunnel route, image promotion, minimal resources, and no-share exception.
+summary: Permanently public static player for a lofi stream, its Tunnel route, image promotion, and resource limits.
 status: active
 owner: homelab
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-20
 ---
 
 # lofi radio
@@ -25,10 +25,8 @@ backend, database, or persistent state.
   in the `ericaknight.me` zone.
 - There is no private Ingress or cert-manager certificate. Browsers see Cloudflare's
   edge certificate; see [edge TLS](./public-edge-and-exposure-control.md#edge-tls).
-- No-share exception: lofi has no `apps/exposure-control/services.json` entry and no
-  `share-` host. Its canonical hostname is intentionally public, so a disabled
-  temporary share would add nothing. This matches the other
-  [permanent-public sites](./public-edge-and-exposure-control.md#permanent-public-sites).
+- Like the other [permanent-public sites](./public-edge-and-exposure-control.md#permanent-public-sites),
+  lofi has no Exposure Control entry or `share-` host.
 
 ## Runtime and GitOps
 

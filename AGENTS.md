@@ -49,7 +49,7 @@ Use the smallest matching project-local skill:
 
 If no skill applies, use `docs/README.md` to find the owning current-state doc.
 
-New apps must meet `docs/service-onboarding.md`: dashboard/monitor, update management, disabled share wiring, tuning/HPA policy, secrets inventory, and live verification. For existing services, keep the affected integrations consistent without expanding a narrow fix into unrelated onboarding work.
+Follow `docs/service-onboarding.md` for dashboard and monitoring, update management, tuning/HPA policy, secrets inventory, and live verification. New apps and services default to private access with no `share-` host. Add a temporary share only when requested for that service and leave it disabled by default. For existing services, keep the affected integrations consistent without expanding a narrow fix into unrelated onboarding work.
 
 ## Documentation Standard
 

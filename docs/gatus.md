@@ -245,7 +245,7 @@ curl -fsS 'https://gatus.khzaw.dev/api/v1/endpoints/statuses?page=1&pageSize=1' 
 After changing checks, verify the expected URL set and each changed check's
 results across at least two of its intervals. Check the configured Dynacat
 summary and Health entry, fresh Control Panel image/chart and Secrets rows, a
-fresh advisor report, the disabled share gate, valid canonical DNS/TLS, and
+fresh advisor report, private access with valid canonical DNS/TLS, and
 Prometheus's Gatus scrape target.
 
 After changing the 60s tier or the alert rules, run

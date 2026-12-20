@@ -52,7 +52,6 @@ spec:
             env:
               TZ: "${TIMEZONE}"
               AUTH_URL: https://recipes.${BASE_DOMAIN}
-              TRUSTED_ORIGINS: https://${SHARE_HOST_PREFIX}norish.${BASE_DOMAIN}
               UPLOADS_DIR: /app/uploads
               # Immich owns this Valkey and uses database 0.
               VALKEY_URL: valkey://immich-valkey.default.svc.cluster.local:6379/1

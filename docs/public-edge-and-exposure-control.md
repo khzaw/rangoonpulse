@@ -55,6 +55,8 @@ Browsers see Cloudflare's edge certificate, not the cluster's cert-manager certi
 
 ## Temporary Shares
 
+Temporary sharing is opt-in per service. [Onboarding](./service-onboarding.md#private-access-and-optional-temporary-shares) leaves new services private with no share host. Add a share only when requested for that service and leave it disabled by default.
+
 A temporary share follows:
 
 ```text
@@ -67,11 +69,11 @@ A service is fully share-wired only when all three current inventories agree:
 2. `infrastructure/public-edge/helmrelease.yaml`
 3. `infrastructure/public-edge/share-hosts-cname.yaml`
 
-Current mismatch: `jackett`, `subarr`, `iris`, and `athena` are catalog entries without complete static public-edge route and DNS wiring.
+`iris` and `athena` appear in the catalog without matching public Tunnel routes or DNS aliases.
 
-Private-only services have no catalog entry, Tunnel route, or DNS alias because they have no external sharing need: Audiobookshelf, Flux UI, Gatus, Immich, Radarr, Shelfmark, Sonarr, Speedtest, and Tracerr. Add share wiring for them only when public access is explicitly requested.
+Private-only services include Audiobookshelf, Flux UI, Gatus, Immich, Jackett, Norish, Open Net Worth, Radarr, Shelfmark, Sonarr, Speedtest, Subarr, and Tracerr.
 
-Permanent-public sites have no catalog entry or share host either: their canonical hostnames are already public, so a disabled share would be redundant. This no-share exception covers Blog, MMCal, Rangoon Mapper, Erica Knight, and lofi radio.
+Blog, MMCal, Rangoon Mapper, Erica Knight, and lofi radio use permanent public routes on their canonical hostnames and have no temporary shares.
 
 `actual` uses the dedicated `actual-agent.khzaw.dev` host for API clients that hold a Cloudflare Access service token. Its catalog entry sets `"kind": "agent"`, which marks a standing machine endpoint rather than a temporary share: the cockpit shows it under Agent access instead of the service list, and share counts and travel posture leave it out. Entries without `kind` are shares; any other value fails startup. See [service-token hosts](./share-host-authentication.md#service-token-hosts).
 
@@ -146,12 +148,11 @@ If the whole public edge must stop, scale or suspend the running Tunnel workload
 
 ## Add Or Remove A Share
 
-Update the catalog, Tunnel route, and DNS alias together. Then validate JSON/YAML, reconcile `exposure-control` and `public-edge`, wait for the exposure-control rollout, and confirm:
+Update the catalog, Tunnel route, and DNS alias together. Keep any application origin allowlists aligned. Validate JSON/YAML, reconcile `exposure-control` and `public-edge`, and wait for both rollouts.
 
-- disabled host returns `403`
-- enabled host reaches the intended service
-- Access-protected mode rejects a request without the assertion header and one with a forged value
-- expiry returns the host to disabled state
+For a new share, verify its catalog row, DNS alias, Tunnel route, and disabled response (`403` from exposure-control). Leave it disabled. When testing an authorized live share, verify that it reaches the intended service, that Access-protected mode rejects missing or forged assertions, and that expiry disables the share.
+
+After removal, confirm the service is absent from the catalog and Tunnel routes, the alias and ownership TXT record are gone from authoritative DNS, and private access still works.
 
 ## Verification
 

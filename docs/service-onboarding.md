@@ -3,18 +3,19 @@ title: Service Onboarding
 summary: Required GitOps, dashboard, Control Panel, tuning, secrets, and live verification surfaces for every new application.
 status: active
 owner: homelab
-last_reviewed: 2026-11-27
+last_reviewed: 2026-12-20
 ---
 
 # Service Onboarding
 
 Deploying a new app includes its complete operator setup: a healthy workload and hostname, dashboard and
-monitoring entries, update and exposure controls, resource tuning, and the correct secrets inventory.
+monitoring entries, update management, resource tuning, and the correct secrets inventory.
 Complete these together before reporting the deployment done.
 
 This is the default scope of a service deployment request in this repo. Follow explicit session instructions;
 do not add a separate approval gate for work the user has already authorized. Keep the canonical hostname
-private unless the user explicitly requests public access. Provisioning a disabled share route does not enable it.
+private unless the user explicitly requests public access. New apps and services have no temporary share by
+default. Add one only when requested for that service.
 
 ## Required surfaces and evidence
 
@@ -23,14 +24,13 @@ private unless the user explicitly requests public access. Provisioning a disabl
 | Application | `apps/<name>/`, `flux/kustomizations/<name>.yaml`, `flux/kustomization.yaml`; prefer a HelmRelease | Reconciled revision, ready Flux/Helm objects, ready workload and endpoints, working canonical URL, and a representative app action |
 | Dashboard | [Dynacat HelmRelease](../apps/dynacat/helmrelease.yaml), [dashboard guide](./dashboards-dynacat.md) | Bookmark opens the canonical HTTPS URL; the relevant Health monitor is present and healthy on the configured dashboard |
 | Image and chart updates | [Control Panel server](../apps/exposure-control/server.js), [update policy](../apps/exposure-control/update-policy.js), [Renovate config](../renovate.json), [update guide](./dependency-updates-renovate-and-flux-image-automation.md) | Fresh image and Helm rows identify the correct workload/release and installed versions; Updates UI shows the rows and the intended maintenance path |
-| Exposure control | [service catalog](../apps/exposure-control/services.json), [public-edge HelmRelease](../infrastructure/public-edge/helmrelease.yaml), [share DNS aliases](../infrastructure/public-edge/share-hosts-cname.yaml) | Exposure row exists; canonical access remains private; share DNS/tunnel routing resolves to the intended backend and the new share is disabled |
 | Resource tuning | [advisor](../infrastructure/resource-advisor/advisor.py), [report CronJob](../infrastructure/resource-advisor/cronjob-report.yaml), [apply CronJob](../infrastructure/resource-advisor/cronjob-apply-pr.yaml), [exporter](../infrastructure/resource-advisor/exporter.py) | A fresh report contains the actual workload/container, the Tuning UI displays it, and live policy agrees with the intended HPA and apply behavior |
 | Credentials | [encrypted secret tree](../infrastructure/secrets/), [inventory](./secrets-inventory.md), [Secrets UI contract](./secrets-management.md) | Every introduced credential is encrypted in Git, referenced by its consumer, documented, live, and visible with the correct ownership and reveal/edit behavior on the Secrets page |
 | Operating docs | [docs index](./README.md), [root overview](../README.md), [service map](./diagrams.md), [agent routing](../AGENTS.md), focused app guide | The app's access, resources/HPA, maintenance, credentials, and any concrete limitations are recorded; the service map has its card |
 
 Use `N/A` only for an actual unsupported or inapplicable integration, with the technical reason and evidence in
 the app guide and final handoff. It is not a way to defer a required surface or skip it because the app already works.
-A failed refresh, missing row, or unverified assumption is unfinished work. An explicit user-requested exception
+A failed refresh, missing required row, or unverified assumption is unfinished work. An explicit user-requested exception
 must also be recorded so the next operator does not silently undo it.
 
 ## Dashboard and monitoring
@@ -81,17 +81,22 @@ maintenance status. A row under Could not check (API status `unknown`) requires 
 concrete upstream limitation; it does not mean the update path was verified. A workload without a HelmRelease may mark the chart row inapplicable, while
 still completing its image maintenance path.
 
-## Private access and disabled share setup
+## Private access and optional temporary shares
 
 The normal canonical route uses the private ingress VIP on LAN and Tailscale. Keep ingress, DNS annotations,
 TLS hosts, and the intended access boundary aligned. See the [access model](./networking.md)
 and [exposure-control guide](./public-edge-and-exposure-control.md).
 
-For each new app, add the exposure catalog row and the corresponding disabled-by-default share plumbing:
+For ordinary onboarding, omit the Exposure Control entry, `share-` Tunnel route, and public DNS alias.
+No exception or `N/A` entry is needed. A permanently public site also needs no temporary share.
 
-1. `apps/exposure-control/services.json`: stable service ID, display name, cluster-local target, and share hostname.
-2. `infrastructure/public-edge/helmrelease.yaml`: matching tunnel route to `exposure-control`.
-3. `infrastructure/public-edge/share-hosts-cname.yaml`: matching ExternalDNS alias.
+### When temporary sharing is requested
+
+Keep the canonical hostname private and configure these three items together for the selected service.
+
+1. Add the stable service ID, display name, cluster-local target, and share hostname to the [service catalog](../apps/exposure-control/services.json).
+2. Route the share hostname to `exposure-control` in the [public-edge HelmRelease](../infrastructure/public-edge/helmrelease.yaml).
+3. Add the matching [ExternalDNS alias](../infrastructure/public-edge/share-hosts-cname.yaml).
 
 Preserve the existing share authentication defaults. Verify the actual catalog/API entry, public DNS and route,
 and disabled response after reconciliation. Confirm both `enabled` and `desiredEnabled` are false:
@@ -106,9 +111,6 @@ Open [Exposure Control](https://controlpanel.khzaw.dev/#exposure) and check the 
 disabled. A public Access challenge can verify the outer boundary; verify the disabled application gate through
 the exposure backend as well when authentication prevents observing it directly. Do not enable public access
 solely to complete a private deployment check.
-
-A no-share exception must be explicit and recorded in the private-only list in the [exposure-control guide](./public-edge-and-exposure-control.md#temporary-shares). Private
-canonical access by itself is not a no-share exception: a disabled share route is part of ordinary onboarding.
 
 ## Resource tuning and HPA ownership
 

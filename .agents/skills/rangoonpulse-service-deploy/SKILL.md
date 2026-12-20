@@ -1,6 +1,6 @@
 ---
 name: rangoonpulse-service-deploy
-description: "Use when adding, deploying, moving, renaming, exposing, or materially changing a service in the rangoonpulse GitOps repository. Complete app GitOps wiring and its dashboard, Control Panel, update management, exposure, tuning, and secrets surfaces through commit, push, reconciliation, and live verification."
+description: "Use when adding, deploying, moving, renaming, exposing, or materially changing a service in the rangoonpulse GitOps repository. Complete app GitOps wiring and its dashboard, Control Panel, update management, access, tuning, and secrets surfaces through commit, push, reconciliation, and live verification."
 ---
 
 # Rangoonpulse Service Deploy
@@ -25,8 +25,8 @@ A new app deployment includes all of these in the same task:
 - A Dynacat bookmark and relevant Health monitor, verified on the configured dashboard at `rangoonpulse.khzaw.dev`.
 - Control Panel image and Helm update rows, refreshed and checked against the deployed versions, plus the intended
   Renovate or selected self-built Flux image maintenance path. Automatic discovery alone is not verification.
-- Exposure catalog registration and disabled-by-default share DNS/tunnel plumbing. The canonical app remains
-  private unless the user requests public access. A no-share exception must be explicit and documented.
+- Private access by default. Only when temporary sharing is requested for that service, add the Exposure Control
+  entry, Tunnel route, and DNS alias together. Leave a new share disabled by default.
 - Resource-advisor integration, a fresh report containing the actual workload/container, and a visible Tuning row.
   Define an intentional apply policy compatible with the HPA; do not omit tuning to avoid deciding that policy.
 - Every introduced credential encrypted under `infrastructure/secrets/**`, connected to its consumers, documented,
@@ -36,7 +36,7 @@ A new app deployment includes all of these in the same task:
 - Committed/pushed Git state, reconciled supporting components, and live verification of every required surface.
 
 Mark a surface `N/A` only when it is actually unsupported or inapplicable, and record the technical reason and
-evidence. A missing row, stale cache, failed API refresh, or arbitrary scope choice is unfinished work. Preserve
+evidence. A missing required row, stale cache, failed API refresh, or arbitrary scope choice is unfinished work. Preserve
 explicit user exceptions and existing session authorization; do not introduce another permission gate for
 already authorized deployment work.
 
@@ -46,7 +46,7 @@ already authorized deployment work.
 
 Inspect the closest existing service and all onboarding surfaces before editing. Determine:
 
-- Canonical hostname, private access path, disabled share hostname, and any explicit access exception.
+- Canonical hostname, intended access path, and any service-specific request for temporary sharing.
 - Container/chart version, architecture, port, runtime user, writable paths, probes, and browser requirements.
 - Storage/backup requirements and real credentials, including bootstrap, database, API, widget, and signing secrets.
 - Resource limits, bounded replicas, maximum node footprint, and which actor owns resource changes.
@@ -81,7 +81,7 @@ Follow the evidence checklist and safe API examples in
 - Intended DNS, valid TLS, private canonical access, ready endpoints, and a representative app operation.
 - The actual Dynacat bookmark and healthy monitor.
 - Fresh image and chart rows and the configured update-maintenance policy in Control Panel Updates.
-- The Exposure Control row, matching share route, and disabled share state without activating public access.
+- For a requested share, verify the Exposure Control row, Tunnel route, DNS alias, and disabled state without activating public access.
 - Fresh resource-advisor workload/container data, visible Tuning row, correct apply policy, and live HPA metrics/conditions.
 - Actual encrypted credential inventory rows, live key/consumer agreement, and appropriate ownership/revealability,
   without printing or capturing secret values. Record cert-manager TLS metadata separately.

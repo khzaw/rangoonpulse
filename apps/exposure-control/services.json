@@ -32,20 +32,6 @@
     "authMode": "cloudflare-access"
   },
   {
-    "id": "norish",
-    "name": "Norish",
-    "target": "http://norish.default.svc.cluster.local:3000",
-    "description": "Recipes, meal plans, and groceries",
-    "authMode": "cloudflare-access"
-  },
-  {
-    "id": "opennetworth",
-    "name": "Open Net Worth",
-    "target": "http://opennetworth.default.svc.cluster.local:8080",
-    "description": "Personal finance and net worth tracking",
-    "authMode": "cloudflare-access"
-  },
-  {
     "id": "jellyfin",
     "name": "Jellyfin",
     "target": "http://jellyfin.default.svc.cluster.local:8096",
@@ -62,18 +48,6 @@
     "name": "Interview Prep",
     "target": "http://interview-prep.default.svc.cluster.local:3000",
     "description": "Coding and system-design practice journal"
-  },
-  {
-    "id": "jackett",
-    "name": "Jackett",
-    "target": "http://jackett.default.svc.cluster.local:9117",
-    "description": "Jackett"
-  },
-  {
-    "id": "subarr",
-    "name": "Subarr",
-    "target": "http://subarr.default.svc.cluster.local:9922",
-    "description": "Subtitle management"
   },
   {
     "id": "kroki",

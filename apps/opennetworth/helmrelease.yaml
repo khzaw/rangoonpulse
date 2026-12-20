@@ -99,7 +99,7 @@ spec:
               - name: AUTH_TRUST_LOOPBACK
                 value: "false"
               - name: CORS_ORIGINS
-                value: https://opennetworth.${BASE_DOMAIN},https://${SHARE_HOST_PREFIX}opennetworth.${BASE_DOMAIN}
+                value: https://opennetworth.${BASE_DOMAIN}
               - name: FORWARDED_ALLOW_IPS
                 value: "${POD_CIDR}"
               - name: CACHE_DIR

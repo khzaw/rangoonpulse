@@ -3,7 +3,7 @@ title: Open Net Worth
 summary: Private single-user finance app with a shared PostgreSQL database, restricted SQL console and startup dumps on TrueNAS.
 status: active
 owner: homelab
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-20
 ---
 
 # Open Net Worth
@@ -88,9 +88,8 @@ alone cannot demonstrate a working restore.
 - Renovate tracks the chart, app and PostgreSQL client images. Control Panel
   Updates shows the installed main image and chart. Resource Advisor can propose
   adjustments under the standard maturity and capacity rules.
-- Exposure Control targets `opennetworth.default.svc.cluster.local:8080`.
-  `share-opennetworth.khzaw.dev` defaults to disabled with Cloudflare Access.
-  Keep the instance password enabled.
+- Open Net Worth is private-only. Keep `CORS_ORIGINS` limited to
+  `https://opennetworth.khzaw.dev` and keep the instance password enabled.
 
 ```sh
 flux get kustomization opennetworth -n flux-system

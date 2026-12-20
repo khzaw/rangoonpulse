@@ -86,12 +86,12 @@ All repository documentation is public. These guides retain technical context ne
 - [`shelfmark.md`](./shelfmark.md): Shelfmark runtime and storage
 - [`seerrng.md`](./seerrng.md): SeerrNG cross-media request manager runtime, storage, exposure, and tuning
 - [`comicarr.md`](./comicarr.md): Comicarr comic/manga automation, storage, and BookOrbit handoff
-- [`subarr.md`](./subarr.md): Subarr SQLite/media state and incomplete share wiring
+- [`subarr.md`](./subarr.md): Subarr private access, SQLite state, and media storage
 - [`tracerr.md`](./tracerr.md): Tracerr/Tracearr naming, database, Redis, and secrets
 - [`isponsorblocktv.md`](./isponsorblocktv.md): headless device setup and networking
 - [`live-tv-services.md`](./live-tv-services.md): Nodecast TV and Tunarr runtime, storage, and hardware access
 - [`static-site-deployment.md`](./static-site-deployment.md): self-built static-site promotion and public-edge ownership
-- [`lofi.md`](./lofi.md): permanently public lofi stream player, minimal resources, and no-share exception
+- [`lofi.md`](./lofi.md): permanently public lofi stream player, Tunnel route, and resource limits
 
 ## Commands
 

@@ -3,7 +3,7 @@ title: Norish
 summary: Private recipe manager with shared PostgreSQL and Valkey, a page renderer sidecar, and NAS-backed uploads.
 status: active
 owner: homelab
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-20
 ---
 
 # Norish
@@ -66,7 +66,7 @@ cert-manager owns the Certificate and Secret `default/norish-tls`. The Secrets p
 - Gatus: `Personal apps` check of the ready endpoint through the canonical hostname
 - Updates: Renovate tracks both images with their own version rules in `renovate.json`, because upstream tags carry `-beta` and `-norish.N` suffixes. Read the [release notes](https://docs.norish.dev/release-notes/0.28.0-beta) before merging; upstream pairs each Norish release with an Obscura version.
 - Resource Advisor: normal policy, no request floor
-- Exposure Control: `norish`, off by default, with Cloudflare Access at `share-norish.khzaw.dev`. That origin is in `TRUSTED_ORIGINS`.
+- Norish is private-only. Keep `AUTH_URL` on the private hostname and omit additional trusted origins.
 
 ## Verification
 
