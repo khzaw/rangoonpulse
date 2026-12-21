@@ -18,6 +18,7 @@ configMapGenerator:
       - exposure-client.js
       - feed.js
       - fx.js
+      - jellyfin.js
       - pulse.js
       - power-ledger.js
       - tuning.js

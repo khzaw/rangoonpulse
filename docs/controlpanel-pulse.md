@@ -46,19 +46,25 @@ samples contribute no Iris watts or cost, without a CPU/idle fallback.
 
 ## Overview playback
 
-Now playing lists playing and paused Jellyfin sessions below the Overview
-metrics. Each row shows the title, viewer, client and playback method when
-reported. Progress requires both a position and a known duration. The section
-refreshes every 15 seconds while Overview is visible and on return. A failed
-read clears the rows and shows Jellyfin as unavailable. An idle server shows
-no active streams.
+Now playing shows a poster card for each playing or paused Jellyfin session.
+Episodes use the series poster and premiere year, with the episode title and
+season/episode number beneath. The elapsed clock advances once per second
+between live position reports and stops when paused. Hover for client and
+playback method. An idle server and an unavailable feed have distinct states.
 
-The private `GET /api/jellyfin/now-playing` route accepts no parameters. It reads
-`/Sessions?activeWithinSeconds=300` from the cluster service with the
-`JELLYFIN_API_KEY` entry of `homepage-widget-secrets` in the MediaBrowser
-authorization header. Concurrent reads share a request with a four-second
-deadline. Only the display fields are cached in memory for ten seconds.
-Playback has no effect on the system checks.
+While Overview is visible, the browser opens an EventSource at
+`/api/jellyfin/now-playing/events`. The response disables proxy buffering.
+All viewers share one server-side Jellyfin WebSocket subscription to
+`SessionsStart` at a one-second interval. The last viewer leaving closes it.
+`GET /api/jellyfin/now-playing` serves the snapshot used on entry and as a
+fallback while the socket reconnects or stops reporting. The snapshot expires
+after one second. Only display fields reach the browser. Poster requests are
+limited to the latest sessions and use Jellyfin's anonymous primary images.
+
+The Control Panel sends the `JELLYFIN_API_KEY` entry of `homepage-widget-secrets`
+in the MediaBrowser authorization header for sessions and series metadata.
+Playback routes are private, read-only and reject query parameters. Playback
+has no effect on the system checks.
 
 ## Overview power
 

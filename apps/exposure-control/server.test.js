@@ -576,15 +576,18 @@ test("private Now Playing filters idle sessions and shares only display fields a
   });
   const path = "/api/jellyfin/now-playing";
   assert.equal((await panel.get(path + "?userId=other")).status, 400);
+  assert.equal((await panel.get(path + "/events?userId=other")).status, 400);
+  assert.equal((await panel.get(path + "/events", "other.example.test")).status, 403);
+  assert.equal((await panel.get("/api/jellyfin/posters/" + "a".repeat(32))).status, 404);
   assert.equal((await panel.get(path, "other.example.test")).status, 403);
   assert.equal(panel.observations.length, 0);
   const [first, concurrent] = await Promise.all([panel.get(path), panel.get(path)]);
   assert.equal(first.status, 200);
   assert.equal(first.headers["cache-control"], "no-store");
   assert.deepEqual(first.json().sessions, [
-    { title: "Series · S00E03 · Special", viewer: "Alex", client: "Web", method: "DirectStream", paused: false, position: 55, duration: 120 },
-    { title: "Movie", viewer: "", client: "", method: "Transcode", paused: true, position: 90, duration: 90 },
-    { title: "Track · A, B", viewer: "", client: "", method: "", paused: false, position: null, duration: null },
+    { title: "Series", subtitle: "Special", episode: "S0E3", poster: "", viewer: "Alex", client: "Web", method: "DirectStream", paused: false, position: 55, duration: 120 },
+    { title: "Movie", subtitle: "", episode: "", poster: "", viewer: "", client: "", method: "Transcode", paused: true, position: 90, duration: 90 },
+    { title: "Track", subtitle: "A, B", episode: "", poster: "", viewer: "", client: "", method: "", paused: false, position: null, duration: null },
   ]);
   assert.equal(concurrent.text, first.text);
   assert.equal((await panel.get(path)).text, first.text);

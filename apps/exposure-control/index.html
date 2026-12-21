@@ -267,14 +267,13 @@
           <div id="overviewPosture" class="posture"></div>
         </div>
         <div id="overviewVitals" class="vitals"></div>
-        <section class="playback" aria-labelledby="playbackHeading">
-          <div class="playback-head">
-            <h2 id="playbackHeading" class="block-title">Now playing</h2>
-            <a class="link" href="https://jellyfin.__PUBLIC_DOMAIN__" target="_blank" rel="noreferrer">Jellyfin<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-          </div>
-          <ul id="playbackList"><li class="empty-line">Checking streams…</li></ul>
-        </section>
-        <div id="overviewDigest" class="digest"></div>
+        <div class="overview-panels">
+          <section class="playback" aria-labelledby="playbackHeading">
+            <h2 id="playbackHeading" class="eyebrow"><a href="https://jellyfin.__PUBLIC_DOMAIN__" target="_blank" rel="noreferrer" title="Open Jellyfin">Now playing</a></h2>
+            <ul id="playbackList"><li class="empty-line">Checking streams…</li></ul>
+          </section>
+          <div id="overviewDigest" class="digest"></div>
+        </div>
         <details class="freshness">
           <summary>Last checked <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
           <div id="overviewMeta" class="meta-line"></div>

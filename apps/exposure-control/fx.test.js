@@ -223,7 +223,12 @@ test('the panel uses open layouts, square controls and pure backgrounds', () => 
   }
   const css = read('styles.css');
   assert.match(css, /--bg-base: light-dark\(#fff, #000\)/);
-  assert.doesNotMatch(css, /\.(?:panel|box)\b|border-radius:(?! 0;)/);
+  assert.doesNotMatch(css, /\.(?:panel|box)\b/);
+  // Only the read-only Now Playing artwork, card and indicators are rounded.
+  const rounded = [...css.matchAll(/([^{}]+)\{[^{}]*border-radius:(?! 0;)[^{}]*\}/g)];
+  assert.deepEqual(rounded.map((match) => match[1].trim()), [
+    '.stream', '.stream-art', '.stream-viewer::before', '.stream-track', '.stream-track i',
+  ]);
 });
 
 test('no class or id looks like a social or ad widget to content blockers', () => {

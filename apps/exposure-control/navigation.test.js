@@ -38,7 +38,7 @@ function routing() {
     activePage: 'overview', hasLoadedDashboard: true, dashboardState: {},
     mobileNavigation: { matches: true }, navigation: { open: true, close() { this.open = false; } },
     transmissionPanelEl: element(), auditPanelEl: element(),
-    loadPlayback: () => loads.push('playback'),
+    syncPlayback: () => { if (context.activePage === 'overview') loads.push('playback'); },
     jobsListEl: element(), jobsSummaryEl: element(), jobsRefreshBtn: element(),
     siteDeployListEl: element(), siteDeploySummaryEl: element(), siteDeployRefreshBtn: element(),
     secretsListEl: element(), secretsSummaryEl: element(), secretsRefreshBtn: element(),
@@ -290,39 +290,68 @@ test('Overview binds machines by role and never marks partial readiness as healt
   assert.equal(context.overviewNodes().nodeCount, '—');
 });
 
-test('Now Playing polls only visible Overview, escapes metadata and clears old playback on failure', async () => {
-  const list = {};
-  const calls = [];
+test('Now Playing streams only on visible Overview, advances the clock and honors seeks and pauses', () => {
+  const track = { firstChild: { style: {} } };
+  const time = {};
+  const list = { children: [{ querySelector: (s) => s === '.stream-track' ? track : time }] };
+  const sources = [];
+  let now = 0;
   const context = vm.createContext({
     activePage: 'pulse', document: { hidden: false, getElementById: () => list },
-    request: (path) => new Promise((resolve) => calls.push({ path, resolve })),
+    performance: { now: () => now }, setInterval() {}, clearInterval() {},
+    EventSource: class {
+      constructor(url) { this.url = url; sources.push(this); }
+      close() { this.closed = true; }
+      push(sessions) { this.onmessage({ data: JSON.stringify({ sessions }) }); }
+    },
   });
-  vm.runInContext(between('      function escapeHtml(', '      function attrText(') +
+  vm.runInContext(between('      function escapeHtml(', '      function setBtnLoading(') +
     between('      function playbackTime(', '      function overviewNodes('), context);
-  await context.loadPlayback();
+  context.syncPlayback();
   context.activePage = 'overview';
   context.document.hidden = true;
-  await context.loadPlayback();
+  context.syncPlayback();
   context.document.hidden = false;
-  const loading = context.loadPlayback();
-  await context.loadPlayback();
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].path, '/api/jellyfin/now-playing');
-  calls[0].resolve({ sessions: [
-    { title: '<Movie>', viewer: 'A & B', client: 'Web', method: 'DirectPlay', position: 3605, duration: 7210, paused: true },
-    { title: 'Radio', method: 'Transcode', position: null, duration: null },
-  ] });
-  await loading;
-  assert.match(list.innerHTML, /&lt;Movie&gt;.*A &amp; B · Web · Direct play.*Paused.*1:00:05 \/ 2:00:10.*width:50%/);
-  assert.match(list.innerHTML, /Radio.*Transcoding.*Playing/);
-  assert.equal(list.innerHTML.match(/stream-track/g).length, 1);
-  context.request = async () => { throw new Error('offline'); };
-  await context.loadPlayback();
-  assert.match(list.innerHTML, /Jellyfin unavailable/);
-  assert.doesNotMatch(list.innerHTML, /Movie|Radio/);
-  context.request = async () => ({ sessions: [] });
-  await context.loadPlayback();
+  context.syncPlayback();
+  context.syncPlayback();
+  assert.equal(sources.length, 1);
+  const stream = sources[0];
+  assert.equal(stream.url, '/api/jellyfin/now-playing/events');
+  const item = { title: '<Series>', viewer: 'A & B', subtitle: 'Episode 10', episode: 'S2E10',
+    poster: '/api/jellyfin/posters/' + 'a'.repeat(32), position: 3605, duration: 7210 };
+  stream.push([item]);
+  assert.match(list.innerHTML, /<img .*A &amp; B.*&lt;Series&gt;.*Episode 10.*S2E10.*2:00:10/);
+  assert.equal(time.textContent, '1:00:05');
+  assert.equal(track.firstChild.style.width, '50%');
+  now += 2000;
+  context.tickPlayback();
+  assert.equal(time.textContent, '1:00:07');
+  stream.push([{ ...item, position: 3, paused: true }]);
+  now += 5000;
+  context.tickPlayback();
+  assert.match(list.innerHTML, /Paused/);
+  assert.equal(time.textContent, '0:03');
+  stream.push([{ ...item, position: 7209 }]);
+  now += 2000;
+  context.tickPlayback();
+  assert.equal(time.textContent, '2:00:10');
+  assert.equal(track.firstChild.style.width, '100%');
+  stream.push([{ title: 'Radio', poster: 'https://invalid.example/', duration: null, position: null }]);
+  assert.equal(track.hidden, true);
+  assert.doesNotMatch(list.innerHTML, /<img/);
+  stream.push([]);
   assert.match(list.innerHTML, /No active streams/);
+  stream.onerror();
+  assert.match(list.innerHTML, /Jellyfin unavailable/);
+  stream.push([item]);
+  now += 14000;
+  context.tickPlayback();
+  assert.match(list.innerHTML, /Jellyfin unavailable/);
+  context.document.hidden = true;
+  context.syncPlayback();
+  assert.equal(stream.closed, true);
+  stream.push([item]);
+  assert.doesNotMatch(list.innerHTML, /Series/);
 });
 
 test('Overview and Pulse share pending metrics and drop readings on failure', async () => {

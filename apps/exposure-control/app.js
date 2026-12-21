@@ -278,10 +278,8 @@
         const replace = Boolean(options && options.replace);
         const previousPage = activePage;
         activePage = nextPage;
-        if (nextPage === 'overview') {
-          loadVitals();
-          loadPlayback();
-        }
+        if (nextPage === 'overview') loadVitals();
+        syncPlayback();
         if (nextPage === 'pulse' && previousPage !== 'pulse') loadPulse({ silent: true });
         if ((nextPage === 'activity' || nextPage === 'updates') && previousPage !== nextPage) loadActivity();
         pageSections.forEach((section) => {
@@ -762,34 +760,80 @@
       }
 
       function playbackRowHtml(session) {
-        const { title, viewer, client, method, paused, position, duration } = session;
-        const mode = method === 'Transcode' ? 'Transcoding' : method === 'DirectPlay' ? 'Direct play' : method === 'DirectStream' ? 'Direct stream' : method;
-        const detail = [viewer, client, mode].filter(Boolean).join(' · ');
-        const timed = Number.isFinite(position) && duration > 0;
-        const time = Number.isFinite(position) ? playbackTime(position) + (timed ? ' / ' + playbackTime(duration) : '') : '';
-        const icon = paused ? '<path d="M8 6v12M16 6v12"/>' : '<use href="#i-play"/>';
-        return '<li class="stream">' +
-          '<div><strong>' + escapeHtml(title) + '</strong><div class="stream-detail">' + escapeHtml(detail) + '</div></div>' +
-          '<div><div class="stream-state' + (paused ? ' paused' : '') + '">' +
-            '<svg viewBox="0 0 24 24" aria-hidden="true">' + icon + '</svg>' + (paused ? 'Paused' : 'Playing') +
-            '<span class="mono">' + time + '</span></div>' +
-            (timed ? '<div class="stream-track" aria-hidden="true"><i style="width:' + (100 * position / duration) + '%"></i></div>' : '') +
+        const { title, subtitle, episode, poster, viewer, client, method, paused, duration } = session;
+        const detail = [client, method].filter(Boolean).join(' · ');
+        const image = /^\/api\/jellyfin\/posters\/[a-f0-9]{32}$/i.test(poster)
+          ? '<img src="' + poster + '" alt="" width="80" height="118">' : '';
+        return '<li class="stream" title="' + attrText(detail) + '">' +
+          '<div class="stream-art">' + image + '</div>' +
+          '<div class="stream-info">' +
+            '<div class="stream-viewer' + (paused ? ' paused' : '') + '"><span class="sr-only">' +
+              (paused ? 'Paused' : 'Playing') + ' · </span>' + escapeHtml(viewer || client || 'Jellyfin') + '</div>' +
+            '<strong>' + escapeHtml(title) + '</strong>' +
+            '<div class="stream-detail"><span>' + escapeHtml(subtitle) + '</span><span>' + escapeHtml(episode) + '</span></div>' +
+            '<div class="stream-track" aria-hidden="true"><i></i></div>' +
+            '<div class="stream-times"><span></span><span>' + (duration ? playbackTime(duration) : '') + '</span></div>' +
           '</div></li>';
       }
 
-      let playbackPending = false;
-      async function loadPlayback() {
-        if (activePage !== 'overview' || document.hidden || playbackPending) return;
-        playbackPending = true;
+      let playbackSource, playbackTimer, playbackMarkup;
+      let playbackSessions = [];
+      let playbackAt = 0;
+
+      function tickPlayback() {
+        if (!playbackSessions.length) return;
+        const elapsed = Math.floor((performance.now() - playbackAt) / 1000);
+        if (elapsed > 12) return renderPlayback([], 'Jellyfin unavailable');
         const list = document.getElementById('playbackList');
-        try {
-          const { sessions } = await request('/api/jellyfin/now-playing', 'GET');
-          list.innerHTML = sessions.map(playbackRowHtml).join('') || '<li class="empty-line">No active streams</li>';
-        } catch {
-          list.innerHTML = '<li class="empty-line">Jellyfin unavailable</li>';
-        } finally {
-          playbackPending = false;
+        playbackSessions.forEach(({ position, duration, paused }, index) => {
+          const card = list.children[index];
+          const track = card.querySelector('.stream-track');
+          const time = card.querySelector('.stream-times span');
+          track.hidden = !Number.isFinite(position) || !duration;
+          if (!Number.isFinite(position)) {
+            time.textContent = '';
+            return;
+          }
+          const current = Math.min(position + (paused ? 0 : elapsed), duration || Infinity);
+          const stamp = playbackTime(current);
+          if (time.textContent !== stamp) time.textContent = stamp;
+          if (!track.hidden) track.firstChild.style.width = (100 * current / duration) + '%';
+        });
+      }
+
+      function renderPlayback(sessions, message = 'No active streams') {
+        playbackSessions = sessions;
+        playbackAt = performance.now();
+        // Leave the poster and text in place when only the clock changes.
+        const html = sessions.map(playbackRowHtml).join('') || '<li class="empty-line">' + message + '</li>';
+        if (html !== playbackMarkup) {
+          document.getElementById('playbackList').innerHTML = html;
+          playbackMarkup = html;
         }
+        tickPlayback();
+      }
+
+      function syncPlayback(force = false) {
+        const visible = activePage === 'overview' && !document.hidden;
+        if (!visible && !playbackSource) return;
+        if (playbackSource && visible && !force) return;
+        playbackSource?.close();
+        playbackSource = null;
+        clearInterval(playbackTimer);
+        renderPlayback([], 'Checking streams…');
+        if (!visible) return;
+        const source = new EventSource('/api/jellyfin/now-playing/events');
+        playbackSource = source;
+        source.onmessage = ({ data }) => {
+          if (source !== playbackSource) return;
+          const sessions = JSON.parse(data)?.sessions;
+          if (Array.isArray(sessions)) renderPlayback(sessions);
+          else renderPlayback([], 'Jellyfin unavailable');
+        };
+        source.onerror = () => {
+          if (source === playbackSource) renderPlayback([], 'Jellyfin unavailable');
+        };
+        playbackTimer = setInterval(tickPlayback, 1000);
       }
 
       // Overview and Pulse share a snapshot. Identify machines by role, never by
@@ -3136,7 +3180,7 @@
         }
       }
 
-      refreshAllBtn.onclick = () => { loadDashboard(); loadVitals(true); loadPlayback(); void loadInventory(activePage, true); };
+      refreshAllBtn.onclick = () => { loadDashboard(); loadVitals(true); syncPlayback(true); void loadInventory(activePage, true); };
       const exposureRefreshBtn = document.getElementById('exposureRefreshBtn');
       if (exposureRefreshBtn) exposureRefreshBtn.onclick = () => loadDashboard();
       updatesRefreshBtn.onclick = () => checkRegistries();
@@ -3376,12 +3420,11 @@
         if (activePage === 'updates') { loadActivity(); loadRenovateStatus(); renderUpdatesPage(); }
       }
       setInterval(refreshVisibleTelemetry, 60000);
-      setInterval(loadPlayback, 15000);
       document.documentElement.classList.toggle('is-backgrounded', document.hidden);
       document.addEventListener('visibilitychange', () => {
         document.documentElement.classList.toggle('is-backgrounded', document.hidden);
         refreshVisibleTelemetry();
-        loadPlayback();
+        syncPlayback();
       });
       setInterval(tickExpiryCountdowns, 1000);
 

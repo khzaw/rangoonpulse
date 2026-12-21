@@ -10,6 +10,7 @@ const { URL } = require("node:url");
 const { parseDependencyDashboard } = require("./renovate-dashboard");
 const { createExposureCore, ExposureError, normalizeAuthMode } = require("./exposure-core.js");
 const { createAccessVerifier, describeError, AccessTokenError } = require("./access-jwt.js");
+const { createJellyfin } = require("./jellyfin.js");
 const { createDnsUsage } = require("./dns-usage.js");
 
 const CONFIGURED_BASE_DOMAIN = String(
@@ -1090,7 +1091,7 @@ function requestUrl(urlString, options) {
           resolve({
             statusCode: res.statusCode || 0,
             headers: res.headers || {},
-            body: Buffer.concat(chunks).toString("utf8"),
+            body: opts.binary ? Buffer.concat(chunks) : Buffer.concat(chunks).toString("utf8"),
           });
         });
       },
@@ -2843,53 +2844,21 @@ async function getPowerMonthToDate() {
   return powerMonthRequest;
 }
 
-// Jellyfin sessions also contain file paths, addresses and playback identifiers.
-// Cache only the fields used by the private Overview.
-function playbackRow(session) {
-  const item = session.NowPlayingItem;
-  const play = session.PlayState || {};
-  const label = (value) => typeof value === "string" ? value.trim() : "";
-  const seconds = (ticks) => Number.isFinite(ticks) && ticks >= 0 ? Math.floor(ticks / 10000000) : null;
-  let title = label(item.Name);
-  if (item.Type === "Episode") {
-    const part = (prefix, n) => Number.isInteger(n) ? prefix + String(n).padStart(2, "0") : "";
-    const number = part("S", item.ParentIndexNumber) + part("E", item.IndexNumber);
-    title = [label(item.SeriesName), number, title].filter(Boolean).join(" · ");
-  } else if (item.Type === "Audio" && Array.isArray(item.Artists)) {
-    title = [title, item.Artists.map(label).filter(Boolean).join(", ")].filter(Boolean).join(" · ");
-  }
-  const duration = seconds(item.RunTimeTicks) || null;
-  const position = seconds(play.PositionTicks);
-  return {
-    title: title || "Untitled",
-    viewer: label(session.UserName),
-    client: label(session.Client),
-    method: label(play.PlayMethod),
-    paused: play.IsPaused === true,
-    position: duration && position !== null ? Math.min(position, duration) : position,
-    duration,
-  };
-}
+const jellyfin = createJellyfin({ url: JELLYFIN_URL, token: JELLYFIN_API_KEY, requestUrl });
 
-let playbackCache = null;
-let playbackRequest = null;
-async function getJellyfinPlayback() {
-  if (playbackCache && playbackCache.expires > Date.now()) return playbackCache.value;
-  if (playbackRequest) return playbackRequest;
-  if (!JELLYFIN_URL || !JELLYFIN_API_KEY) throw new Error("Jellyfin not configured");
-  playbackRequest = (async () => {
-    const response = await requestUrl(new URL("/Sessions?activeWithinSeconds=300", JELLYFIN_URL), {
-      headers: { accept: "application/json", authorization: 'MediaBrowser Token="' + JELLYFIN_API_KEY + '"' },
-      timeoutMs: 4000, totalTimeoutMs: 4000, maxBodyBytes: 1024 * 1024,
-    });
-    if (response.statusCode !== 200) throw new Error("Jellyfin request failed");
-    const sessions = JSON.parse(response.body);
-    if (!Array.isArray(sessions)) throw new Error("Invalid Jellyfin sessions");
-    const value = { sessions: sessions.filter((s) => s?.NowPlayingItem).map(playbackRow) };
-    playbackCache = { value, expires: Date.now() + 10000 };
-    return value;
-  })().finally(() => { playbackRequest = null; });
-  return playbackRequest;
+function streamPlayback(res) {
+  res.writeHead(200, {
+    "content-type": "text/event-stream",
+    "cache-control": "no-store, no-transform",
+    "x-accel-buffering": "no",
+    ...SECURITY_HEADERS,
+  });
+  res.write("retry: 2000\n\n");
+  const unsubscribe = jellyfin.subscribe((value) => {
+    const frame = value === undefined ? ": keepalive" : "data: " + JSON.stringify(value);
+    if (!res.write(frame + "\n\n")) res.destroy();
+  });
+  res.once("close", unsubscribe);
 }
 
 function managedJobPath(job, suffix) {
@@ -5013,10 +4982,16 @@ async function handleApi(req, res, parsedUrl) {
     }
   }
 
-  if (pathname === "/api/jellyfin/now-playing" && req.method === "GET") {
+  if (pathname.startsWith("/api/jellyfin/") && req.method === "GET") {
     if ([...parsedUrl.searchParams].length) return sendJson(res, 400, { error: "No query parameters supported" });
+    if (pathname === "/api/jellyfin/now-playing/events") return streamPlayback(res);
     try {
-      return sendJson(res, 200, await getJellyfinPlayback());
+      if (pathname === "/api/jellyfin/now-playing") return sendJson(res, 200, await jellyfin.snapshot());
+      if (pathname.startsWith("/api/jellyfin/posters/")) {
+        const image = await jellyfin.poster(pathname);
+        if (image) return sendBody(res, 200, image, "image/jpeg");
+      }
+      return sendJson(res, 404, { error: "Not found" });
     } catch {
       return sendJson(res, 503, { error: "Jellyfin playback unavailable" });
     }
