@@ -294,10 +294,11 @@ test('Now Playing streams only on visible Overview, advances the clock and honor
   const track = { firstChild: { style: {} } };
   const time = {};
   const list = { addEventListener() {}, children: [{ querySelector: (s) => s === '.stream-track' ? track : time }] };
+  const nodes = { playbackList: list, playbackCount: {}, playbackSummary: {} };
   const sources = [];
   let now = 0;
   const context = vm.createContext({
-    activePage: 'pulse', document: { hidden: false, getElementById: () => list },
+    activePage: 'pulse', document: { hidden: false, getElementById: (id) => nodes[id] },
     performance: { now: () => now }, setInterval() {}, clearInterval() {},
     EventSource: class {
       constructor(url) { this.url = url; sources.push(this); }
@@ -320,6 +321,9 @@ test('Now Playing streams only on visible Overview, advances the clock and honor
   const item = { title: '<Series>', viewer: 'A & B', subtitle: 'Episode 10', episode: 'S2E10',
     poster: '/api/jellyfin/posters/' + 'a'.repeat(32), position: 3605, duration: 7210 };
   stream.push([item]);
+  assert.equal(nodes.playbackCount.textContent, '1');
+  assert.equal(nodes.playbackSummary.textContent, 'Jellyfin');
+  assert.match(list.innerHTML, /lamp status/);
   assert.match(list.innerHTML, /<img .*A &amp; B.*&lt;Series&gt;.*Episode 10.*S2E10.*2:00:10/);
   assert.equal(time.textContent, '1:00:05');
   assert.equal(track.firstChild.style.width, '50%');
@@ -329,7 +333,7 @@ test('Now Playing streams only on visible Overview, advances the clock and honor
   stream.push([{ ...item, position: 3, paused: true }]);
   now += 5000;
   context.tickPlayback();
-  assert.match(list.innerHTML, /Paused/);
+  assert.match(list.innerHTML, /lamp off.*Paused/);
   assert.equal(time.textContent, '0:03');
   stream.push([{ ...item, position: 7209 }]);
   now += 2000;
@@ -340,13 +344,17 @@ test('Now Playing streams only on visible Overview, advances the clock and honor
   assert.equal(track.hidden, true);
   assert.doesNotMatch(list.innerHTML, /<img/);
   stream.push([]);
-  assert.match(list.innerHTML, /No active streams/);
+  assert.equal(list.innerHTML, '');
+  assert.equal(nodes.playbackCount.textContent, '0');
+  assert.equal(nodes.playbackSummary.textContent, 'No active streams');
   stream.onerror();
-  assert.match(list.innerHTML, /Jellyfin unavailable/);
+  assert.equal(nodes.playbackCount.textContent, '—');
+  assert.equal(nodes.playbackSummary.textContent, 'Jellyfin unavailable');
   stream.push([item]);
   now += 14000;
   context.tickPlayback();
-  assert.match(list.innerHTML, /Jellyfin unavailable/);
+  assert.equal(nodes.playbackCount.textContent, '—');
+  assert.equal(nodes.playbackSummary.textContent, 'Jellyfin unavailable');
   context.document.hidden = true;
   context.syncPlayback();
   assert.equal(stream.closed, true);

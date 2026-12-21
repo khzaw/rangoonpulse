@@ -764,15 +764,15 @@
         const detail = [client, method].filter(Boolean).join(' · ');
         const image = /^\/api\/jellyfin\/posters\/[a-f0-9]{32}$/i.test(poster)
           ? '<img src="' + poster + '" alt="" width="80" height="118">' : '';
-        return '<li class="stream" title="' + attrText(detail) + '">' +
+        return '<li class="row stream" title="' + attrText(detail) + '">' +
           '<div class="stream-art">' + image + '</div>' +
           '<div class="stream-info">' +
-            '<div class="stream-viewer' + (paused ? ' paused' : '') + '"><span class="sr-only">' +
-              (paused ? 'Paused' : 'Playing') + ' · </span>' + escapeHtml(viewer || client || 'Jellyfin') + '</div>' +
-            '<strong>' + escapeHtml(title) + '</strong>' +
-            '<div class="stream-detail"><span>' + escapeHtml(subtitle) + '</span><span>' + escapeHtml(episode) + '</span></div>' +
-            '<div class="stream-track" aria-hidden="true"><i></i></div>' +
-            '<div class="stream-times"><span></span><span>' + (duration ? playbackTime(duration) : '') + '</span></div>' +
+            '<div class="stream-viewer"><i class="lamp ' + (paused ? 'off' : 'status') + '" aria-hidden="true"></i>' +
+              (paused ? 'Paused · ' : '<span class="sr-only">Playing · </span>') + escapeHtml(viewer || client || 'Jellyfin') + '</div>' +
+            '<h3 class="card-title">' + escapeHtml(title) + '</h3>' +
+            '<div class="stream-detail"><span>' + escapeHtml(subtitle) + '</span><span class="mono">' + escapeHtml(episode) + '</span></div>' +
+            '<div class="stream-track twin-bar" aria-hidden="true"><i class="twin-bar-fill"></i></div>' +
+            '<div class="stream-times mono"><span></span><span>' + (duration ? playbackTime(duration) : '') + '</span></div>' +
           '</div></li>';
       }
 
@@ -817,12 +817,16 @@
         });
       }
 
-      function renderPlayback(sessions, message = 'No active streams') {
+      function renderPlayback(sessions, message) {
         playbackSessions = sessions;
         playbackAt = performance.now();
         // Leave the poster and text in place when only the clock changes.
-        const html = sessions.map(playbackRowHtml).join('') || '<li class="empty-line">' + message + '</li>';
-        if (html !== playbackMarkup) {
+        const html = sessions.map(playbackRowHtml).join('');
+        const summary = document.getElementById('playbackSummary');
+        const label = message || (sessions.length ? 'Jellyfin' : 'No active streams');
+        if (html !== playbackMarkup || summary.textContent !== label) {
+          document.getElementById('playbackCount').textContent = message ? '—' : String(sessions.length);
+          summary.textContent = label;
           document.getElementById('playbackList').innerHTML = html;
           playbackMarkup = html;
         }

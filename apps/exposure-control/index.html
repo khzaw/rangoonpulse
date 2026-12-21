@@ -268,9 +268,14 @@
         </div>
         <div id="overviewVitals" class="vitals"></div>
         <div class="overview-panels">
-          <section class="playback" aria-labelledby="playbackHeading">
-            <h2 id="playbackHeading" class="eyebrow"><a href="https://jellyfin.__PUBLIC_DOMAIN__" target="_blank" rel="noreferrer" title="Open Jellyfin">Now playing</a></h2>
-            <ul id="playbackList"><li class="empty-line">Checking streams…</li></ul>
+          <section class="digest-part playback" aria-labelledby="playbackHeading">
+            <a class="digest-head" href="https://jellyfin.__PUBLIC_DOMAIN__" target="_blank" rel="noreferrer" title="Open Jellyfin">
+              <h2 id="playbackHeading">Now playing</h2>
+              <span id="playbackCount" class="count">—</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg>
+            </a>
+            <div id="playbackSummary" class="digest-sub">Checking streams…</div>
+            <ul id="playbackList" class="rows"></ul>
           </section>
           <div id="overviewDigest" class="digest"></div>
         </div>

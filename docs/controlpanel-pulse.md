@@ -46,7 +46,9 @@ samples contribute no Iris watts or cost, without a CPU/idle fallback.
 
 ## Overview playback
 
-Now playing shows a poster card for each playing or paused Jellyfin session.
+Now playing uses the same heading, count and row dividers as the other Overview
+columns. Each playing or paused Jellyfin session has a monochrome poster.
+Hover or press a row to see the poster in color.
 Episodes use the series poster and premiere year, with the episode title and
 season/episode number beneath. The elapsed clock advances once per second
 between live position reports and stops when paused. Hover for client and
