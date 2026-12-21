@@ -3,7 +3,7 @@ title: Speedtest Tracker Runtime
 summary: Scheduler, file cache store, ephemeral PHP bytecode cache, persistence, and runtime verification.
 status: active
 owner: homelab
-last_reviewed: 2026-11-22
+last_reviewed: 2026-12-21
 ---
 
 # Speedtest Tracker Runtime
@@ -66,8 +66,11 @@ this cache across application versions.
   probe entries are disabled by app-template's default `enabled: false`. They
   do not generate kubelet HTTP traffic. Gatus monitors the private HTTPS
   service separately.
-- Confirm `/api/healthcheck` and `/admin/login` respond through the running app,
-  the result count/history survive rollout, and the next scheduled result appears.
+- Verify that `/api/healthcheck` returns JSON with the message
+  `Speedtest Tracker is running!`. [Gatus](./gatus.md) checks for
+  `Speedtest Tracker` in `/admin/login`. If `/app/www/public` is missing,
+  nginx serves its welcome page with HTTP 200 on both paths.
+  Confirm the result history survives rollout and the next scheduled result appears.
 - Check `s6-setuidgid abc php artisan about` reports the `file` cache, `database`
   queue, and `database` session drivers. Two `pg_stat_database` samples for
   `speedtest_tracker` taken 60 seconds apart should show no per-minute scheduler

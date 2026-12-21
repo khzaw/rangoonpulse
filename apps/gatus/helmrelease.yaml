@@ -397,8 +397,8 @@ spec:
                 client:
                   timeout: 48s
                 conditions:
-                  - '[STATUS] >= 200'
-                  - '[STATUS] < 300'
+                  - '[STATUS] == 200'
+                  - '[BODY] == pat(*Speedtest Tracker*)'
               - name: TrueNAS
                 group: Infrastructure
                 url: https://nas.${BASE_DOMAIN}/ui/

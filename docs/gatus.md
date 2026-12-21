@@ -3,7 +3,7 @@ title: Gatus Service Monitoring
 summary: Git-managed availability checks, 60s-tier Prometheus alerts, shared PostgreSQL history, private access, and operator integrations.
 status: active
 owner: homelab
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-21
 ---
 
 # Gatus Service Monitoring
@@ -74,8 +74,10 @@ Keep known endpoint semantics when changing targets:
   both are protected options, editable only in the ini with the pod stopped.
 - Transmission VPN UI checks its diagnostics API and response shape. Direct
   mode is valid, so a disabled VPN is not a failed UI check.
-- Speedtest uses `/admin/login`, exercising page rendering, sessions, and the
-  database. Preserve the existing final login/dashboard paths for other apps.
+- Speedtest requires HTTP 200 and `Speedtest Tracker` in the `/admin/login`
+  response. The image's nginx fallback can return HTTP 200 for every path
+  when the application files are missing.
+  Preserve the existing final login/dashboard paths for other apps.
 - Gatus's own health is monitored externally by Dynacat and by the
   `GatusMetricsAbsent` and `GatusResultsStale` alerts. A self-check inside Gatus
   cannot report when Gatus itself is down.
