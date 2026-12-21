@@ -31,7 +31,7 @@ spec:
           main:
             image:
               repository: vaultwarden/server
-              tag: "1.37.5"
+              tag: "1.38.0"
             env:
               TZ: "${TIMEZONE}"
               DOMAIN: "https://passwords.${BASE_DOMAIN}"
