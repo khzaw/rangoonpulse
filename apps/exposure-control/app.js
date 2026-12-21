@@ -776,6 +776,22 @@
           '</div></li>';
       }
 
+      // Position updates reuse the same image, so a transient failure needs
+      // its own retry. Discard retries when the card goes away.
+      function retryPoster({ target: image }) {
+        if (image.tagName !== 'IMG') return;
+        image.hidden = true;
+        const attempts = Number(image.dataset.attempts || 0);
+        if (attempts >= 2) return;
+        image.dataset.attempts = String(attempts + 1);
+        setTimeout(() => {
+          if (!image.isConnected) return;
+          image.hidden = false;
+          image.src = image.src;
+        }, attempts ? 8000 : 2000);
+      }
+      document.getElementById('playbackList').addEventListener('error', retryPoster, true);
+
       let playbackSource, playbackTimer, playbackMarkup;
       let playbackSessions = [];
       let playbackAt = 0;

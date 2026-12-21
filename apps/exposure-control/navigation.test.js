@@ -293,7 +293,7 @@ test('Overview binds machines by role and never marks partial readiness as healt
 test('Now Playing streams only on visible Overview, advances the clock and honors seeks and pauses', () => {
   const track = { firstChild: { style: {} } };
   const time = {};
-  const list = { children: [{ querySelector: (s) => s === '.stream-track' ? track : time }] };
+  const list = { addEventListener() {}, children: [{ querySelector: (s) => s === '.stream-track' ? track : time }] };
   const sources = [];
   let now = 0;
   const context = vm.createContext({
@@ -352,6 +352,25 @@ test('Now Playing streams only on visible Overview, advances the clock and honor
   assert.equal(stream.closed, true);
   stream.push([item]);
   assert.doesNotMatch(list.innerHTML, /Series/);
+});
+
+test('poster retries are bounded and stop when the stream disappears', () => {
+  const timers = [];
+  const context = vm.createContext({ setTimeout: (fn, ms) => timers.push({ fn, ms }) });
+  vm.runInContext(between('      function retryPoster(', "      document.getElementById('playbackList').addEventListener"), context);
+  const image = { tagName: 'IMG', dataset: {}, isConnected: true, src: 'poster' };
+  context.retryPoster({ target: image });
+  assert.equal(image.hidden, true);
+  assert.equal(timers[0].ms, 2000);
+  timers.shift().fn();
+  assert.equal(image.hidden, false);
+  context.retryPoster({ target: image });
+  assert.equal(timers[0].ms, 8000);
+  image.isConnected = false;
+  timers.shift().fn();
+  assert.equal(image.hidden, true);
+  context.retryPoster({ target: image });
+  assert.equal(timers.length, 0);
 });
 
 test('Overview and Pulse share pending metrics and drop readings on failure', async () => {
