@@ -451,7 +451,7 @@ async function startMetricsPanel(handler, env = {}) {
     active += 1;
     maxActive = Math.max(maxActive, active);
     res.once("close", () => { active -= 1; });
-    const body = await handler(url, res);
+    const body = await handler(url, res, req);
     if (!res.writableEnded && !res.destroyed && body !== undefined) {
       res.setHeader("content-type", "application/json");
       res.end(typeof body === "string" ? body : JSON.stringify(body));
@@ -475,6 +475,8 @@ async function startMetricsPanel(handler, env = {}) {
       PUBLIC_DOMAIN: "example.test",
       CONTROL_PANEL_HOST: "controlpanel.example.test",
       PROMETHEUS_URL: `http://127.0.0.1:${upstreamPort}`,
+      JELLYFIN_URL: `http://127.0.0.1:${upstreamPort}`,
+      JELLYFIN_API_KEY: "test-key",
       METRICS_HTTP_TIMEOUT_MS: "1000",
       METRICS_MAX_POINTS: "300",
       METRICS_MAX_RANGE_HOURS: "168",
@@ -487,7 +489,7 @@ async function startMetricsPanel(handler, env = {}) {
   const panelPort = await waitForStartup(child);
   return {
     request: (query) => requestPanel(panelPort, "/api/metrics?" + query),
-    get: (pathname) => requestPanel(panelPort, pathname),
+    get: (pathname, host) => exposureRequest(panelPort, pathname, "GET", undefined, host),
     telemetry: () => requestPanel(panelPort, "/metrics"),
     observations,
     maxActive: () => maxActive,
@@ -552,6 +554,57 @@ test("metrics normalize non-finite values and expose absent data without fake ze
   assert.deepEqual(snapshot.metrics.tariff.series, []);
   assert.equal(snapshot.metrics.rpi_low_voltage.state, "unavailable");
   assert.equal(snapshot.metrics.rpi_low_voltage.series[0].values[0][1], null);
+});
+
+test("private Now Playing filters idle sessions and shares only display fields across readers", async () => {
+  const panel = await startMetricsPanel(async (url, res, req) => {
+    assert.equal(req.url, "/Sessions?activeWithinSeconds=300");
+    assert.equal(req.headers.authorization, 'MediaBrowser Token="test-key"');
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    return [
+      { UserName: "Idle" },
+      {
+        UserName: "Alex", Client: "Web", Id: "secret-id", RemoteEndPoint: "private",
+        NowPlayingItem: { Type: "Episode", SeriesName: "Series", ParentIndexNumber: 0, IndexNumber: 3,
+          Name: "Special", RunTimeTicks: 1200000000, Path: "/library" },
+        PlayState: { PositionTicks: 555000000, PlayMethod: "DirectStream", MediaSourceId: "secret" },
+      },
+      { NowPlayingItem: { Name: "Movie", RunTimeTicks: 900000000 },
+        PlayState: { IsPaused: true, PlayMethod: "Transcode", PositionTicks: 910000000 } },
+      { NowPlayingItem: { Type: "Audio", Name: "Track", Artists: ["A", "B"] } },
+    ];
+  });
+  const path = "/api/jellyfin/now-playing";
+  assert.equal((await panel.get(path + "?userId=other")).status, 400);
+  assert.equal((await panel.get(path, "other.example.test")).status, 403);
+  assert.equal(panel.observations.length, 0);
+  const [first, concurrent] = await Promise.all([panel.get(path), panel.get(path)]);
+  assert.equal(first.status, 200);
+  assert.equal(first.headers["cache-control"], "no-store");
+  assert.deepEqual(first.json().sessions, [
+    { title: "Series · S00E03 · Special", viewer: "Alex", client: "Web", method: "DirectStream", paused: false, position: 55, duration: 120 },
+    { title: "Movie", viewer: "", client: "", method: "Transcode", paused: true, position: 90, duration: 90 },
+    { title: "Track · A, B", viewer: "", client: "", method: "", paused: false, position: null, duration: null },
+  ]);
+  assert.equal(concurrent.text, first.text);
+  assert.equal((await panel.get(path)).text, first.text);
+  assert.equal(panel.observations.length, 1);
+});
+
+test("Now Playing distinguishes a failed or malformed Jellyfin response from an idle server", async () => {
+  const panel = await startMetricsPanel((url, res) => {
+    if (panel.observations.length === 1) {
+      res.statusCode = 401;
+      return "private upstream error";
+    }
+    return panel.observations.length === 2 ? {} : [{ NowPlayingItem: null }];
+  });
+  for (let i = 0; i < 2; i++) {
+    const failure = await panel.get("/api/jellyfin/now-playing");
+    assert.equal(failure.status, 503);
+    assert.deepEqual(failure.json(), { error: "Jellyfin playback unavailable" });
+  }
+  assert.deepEqual((await panel.get("/api/jellyfin/now-playing")).json(), { sessions: [] });
 });
 
 test("month-to-date cost requires the saved ledger and never presents live samples alone as the month", async () => {

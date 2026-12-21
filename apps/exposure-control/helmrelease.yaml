@@ -75,6 +75,12 @@ spec:
               - node
               - /app-files/server.js
             env:
+              JELLYFIN_URL: http://jellyfin.default.svc.cluster.local:8096
+              JELLYFIN_API_KEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: homepage-widget-secrets
+                    key: JELLYFIN_API_KEY
               POWER_LEDGER_SNAPSHOT_TOKEN:
                 valueFrom:
                   secretKeyRef:

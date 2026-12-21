@@ -63,6 +63,8 @@ const CF_ACCESS_TEAM_DOMAIN = String(process.env.CF_ACCESS_TEAM_DOMAIN || "").tr
 // Read-only Cloudflare token for the zone record-usage reading on Overview.
 const CLOUDFLARE_DNS_READ_TOKEN = String(process.env.CLOUDFLARE_DNS_READ_TOKEN || "").trim();
 const DNS_USAGE_ZONE = String(process.env.DNS_USAGE_ZONE || PUBLIC_DOMAIN || "").trim();
+const JELLYFIN_URL = process.env.JELLYFIN_URL;
+const JELLYFIN_API_KEY = String(process.env.JELLYFIN_API_KEY || "").trim();
 const SHARE_RATE_LIMIT_REQUESTS = clampInt(
   process.env.SHARE_RATE_LIMIT_REQUESTS,
   120,
@@ -2841,6 +2843,55 @@ async function getPowerMonthToDate() {
   return powerMonthRequest;
 }
 
+// Jellyfin sessions also contain file paths, addresses and playback identifiers.
+// Cache only the fields used by the private Overview.
+function playbackRow(session) {
+  const item = session.NowPlayingItem;
+  const play = session.PlayState || {};
+  const label = (value) => typeof value === "string" ? value.trim() : "";
+  const seconds = (ticks) => Number.isFinite(ticks) && ticks >= 0 ? Math.floor(ticks / 10000000) : null;
+  let title = label(item.Name);
+  if (item.Type === "Episode") {
+    const part = (prefix, n) => Number.isInteger(n) ? prefix + String(n).padStart(2, "0") : "";
+    const number = part("S", item.ParentIndexNumber) + part("E", item.IndexNumber);
+    title = [label(item.SeriesName), number, title].filter(Boolean).join(" · ");
+  } else if (item.Type === "Audio" && Array.isArray(item.Artists)) {
+    title = [title, item.Artists.map(label).filter(Boolean).join(", ")].filter(Boolean).join(" · ");
+  }
+  const duration = seconds(item.RunTimeTicks) || null;
+  const position = seconds(play.PositionTicks);
+  return {
+    title: title || "Untitled",
+    viewer: label(session.UserName),
+    client: label(session.Client),
+    method: label(play.PlayMethod),
+    paused: play.IsPaused === true,
+    position: duration && position !== null ? Math.min(position, duration) : position,
+    duration,
+  };
+}
+
+let playbackCache = null;
+let playbackRequest = null;
+async function getJellyfinPlayback() {
+  if (playbackCache && playbackCache.expires > Date.now()) return playbackCache.value;
+  if (playbackRequest) return playbackRequest;
+  if (!JELLYFIN_URL || !JELLYFIN_API_KEY) throw new Error("Jellyfin not configured");
+  playbackRequest = (async () => {
+    const response = await requestUrl(new URL("/Sessions?activeWithinSeconds=300", JELLYFIN_URL), {
+      headers: { accept: "application/json", authorization: 'MediaBrowser Token="' + JELLYFIN_API_KEY + '"' },
+      timeoutMs: 4000, totalTimeoutMs: 4000, maxBodyBytes: 1024 * 1024,
+    });
+    if (response.statusCode !== 200) throw new Error("Jellyfin request failed");
+    const sessions = JSON.parse(response.body);
+    if (!Array.isArray(sessions)) throw new Error("Invalid Jellyfin sessions");
+    const value = { sessions: sessions.filter((s) => s?.NowPlayingItem).map(playbackRow) };
+    playbackCache = { value, expires: Date.now() + 10000 };
+    return value;
+  })().finally(() => { playbackRequest = null; });
+  return playbackRequest;
+}
+
 function managedJobPath(job, suffix) {
   return "/apis/batch/v1/namespaces/" +
     encodeURIComponent(job.namespace) +
@@ -4959,6 +5010,15 @@ async function handleApi(req, res, parsedUrl) {
       return sendJson(res, 200, { saved: true });
     } catch {
       return sendJson(res, 400, { error: "Monthly ledger snapshot could not be saved" });
+    }
+  }
+
+  if (pathname === "/api/jellyfin/now-playing" && req.method === "GET") {
+    if ([...parsedUrl.searchParams].length) return sendJson(res, 400, { error: "No query parameters supported" });
+    try {
+      return sendJson(res, 200, await getJellyfinPlayback());
+    } catch {
+      return sendJson(res, 503, { error: "Jellyfin playback unavailable" });
     }
   }
 

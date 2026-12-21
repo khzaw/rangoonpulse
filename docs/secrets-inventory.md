@@ -3,7 +3,7 @@ title: Secrets Inventory
 summary: Current SOPS-managed Kubernetes Secret manifests and their primary consumers.
 status: active
 owner: homelab
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-21
 ---
 
 # Secrets Inventory
@@ -26,7 +26,7 @@ All listed manifests are SOPS-encrypted under `infrastructure/secrets/` and incl
 - `exposure-control-github`: control-panel GitHub reads and actions
 - `gatus-secret`: `POSTGRES_PASSWORD` and `DATABASE_URL` for Gatus's restricted PostgreSQL role, runtime history, and app-owned provisioning hook; the hook also consumes `media-postgres-secret`
 - `ghcr-pull-secret`: Erica Knight, lofi radio, Rangoon Mapper, Retirement, and Exposure CLI private image pulls
-- `homepage-widget-secrets`: Dynacat widgets
+- `homepage-widget-secrets`: Dynacat widgets and Control Panel [Jellyfin playback](./controlpanel-pulse.md#overview-playback) (`JELLYFIN_API_KEY` only)
 - `immich-db-secret`: Immich PostgreSQL
 - `media-postgres-secret`: shared TimescaleDB administration, app-owned database provisioning hooks, and the `tracearr-timescaledb-update` Job; application runtimes use their restricted roles
 - `miniflux-secret`: `POSTGRES_PASSWORD`, `DATABASE_URL`, `ADMIN_USERNAME`, and `ADMIN_PASSWORD` for Miniflux's restricted database role and initial administrator; its provisioning hook also consumes `media-postgres-secret`

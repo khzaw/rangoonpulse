@@ -3,7 +3,7 @@ title: Control Panel Pulse
 summary: Read-only node, power, storage, and placement telemetry in the operator cockpit.
 status: active
 owner: homelab
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-21
 ---
 
 # Control Panel Pulse
@@ -43,6 +43,22 @@ for Iris, plus the TrueNAS chassis/CPU/disk model. They are cost estimates, not
 calibrated wall-meter measurements. Iris
 history before the sensor rollout retains its earlier CPU model; stale sensor
 samples contribute no Iris watts or cost, without a CPU/idle fallback.
+
+## Overview playback
+
+Now playing lists playing and paused Jellyfin sessions below the Overview
+metrics. Each row shows the title, viewer, client and playback method when
+reported. Progress requires both a position and a known duration. The section
+refreshes every 15 seconds while Overview is visible and on return. A failed
+read clears the rows and shows Jellyfin as unavailable. An idle server shows
+no active streams.
+
+The private `GET /api/jellyfin/now-playing` route accepts no parameters. It reads
+`/Sessions?activeWithinSeconds=300` from the cluster service with the
+`JELLYFIN_API_KEY` entry of `homepage-widget-secrets` in the MediaBrowser
+authorization header. Concurrent reads share a request with a four-second
+deadline. Only the display fields are cached in memory for ten seconds.
+Playback has no effect on the system checks.
 
 ## Overview power
 

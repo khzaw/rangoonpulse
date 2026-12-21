@@ -38,6 +38,7 @@ function routing() {
     activePage: 'overview', hasLoadedDashboard: true, dashboardState: {},
     mobileNavigation: { matches: true }, navigation: { open: true, close() { this.open = false; } },
     transmissionPanelEl: element(), auditPanelEl: element(),
+    loadPlayback: () => loads.push('playback'),
     jobsListEl: element(), jobsSummaryEl: element(), jobsRefreshBtn: element(),
     siteDeployListEl: element(), siteDeploySummaryEl: element(), siteDeployRefreshBtn: element(),
     secretsListEl: element(), secretsSummaryEl: element(), secretsRefreshBtn: element(),
@@ -83,7 +84,7 @@ test('page navigation loads lazy inventories but reuses an existing snapshot', (
   context.setActivePage('jobs');
   context.setActivePage('deploy');
   context.setActivePage('secrets');
-  assert.deepEqual(loads, ['jobs', 'vitals', 'deploy', 'secrets']);
+  assert.deepEqual(loads, ['jobs', 'vitals', 'playback', 'deploy', 'secrets']);
 });
 
 test('telemetry pages load on entry and not again while they stay on screen', () => {
@@ -287,6 +288,41 @@ test('Overview binds machines by role and never marks partial readiness as healt
   assert.equal(context.overviewNodes().core.name, undefined);
   delete metrics.node_ready;
   assert.equal(context.overviewNodes().nodeCount, '—');
+});
+
+test('Now Playing polls only visible Overview, escapes metadata and clears old playback on failure', async () => {
+  const list = {};
+  const calls = [];
+  const context = vm.createContext({
+    activePage: 'pulse', document: { hidden: false, getElementById: () => list },
+    request: (path) => new Promise((resolve) => calls.push({ path, resolve })),
+  });
+  vm.runInContext(between('      function escapeHtml(', '      function attrText(') +
+    between('      function playbackTime(', '      function overviewNodes('), context);
+  await context.loadPlayback();
+  context.activePage = 'overview';
+  context.document.hidden = true;
+  await context.loadPlayback();
+  context.document.hidden = false;
+  const loading = context.loadPlayback();
+  await context.loadPlayback();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].path, '/api/jellyfin/now-playing');
+  calls[0].resolve({ sessions: [
+    { title: '<Movie>', viewer: 'A & B', client: 'Web', method: 'DirectPlay', position: 3605, duration: 7210, paused: true },
+    { title: 'Radio', method: 'Transcode', position: null, duration: null },
+  ] });
+  await loading;
+  assert.match(list.innerHTML, /&lt;Movie&gt;.*A &amp; B · Web · Direct play.*Paused.*1:00:05 \/ 2:00:10.*width:50%/);
+  assert.match(list.innerHTML, /Radio.*Transcoding.*Playing/);
+  assert.equal(list.innerHTML.match(/stream-track/g).length, 1);
+  context.request = async () => { throw new Error('offline'); };
+  await context.loadPlayback();
+  assert.match(list.innerHTML, /Jellyfin unavailable/);
+  assert.doesNotMatch(list.innerHTML, /Movie|Radio/);
+  context.request = async () => ({ sessions: [] });
+  await context.loadPlayback();
+  assert.match(list.innerHTML, /No active streams/);
 });
 
 test('Overview and Pulse share pending metrics and drop readings on failure', async () => {

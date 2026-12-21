@@ -278,7 +278,10 @@
         const replace = Boolean(options && options.replace);
         const previousPage = activePage;
         activePage = nextPage;
-        if (nextPage === 'overview') loadVitals();
+        if (nextPage === 'overview') {
+          loadVitals();
+          loadPlayback();
+        }
         if (nextPage === 'pulse' && previousPage !== 'pulse') loadPulse({ silent: true });
         if ((nextPage === 'activity' || nextPage === 'updates') && previousPage !== nextPage) loadActivity();
         pageSections.forEach((section) => {
@@ -748,6 +751,44 @@
           const badge = document.querySelector('[data-nav-count="' + page + '"]');
           badge.hidden = !count;
           fx.swapText(badge, count ? String(count) : '', 'is-popping');
+        }
+      }
+
+      function playbackTime(seconds) {
+        const pad = (n) => String(n).padStart(2, '0');
+        const hours = Math.floor(seconds / 3600);
+        const minutes = Math.floor(seconds / 60) % 60;
+        return (hours ? hours + ':' + pad(minutes) : minutes) + ':' + pad(seconds % 60);
+      }
+
+      function playbackRowHtml(session) {
+        const { title, viewer, client, method, paused, position, duration } = session;
+        const mode = method === 'Transcode' ? 'Transcoding' : method === 'DirectPlay' ? 'Direct play' : method === 'DirectStream' ? 'Direct stream' : method;
+        const detail = [viewer, client, mode].filter(Boolean).join(' · ');
+        const timed = Number.isFinite(position) && duration > 0;
+        const time = Number.isFinite(position) ? playbackTime(position) + (timed ? ' / ' + playbackTime(duration) : '') : '';
+        const icon = paused ? '<path d="M8 6v12M16 6v12"/>' : '<use href="#i-play"/>';
+        return '<li class="stream">' +
+          '<div><strong>' + escapeHtml(title) + '</strong><div class="stream-detail">' + escapeHtml(detail) + '</div></div>' +
+          '<div><div class="stream-state' + (paused ? ' paused' : '') + '">' +
+            '<svg viewBox="0 0 24 24" aria-hidden="true">' + icon + '</svg>' + (paused ? 'Paused' : 'Playing') +
+            '<span class="mono">' + time + '</span></div>' +
+            (timed ? '<div class="stream-track" aria-hidden="true"><i style="width:' + (100 * position / duration) + '%"></i></div>' : '') +
+          '</div></li>';
+      }
+
+      let playbackPending = false;
+      async function loadPlayback() {
+        if (activePage !== 'overview' || document.hidden || playbackPending) return;
+        playbackPending = true;
+        const list = document.getElementById('playbackList');
+        try {
+          const { sessions } = await request('/api/jellyfin/now-playing', 'GET');
+          list.innerHTML = sessions.map(playbackRowHtml).join('') || '<li class="empty-line">No active streams</li>';
+        } catch {
+          list.innerHTML = '<li class="empty-line">Jellyfin unavailable</li>';
+        } finally {
+          playbackPending = false;
         }
       }
 
@@ -3095,7 +3136,7 @@
         }
       }
 
-      refreshAllBtn.onclick = () => { loadDashboard(); loadVitals(true); void loadInventory(activePage, true); };
+      refreshAllBtn.onclick = () => { loadDashboard(); loadVitals(true); loadPlayback(); void loadInventory(activePage, true); };
       const exposureRefreshBtn = document.getElementById('exposureRefreshBtn');
       if (exposureRefreshBtn) exposureRefreshBtn.onclick = () => loadDashboard();
       updatesRefreshBtn.onclick = () => checkRegistries();
@@ -3335,10 +3376,12 @@
         if (activePage === 'updates') { loadActivity(); loadRenovateStatus(); renderUpdatesPage(); }
       }
       setInterval(refreshVisibleTelemetry, 60000);
+      setInterval(loadPlayback, 15000);
       document.documentElement.classList.toggle('is-backgrounded', document.hidden);
       document.addEventListener('visibilitychange', () => {
         document.documentElement.classList.toggle('is-backgrounded', document.hidden);
         refreshVisibleTelemetry();
+        loadPlayback();
       });
       setInterval(tickExpiryCountdowns, 1000);
 
