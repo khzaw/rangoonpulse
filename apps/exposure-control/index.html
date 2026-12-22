@@ -30,7 +30,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Instrument+Sans:wdth,wght@75..100,400..600&family=Inter+Tight:wght@500..700&family=Martian+Mono:wdth,wght@75..100,300..700&family=DM+Mono:wght@400;500&family=Barlow+Semi+Condensed:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Instrument+Sans:wdth,wght@75..100,400..600&family=Inter+Tight:wght@500..700&family=Martian+Mono:wdth,wght@75..100,300..700&family=DM+Mono:wght@400;500&family=Hanken+Grotesk:wght@400..600&family=Barlow+Semi+Condensed:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
     <!-- Kosugi is a Japanese face: only the characters the sign uses are fetched. -->
@@ -143,55 +143,26 @@
         </div>
       </section>
 
-      <section id="exposure" class="section" data-page-section hidden>
-        <div class="page-head">
-          <h1 class="page-title">Public access</h1>
-          <div class="page-actions">
-            <div id="exposureMeta" class="page-meta"></div>
-            <button id="exposureRefreshBtn" class="icon-btn" type="button" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh"/></svg></button>
-            <button id="emergencyBtn" class="danger" type="button">Stop all</button>
-          </div>
+      <section id="exposure" class="section look" data-page-section hidden>
+        <div class="ap-head">
+          <h1><span class="sr-only">Public access</span> <span id="exposureMeta"></span></h1>
+          <button id="emergencyBtn" type="button">Stop all</button>
         </div>
-        <div class="toolbar">
-          <div class="search-shell">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
-            <input id="accessSearch" type="search" aria-label="Search services" placeholder="Search" autocomplete="off" />
-          </div>
-          <div class="view-switch" role="group" aria-label="Filter services"><span class="glide-thumb" aria-hidden="true"></span><button type="button" data-share-view="all" aria-pressed="true">All</button><button type="button" data-share-view="active" aria-pressed="false">Public</button></div>
-          <span id="accessCount" class="page-meta toolbar-end" role="status"></span>
-        </div>
-        <div class="access-columns" aria-hidden="true"><span>Service</span><span>State</span><span>Access</span><span>Expires</span><span></span></div>
         <ul id="rows" class="access-list" aria-label="Services"></ul>
-        <div id="agentAccess" class="agent-access" hidden></div>
-        <div id="transmissionPanel" class="route">
-          <div class="route-main">
-            <div class="eyebrow">Transmission</div>
-            <div id="vpnSectionMeta" class="route-state"></div>
-            <div id="vpnMeta" class="meta-line">loading…</div>
-          </div>
-          <div class="route-controls">
-            <a class="link" href="__TRANSMISSION_VPN_WEBUI_URL__" target="_blank" rel="noreferrer">Dashboard<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-            <div class="vpn-toggle">
-              <span class="vpn-toggle-label" data-vpn-label="direct">Direct</span>
-              <button id="vpnSwitch" class="toggle-switch" type="button" role="switch" aria-checked="false" aria-label="Route Transmission via VPN">
-                <span class="toggle-knob" aria-hidden="true"></span>
-              </button>
-              <span class="vpn-toggle-label" data-vpn-label="vpn">VPN</span>
-            </div>
+        <div class="ap-slots">
+          <div id="agentAccess" hidden></div>
+          <div id="transmissionPanel" class="ap-slot" data-light="off" data-who="anyone">
+            <button id="vpnSwitch" class="ap-opening" type="button" role="switch" aria-checked="false" aria-label="Route Transmission via VPN" disabled></button>
+            <a class="ap-name" href="__TRANSMISSION_VPN_WEBUI_URL__" target="_blank" rel="noreferrer">Transmission</a>
+            <span id="vpnSectionMeta" class="ap-state"></span>
+            <span id="vpnMeta" class="ap-note"></span>
           </div>
         </div>
-        <details id="auditDisclosure" class="disclosure">
-          <summary>Audit <span id="auditMeta" class="page-meta"></span></summary>
-          <div id="auditPanel" class="audit-scroll">
+        <details id="auditDisclosure" class="ap-audit">
+          <summary>Audit <span id="auditMeta"></span></summary>
+          <div id="auditPanel">
             <table aria-label="Operator audit">
-              <thead>
-                <tr>
-                  <th>Time</th>
-                  <th>Action</th>
-                  <th>Service</th>
-                  <th>Detail</th>
-                </tr>
-              </thead>
+              <thead class="sr-only"><tr><th>Time</th><th>Action</th><th>Detail</th></tr></thead>
               <tbody id="auditRows"></tbody>
             </table>
           </div>

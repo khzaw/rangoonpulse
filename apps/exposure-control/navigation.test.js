@@ -106,36 +106,39 @@ test('telemetry pages load on entry and not again while they stay on screen', ()
   assert.deepEqual(loads, ['activity', 'pulse', 'activity']);
 });
 
-test('share search combines literal case-insensitive text and active filtering without replacing forms', () => {
-  const services = [
-    { id: 'reader', name: 'Book library', publicHost: 'share-reader.example.test', enabled: true },
-    { id: 'media', name: 'Media', publicHost: 'share-media.example.test', enabled: false },
-  ];
-  const rows = services.map((service) => ({ dataset: { serviceId: service.id }, hidden: false, form: { expiry: '6' } }));
-  const originalForm = rows[0].form;
-  const empty = { hidden: true };
-  const count = {};
+test('a share is lit by who may open it and by the time it has left', () => {
+  const vars = {};
+  const line = { dataset: {}, style: { getPropertyValue: (name) => vars[name] || '', setProperty: (name, value) => { vars[name] = value; } } };
   const context = vm.createContext({
-    dashboardState: { services }, sharesSearch: { value: '  LIBRARY ' }, shareView: 'all', shareViewButtons: [],
-    rowsEl: { querySelectorAll: () => rows, querySelector: () => empty },
-    document: { getElementById: () => count },
+    window: { Looks: require('./looks.js') }, shareDraft: null,
+    accessLabel: (mode) => mode === 'cloudflare-access' ? 'login' : 'anyone',
   });
-  vm.runInContext(between('      function shareMatches(', "      sharesSearch.addEventListener('input'"), context);
-  context.filterShares();
-  assert.equal(rows[0].hidden, false);
-  assert.equal(rows[1].hidden, true);
-  assert.equal(count.textContent, '1 / 2');
-  context.sharesSearch.value = 'share-media.example.test';
-  context.shareView = 'active';
-  context.filterShares();
-  assert.equal(empty.hidden, false);
-  assert.equal(count.textContent, '0 / 2');
-  context.sharesSearch.value = '';
-  context.filterShares();
-  assert.equal(empty.hidden, true);
-  assert.equal(rows[0].form, originalForm);
-  assert.equal(rows[0].form.expiry, '6');
-  assert.equal(context.shareMatches('.*', 'all', services[0]), false);
+  vm.runInContext(between('      // One light for each service.', '      function buildShareRow('), context);
+  const light = (svc) => {
+    context.lightShare({ firstElementChild: line }, { id: 'reader', enabled: false, authMode: 'none', expiresAt: null, ...svc });
+    return [line.dataset.light, line.dataset.who, Number(vars['--level'])];
+  };
+  const inHours = (hours) => new Date(Date.now() + hours * 3600000).toISOString();
+  assert.equal(light({})[0], 'off');
+  assert.deepEqual(light({ enabled: true }), ['on', 'anyone', 1], 'no expiry never sets');
+  assert.deepEqual(light({ enabled: true, authMode: 'cloudflare-access', expiresAt: inHours(24) }), ['on', 'login', 1]);
+  const hour = light({ enabled: true, expiresAt: inHours(1) })[2];
+  assert.ok(hour > .4 && hour < .5);
+
+  // Setting a share up previews its light without claiming it is public.
+  context.shareDraft = { id: 'reader', hours: 1, authMode: 'cloudflare-access' };
+  assert.deepEqual(light({}), ['draft', 'login', hour]);
+  assert.equal(light({ id: 'other' })[0], 'off');
+  assert.deepEqual(light({ enabled: true, expiresAt: inHours(1) }), ['on', 'anyone', hour], 'a live share keeps its own light');
+});
+
+test('the wall hangs before its services load, with nothing to press or read', () => {
+  const context = vm.createContext({});
+  vm.runInContext(between('      function skeletonShareRows(', '      function skeletonTableRows('), context);
+  const wall = context.skeletonShareRows(3);
+  assert.equal((wall.match(/<li [^>]*data-spare aria-hidden="true"/g) || []).length, 3);
+  assert.equal((wall.match(/<button [^>]*disabled>/g) || []).length, 3);
+  assert.doesNotMatch(wall, /data-light="(?!off)/);
 });
 
 test('share rows keep their configured order and their nodes across refreshes', () => {
@@ -157,21 +160,16 @@ test('share rows keep their configured order and their nodes across refreshes', 
       remove() { const list = this.parent.children; list.splice(list.indexOf(this), 1); },
     };
   }
-  const painted = [];
   const context = vm.createContext({
     rowsEl,
     shareDraft: null,
     openShareId: null,
     isAgent: (service) => Boolean(service) && service.kind === 'agent',
     renderAgents() {},
-    filterShares() {},
     tickExpiryCountdowns() {},
-    buildShareRow: (svc) => { const row = domNode('li'); row.dataset.serviceId = svc.id; return row; },
-    paintShareRow: (row, svc) => painted.push([row, svc.enabled]),
-    document: {
-      createElement: domNode,
-      getElementById: () => ({ textContent: '' }),
-    },
+    buildShareRow: (svc, spare) => { const row = spare || domNode('li'); delete row.dataset.spare; row.dataset.serviceId = svc.id; return row; },
+    paintShareRow() {},
+    document: { createElement: domNode },
   });
   vm.runInContext(between('      function renderRows(', '      // Each agent host is one standing switch:'), context);
   const serviceOrder = () => rowsEl.children.map((row) => row.dataset.serviceId).filter(Boolean);
@@ -181,18 +179,24 @@ test('share rows keep their configured order and their nodes across refreshes', 
     { id: 'vaultwarden', name: 'Vaultwarden', publicHost: 'share-vaultwarden.example.test', enabled: false },
     { id: 'actual', name: 'Actual Budget', kind: 'agent', enabled: true },
   ];
+  // The openings hung while loading are given to the services in place.
+  const hung = [1, 2, 3, 4, 5].map(() => { const row = domNode('li'); row.dataset.spare = ''; return rowsEl.appendChild(row); });
   context.renderRows(catalog);
   assert.deepEqual(serviceOrder(), ['bento', 'jellyfin', 'vaultwarden']);
-  const firstRows = rowsEl.children.filter((row) => row.dataset.serviceId);
+  const firstRows = [...rowsEl.children];
+  assert.deepEqual(firstRows, hung.slice(0, 3), 'openings beyond the services are taken down');
   context.renderRows(catalog.map((svc) => (svc.id === 'vaultwarden' ? { ...svc, enabled: true } : svc)));
   assert.deepEqual(serviceOrder(), ['bento', 'jellyfin', 'vaultwarden']);
   context.renderRows(catalog.map((svc) => (svc.id === 'jellyfin' ? { ...svc, enabled: true } : svc)));
   assert.deepEqual(serviceOrder(), ['bento', 'jellyfin', 'vaultwarden']);
-  assert.deepEqual(rowsEl.children.filter((row) => row.dataset.serviceId), firstRows, 'rows are repainted, not rebuilt');
-  assert.equal(rowsEl.children.filter((row) => 'shareEmpty' in row.dataset).length, 1);
+  assert.deepEqual(rowsEl.children, firstRows, 'rows are repainted, not rebuilt');
   context.renderRows(catalog.filter((svc) => svc.id !== 'bento').reverse());
   assert.deepEqual(serviceOrder(), ['vaultwarden', 'jellyfin']);
-  assert.equal(rowsEl.children.at(-1).dataset.shareEmpty, '');
+  context.renderRows([]);
+  context.renderRows([]);
+  assert.deepEqual(rowsEl.children.map((row) => row.textContent), ['No services']);
+  context.renderRows(catalog);
+  assert.deepEqual(rowsEl.children.map((row) => row.dataset.serviceId), ['bento', 'jellyfin', 'vaultwarden']);
 });
 
 for (const page of ['jobs', 'deploy', 'secrets']) {
@@ -258,15 +262,33 @@ test('a failed first inventory load leaves a retryable error and no false snapsh
   assert.equal(list.getAttribute('aria-busy'), undefined);
 });
 
-test('an unavailable audit and a successful empty audit have distinct labels and rows', () => {
-  const context = vm.createContext({ auditMetaEl: element(), auditRowsEl: element() });
-  vm.runInContext(between('      function renderAudit(', '      // Each region repaints'), context);
-  context.renderAudit(null);
-  assert.equal(context.auditMetaEl.textContent, 'Unavailable');
-  assert.match(context.auditRowsEl.innerHTML, /Audit unavailable/);
-  context.renderAudit([]);
+test('the audit names what changed and tells an unreadable log from an empty one', () => {
+  const context = vm.createContext({ auditMetaEl: element(), auditRowsEl: element(), dashboardState: { services: [{ id: 'reader', name: 'Book <library>' }] } });
+  vm.runInContext(between('      const dateTimeFormatter', '      function fmtTime(') + between('      function fmtShareHours(', '      const untilFormatter') +
+    between('      const AUDIT_VERBS', '      // Each region repaints') + between('      function escapeHtml(', '      function setBtnLoading('), context);
+  const read = (entries) => {
+    context.renderAudit(entries);
+    return [...context.auditRowsEl.innerHTML.matchAll(/<tr>(.*?)<\/tr>/g)].map(([, row]) => row.split('</td>').slice(1, 3).map((cell) => cell.replace(/<[^>]*>/g, '')).join(' | '));
+  };
+  assert.deepEqual(read(null), []);
+  assert.equal(context.auditMetaEl.textContent, 'unavailable');
+  assert.deepEqual(read([]), []);
   assert.equal(context.auditMetaEl.textContent, '0');
-  assert.match(context.auditRowsEl.innerHTML, /Nothing yet/);
+
+  const ts = '2026-09-04T01:02:03.000Z';
+  assert.deepEqual(read([
+    { ts, action: 'enable', serviceId: 'reader', hours: 1, authMode: 'cloudflare-access' },
+    { ts, action: 'update', serviceId: 'gone', extendHours: .25 },
+    { ts, action: 'emergency-disable-all', serviceId: 'all', disabled: 0 },
+    { ts, action: 'transmission-vpn-set', serviceId: 'transmission', mode: 'vpn' },
+    { ts, action: 'something-new', serviceId: '<img>' },
+  ]), ['Opened Book &lt;library&gt; | 1h, login', 'Changed gone | +15m', 'Stopped all | 0 closed', 'Routed Transmission | VPN', 'something new &lt;img&gt; | ']);
+  assert.equal(context.auditMetaEl.textContent, '5');
+  assert.match(context.auditRowsEl.innerHTML, /<time datetime="2026-09-04T01:02:03\.000Z" title="[^"]+">0?4 Sep, /);
+  assert.equal((context.auditRowsEl.innerHTML.match(/<td data-who="login">/g) || []).length, 1, 'only an opening carries its light');
+  assert.doesNotMatch(context.auditRowsEl.innerHTML, /<img|<library/);
+  read([{ action: 'disable', serviceId: 'reader', ts: 'not a date' }]);
+  assert.match(context.auditRowsEl.innerHTML, /<time><\/time>/);
 });
 
 test('Overview binds machines by role and never marks partial readiness as healthy', () => {

@@ -203,5 +203,10 @@
     return sheet('dial-face', scale + rings) + sheet('dial-marks', marks.join('')) + sheet('dial-names', names.join(''));
   }
 
-  return { escape, hours, field, cron, cronRuns, cronNext, cronWords, turnOf, dial };
+  // How high a share's light stands, 0 to 1. A day left fills the opening and
+  // each halving of the time lowers it by the same step, down to an ember; no
+  // expiry never sets.
+  const light = (hoursLeft) => hoursLeft === null ? 1 : Math.max(.08, Math.min(1, Math.log(Math.max(hoursLeft, .01) * 12) / Math.log(24 * 12)));
+
+  return { escape, hours, field, cron, cronRuns, cronNext, cronWords, turnOf, dial, light };
 });

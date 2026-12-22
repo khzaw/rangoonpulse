@@ -88,3 +88,12 @@ test('the dial has one numbered ring per job and marks the coming day', () => {
   assert.doesNotMatch(draw([]) + draw([job('a', 'nonsense')]), /NaN|undefined/);
   assert.doesNotMatch(draw([job('"><x', '0 1 * * *')]), /<x/);
 });
+
+test('a day of light fills an opening and each halving takes the same step', () => {
+  assert.equal(Looks.light(null), 1);
+  assert.equal(Looks.light(24), 1);
+  assert.equal(Looks.light(168), 1);
+  const steps = [12, 6, 3, 1.5].map((left) => Looks.light(left * 2) - Looks.light(left));
+  for (const step of steps) assert.ok(Math.abs(step - steps[0]) < 1e-9);
+  for (const left of [1 / 12, 0, -3]) assert.equal(Looks.light(left), .08, 'the last minutes keep an ember');
+});

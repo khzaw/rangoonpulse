@@ -918,3 +918,160 @@
 @keyframes tnRule { from { transform: scaleX(0); } }
 @keyframes tnWipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes tnOpen { from { opacity: 0; transform: translateY(-6px); } }
+
+/* ======================================================= 8 Public access */
+
+/* A gallery wall with one opening per service, after James Turrell. A private
+   one is a recess in shadow; a public one fills with light. The colour is who
+   may come in, warm for anyone and blue behind a login, and the height is the
+   time left, so a share goes down like the sun. */
+@property --level { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --lit { syntax: "<number>"; inherits: true; initial-value: 0; }
+:root[data-page="exposure"] {
+  --bg-base: light-dark(#e8e8ea, #000);
+  --text-1: light-dark(#17171a, #ededf0);
+  --text-2: light-dark(#43434a, #b6b6bd);
+  --text-3: light-dark(#62626a, #8b8b93);
+  --rule: light-dark(#cbcbd1, #27272c);
+  --recess: light-dark(#d9d9dd, #0a0a0c);
+  --shade: light-dark(rgb(22 22 38 / .22), #000);
+  --jamb-head: light-dark(#c2c2c8, #0f0f12);
+  --jamb-side: light-dark(#cdcdd3, #1a1a1e);
+  --jamb-foot: light-dark(#f6f6f8, #34343a);
+  --signal: var(--text-1);
+  --red: light-dark(#c01f3c, #ff6b7d);
+  --yellow: var(--text-1);
+  --font-sans: "Hanken Grotesk", ui-sans-serif, sans-serif;
+  --font-mono: var(--font-sans);
+}
+#exposure { container: wall / inline-size; padding: clamp(14px, 2.6svh, 30px) var(--edge) 60px; font: 400 14px/20px var(--font-sans); }
+#exposure button { font: inherit; }
+.ap-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 40px; margin-bottom: clamp(8px, 1.6svh, 18px); }
+.ap-head h1 { font: 500 clamp(21px, 2.1cqi, 28px)/1.2 var(--font-sans); letter-spacing: -.02em; }
+#emergencyBtn { padding: 0; color: var(--text-2); }
+
+/* The two lights. */
+#exposure, #exposure [data-who] { --g1: #ffe2b8; --g2: #ff9a55; --g3: #ff4b6b; --g4: #bd2c9b; --night: #30103a; --bloom: #ff4d60; }
+#exposure [data-who="login"] { --g1: #dcf6ff; --g2: #7cc7ff; --g3: #4a70ff; --g4: #482ad2; --night: #140f45; --bloom: #4a70ff; }
+#exposure [data-light] { --lit: 0; transition: --lit 1100ms ease, --level 1500ms cubic-bezier(.2, .7, .2, 1); }
+#exposure [data-light="draft"] { --lit: .42; --bloom: transparent; transition-duration: 420ms; }
+#exposure [data-light="on"] { --lit: 1; }
+#exposure .access-line[data-light="on"] { z-index: 0; }
+
+/* The border is the thickness of the wall: its head in shade, its sill lit. */
+#exposure .ap-opening {
+  display: block; grid-column: 1 / -1; width: 100%; min-height: 0; padding: 0;
+  border: 3px solid;
+  border-color: color-mix(in srgb, var(--g4) calc(var(--lit) * 62%), var(--jamb-head)) color-mix(in srgb, var(--g3) calc(var(--lit) * 58%), var(--jamb-side)) color-mix(in srgb, var(--g1) calc(var(--lit) * 90%), var(--jamb-foot));
+  background: var(--recess);
+  box-shadow:
+    inset 0 18px 26px -16px var(--shade), inset 12px 0 20px -14px var(--shade), inset -12px 0 20px -14px var(--shade),
+    0 0 56px 0 color-mix(in srgb, var(--bloom) calc(var(--lit) * (12% + var(--level) * 38%)), transparent),
+    0 0 160px 22px color-mix(in srgb, var(--bloom) calc(var(--lit) * var(--level) * 24%), transparent);
+  opacity: 1; transform: none;
+}
+#exposure .ap-opening::before { content: ""; position: absolute; inset: 0; opacity: var(--lit); background: radial-gradient(calc(64% + 64% * var(--level)) calc(100% * var(--level)) at 50% 100%, var(--g1), var(--g2) 32%, var(--g3) 64%, var(--g4) 100%, var(--night) 172%); }
+/* The light is never quite still. */
+#exposure .ap-opening::after { content: ""; position: absolute; inset: 0; width: auto; height: auto; border: 0; opacity: 0; background: radial-gradient(calc(56% + 40% * var(--level)) calc(70% * var(--level)) at 50% 100%, rgb(255 255 255 / .7), transparent); animation: none; }
+#exposure [data-light="on"] > .ap-opening::after { animation: apBreathe 6.5s ease-in-out calc(var(--i, 5) * -1.9s) infinite alternate; }
+#exposure .ap-opening.is-loading::after { animation: apBreathe 700ms ease-in-out infinite alternate; }
+#exposure .ap-opening:focus-visible { outline-offset: 4px; }
+@keyframes apBreathe { to { opacity: .55; } }
+
+.access-list { display: grid; grid: auto-flow dense / repeat(var(--across, 4), minmax(0, 1fr)); column-gap: clamp(12px, 2.4cqi, 36px); list-style: none; }
+.access-row { display: contents; }
+.access-line { --row: clamp(16px, 3svh, 32px); position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto 20px; align-content: start; gap: 0 10px; padding-bottom: var(--row); cursor: pointer; }
+.access-toggle { aspect-ratio: 4 / 5; }
+.ap-name { margin-top: 9px; font-weight: 500; overflow-wrap: anywhere; }
+.access-terms { display: contents; color: var(--text-3); }
+.access-who { grid-area: 3 / 1; color: var(--text-3); text-transform: capitalize; }
+.expiry { grid-area: 2 / 2; margin-top: 9px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.expiry:is(.urgent, .expired) { color: var(--text-1); }
+.access-empty { grid-column: 1 / -1; color: var(--text-3); }
+@media (hover: hover) and (pointer: fine) {
+  #exposure .access-line[data-light="off"]:hover { --lit: .5; transition-duration: 420ms; }
+}
+/* Stop waits in the light for a pointer or the keyboard; on touch it is in the panel. */
+#exposure .access-stop { position: absolute; top: 3px; right: 3px; min-height: 40px; padding: 0 14px; color: #fff; opacity: 0; transition: opacity 160ms ease; }
+#exposure .access-stop:focus-visible { opacity: 1; outline-color: #fff; outline-offset: -6px; }
+@media (hover: hover) and (pointer: fine) {
+  #exposure .access-line:hover .access-stop { opacity: 1; }
+  #exposure .access-stop:hover { text-decoration: underline; text-underline-offset: 4px; }
+}
+@media (hover: none) { #exposure .access-stop { display: none; } }
+
+/* The label under an opening: the bar marks which one it belongs to. */
+.access-row.is-open .access-line::after { content: ""; position: absolute; inset: auto 0 -1px; height: 2px; background: var(--text-1); }
+.access-panel { position: relative; z-index: 2; grid-column: 1 / -1; display: grid; grid-template-rows: 1fr; scroll-margin-block: 12px; animation: apPanel 380ms cubic-bezier(.2, .8, .2, 1); }
+.access-panel.is-closing { animation: apPanelShut 240ms ease forwards; }
+.access-panel-body { display: flex; flex-wrap: wrap; gap: 8px clamp(28px, 3.8cqi, 60px); min-height: 0; margin-bottom: clamp(24px, 4svh, 40px); padding-top: 14px; border-top: 1px solid var(--rule); animation: apClip 380ms; }
+.access-panel.is-closing > * { overflow: hidden; margin-bottom: 0; }
+.access-field { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; min-width: 0; }
+.access-label { color: var(--text-3); }
+.access-label strong { color: var(--text-1); font-weight: 500; font-variant-numeric: tabular-nums; }
+#exposure .access-panel :is(.access-switch, .access-steps) { position: relative; display: flex; gap: 0 18px; }
+#exposure .access-panel button { min-width: 0; min-height: 40px; padding: 0; font-weight: 500; }
+#exposure .access-switch > button { color: var(--text-3); }
+#exposure .access-steps > button { color: var(--text-2); }
+#exposure .access-switch > [aria-pressed="true"] { color: var(--text-1); }
+#exposure .access-switch > [data-value="none"]::before, #exposure .access-switch > [data-value="cloudflare-access"]::before { content: ""; width: 11px; height: 14px; background: linear-gradient(to top, #ffe2b8, #ff9a55 30%, #ff4b6b 65%, #bd2c9b); }
+#exposure .access-switch > [data-value="cloudflare-access"]::before { background: linear-gradient(to top, #dcf6ff, #7cc7ff 30%, #4a70ff 65%, #482ad2); }
+.access-url { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; overflow-wrap: anywhere; }
+.access-url svg { flex: none; width: 13px; height: 13px; transition: translate 200ms var(--ease-out); }
+@media (hover: hover) and (pointer: fine) { .access-url:hover svg { translate: 2px -2px; } }
+.access-panel-actions { display: flex; align-items: center; gap: 24px; margin-left: auto; }
+#exposure .access-panel-actions > button:not(.access-go) { color: var(--text-2); }
+#exposure .access-panel-actions > .access-go { min-width: 148px; padding: 0 20px; color: var(--bg-base); background: var(--text-1); }
+@keyframes apPanel { from { grid-template-rows: 0fr; opacity: 0; } }
+@keyframes apPanelShut { to { grid-template-rows: 0fr; opacity: 0; } }
+@keyframes apClip { from, to { overflow: hidden; } }
+
+/* Two standing switches, each a long low opening lit from below. */
+.ap-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 20px clamp(12px, 2.4cqi, 36px); padding-top: clamp(4px, 1.4svh, 14px); }
+#agentAccess { display: contents; }
+.ap-slot { --level: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; gap: 0 12px; }
+#exposure .ap-slot > .ap-opening { height: clamp(58px, 6.4cqi, 92px); cursor: pointer; }
+#exposure .ap-slot > .ap-opening:disabled { cursor: default; }
+#exposure .ap-slot > .ap-opening::before { background: radial-gradient(92% 230% at 50% 196%, var(--g1) 34%, var(--g2) 46%, var(--g3) 68%, var(--g4) 96%, var(--night) 140%); }
+#exposure .ap-slot > .ap-opening::after { background: linear-gradient(to top, rgb(255 255 255 / .4), transparent 60%); }
+.ap-slot > a.ap-name { justify-self: start; text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 4px; }
+.ap-state { grid-column: 2; margin-top: 9px; color: var(--text-3); }
+.ap-note { grid-column: 1 / -1; min-height: 20px; color: var(--text-3); }
+.ap-note [data-tone="danger"] { color: var(--red); }
+
+.ap-audit { margin-top: clamp(26px, 5svh, 52px); border-block: 1px solid var(--rule); }
+.ap-audit > summary { display: flex; align-items: center; gap: 8px; min-height: 48px; font-weight: 500; list-style: none; cursor: pointer; }
+.ap-audit > summary::-webkit-details-marker { display: none; }
+.ap-audit > summary span { color: var(--text-3); font-weight: 400; }
+.ap-audit > summary::after { content: ""; width: 11px; height: 11px; margin-left: auto; background: linear-gradient(var(--text-1) 0 0) 50% / 100% 1.5px no-repeat, linear-gradient(var(--text-1) 0 0) 50% / 1.5px 100% no-repeat; transition: rotate 240ms var(--ease-out); }
+.ap-audit[open] > summary::after { background-size: 100% 1.5px, 0 0; rotate: 180deg; }
+.ap-audit table { width: 100%; border-collapse: collapse; }
+.ap-audit td { padding: 9px 14px 9px 0; border-top: 1px solid var(--rule); color: var(--text-2); vertical-align: baseline; overflow-wrap: anywhere; }
+.ap-audit td:first-child { width: 1%; padding-right: clamp(16px, 4cqi, 60px); color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ap-audit td:last-child { padding-right: 0; color: var(--text-3); text-align: right; }
+.ap-audit td span { color: var(--text-1); font-weight: 500; }
+.ap-audit td[data-who]::before { content: ""; display: inline-block; width: 9px; height: 11px; margin-right: 9px; vertical-align: -1px; background: linear-gradient(to top, var(--g1), var(--g2) 30%, var(--g3) 65%, var(--g4)); }
+
+@media (orientation: landscape) and (min-width: 880px) { .access-list { --across: 6; } }
+@container wall (max-width: 560px) {
+  .access-list { --across: 3; }
+  .access-line { font-size: 13.5px; }
+  .ap-name { margin-top: 7px; }
+  .access-line > .ap-name { grid-column: 1 / -1; }
+  .access-line .expiry { grid-area: 3 / 2; margin-top: 0; }
+  .access-field { justify-content: space-between; width: 100%; }
+  #exposure .access-panel :is(.access-switch, .access-steps) { width: 100%; justify-content: space-between; gap: 0 8px; }
+  #exposure .access-switch:not(:has([data-value="none"])) { display: grid; grid-template-columns: repeat(8, auto); }
+  #exposure .access-panel button { min-height: 44px; justify-content: start; }
+  .access-panel-actions { width: 100%; margin-top: 8px; }
+  #exposure .access-panel-actions > .access-go { flex: 1; justify-content: center; }
+}
+@media (max-height: 430px) { .access-list { --across: 4 !important; } .access-toggle { aspect-ratio: 1; } }
+
+/* The wall appears in the dark, then the lights come up. */
+#exposure.is-arriving .ap-opening { animation: fade 800ms ease calc(var(--i, 12) * 40ms) backwards; }
+#exposure.is-arriving :is(.ap-head, .ap-slot > :not(.ap-opening), .ap-audit) { animation: fade 700ms ease 260ms backwards; }
+:is(#exposure, .access-list).is-arriving :is(.access-name, .access-who, .access-line .expiry) { animation: fade 700ms ease calc(200ms + var(--i) * 40ms) backwards; }
+:is(#exposure, .access-list).is-arriving [data-light="on"] { animation: apRise 2000ms cubic-bezier(.16, .75, .3, 1) calc(360ms + var(--i, 10) * 40ms) backwards; }
+@keyframes apRise { from { --level: 0; --lit: 0; } }
+.keyboard :is(.access-panel, .access-panel-body) { animation: none; }

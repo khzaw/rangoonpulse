@@ -45,7 +45,6 @@
       const themeBtn = document.getElementById('themeBtn');
       const looks = window.Looks;
       const vpnSwitch = document.getElementById('vpnSwitch');
-      const vpnToggleLabels = Array.from(document.querySelectorAll('[data-vpn-label]'));
       const travelDirectBtn = document.getElementById('travelDirectBtn');
       const travelVpnBtn = document.getElementById('travelVpnBtn');
       const travelDisableSharesBtn = document.getElementById('travelDisablePublicBtn');
@@ -81,9 +80,6 @@
       document.addEventListener('keydown', () => document.documentElement.classList.add('keyboard'), true);
       document.addEventListener('pointerdown', () => document.documentElement.classList.remove('keyboard'), true);
 
-      const sharesSearch = document.getElementById('accessSearch');
-      const shareViewButtons = Array.from(document.querySelectorAll('[data-share-view]'));
-      let shareView = 'all';
 
       document.querySelector('.skip-link').onclick = (event) => {
         event.preventDefault();
@@ -335,19 +331,20 @@
 
       function fmtExpiry(value, enabled) {
         if (!value) return enabled
-          ? { text: 'no expiry', state: 'active' }
-          : { text: '—', state: 'none' };
+          ? { text: 'no expiry', short: 'no expiry', state: 'active' }
+          : { text: '—', short: '', state: 'none' };
         const d = new Date(value);
-        if (Number.isNaN(d.getTime())) return { text: 'invalid', state: 'invalid' };
+        if (Number.isNaN(d.getTime())) return { text: 'invalid', short: 'invalid', state: 'invalid' };
+        const left = (short, state) => ({ text: short + ' left', short, state });
         const diff = d.getTime() - Date.now();
-        if (diff <= 0) return { text: 'expired', state: 'expired' };
+        if (diff <= 0) return { text: 'expired', short: 'expired', state: 'expired' };
         const totalSeconds = Math.ceil(diff / 1000);
-        if (totalSeconds < 60) return { text: totalSeconds + 's left', state: 'urgent' };
+        if (totalSeconds < 60) return left(totalSeconds + 's', 'urgent');
         const mins = Math.ceil(totalSeconds / 60);
-        if (mins < 60) return { text: mins + 'm left', state: mins <= 10 ? 'urgent' : 'active' };
+        if (mins < 60) return left(mins + 'm', mins <= 10 ? 'urgent' : 'active');
         const hrs = Math.floor(mins / 60);
         const rm = mins % 60;
-        return { text: (rm ? hrs + 'h ' + rm + 'm' : hrs + 'h') + ' left', state: 'active' };
+        return left(rm ? hrs + 'h ' + rm + 'm' : hrs + 'h', 'active');
       }
 
       function updateExpiryNode(node) {
@@ -355,7 +352,7 @@
           node.dataset.expiresAt || '',
           node.dataset.enabled === '1',
         );
-        node.textContent = next.text;
+        if (node.textContent !== next.short) node.textContent = next.short;
         node.classList.toggle('urgent', next.state === 'urgent');
         node.classList.toggle('expired', next.state === 'expired');
         return next.state;
@@ -363,7 +360,7 @@
 
       function tickExpiryCountdowns() {
         const expired = new Set();
-        document.querySelectorAll('#rows .access-meter:not([hidden])').forEach(updateShareMeter);
+        rowsEl.querySelectorAll('.access-row[data-state="public"]').forEach((row) => lightShare(row, serviceById(row.dataset.serviceId)));
         document.querySelectorAll('#rows .expiry[data-expires-at], #agentAccess .expiry[data-expires-at]').forEach((node) => {
           const state = updateExpiryNode(node);
           const owner = node.closest('[data-service-id], [data-agent-id]');
@@ -498,15 +495,11 @@
         }).join('');
       }
 
+      // The wall is hung before the services are known; each opening is then
+      // given to a service in place.
       function skeletonShareRows(count) {
-        let html = '';
-        for (let i = 0; i < count; i++) {
-          html += '<li class="access-row is-skeleton" aria-hidden="true"><div class="access-line"><div class="access-id">' +
-            skeletonLine('38%') + skeletonLine('52%', '10px') + '</div>' +
-            '<div class="access-facts"><span class="access-state">' + skeletonLine('54px', '11px') + '</span></div>' +
-            '<div class="access-actions">' + skeletonLine('36px') + '</div></div></li>';
-        }
-        return html;
+        return Array.from({ length: count }, (_, index) => '<li class="access-row" data-spare aria-hidden="true"><div class="access-line" data-light="off" style="--i:' + index + '">' +
+          '<button class="ap-opening access-toggle" type="button" disabled></button></div></li>').join('');
       }
 
       function skeletonTableRows(cols, count) {
@@ -1013,7 +1006,7 @@
         renderOverviewDigest(services);
         enter(overviewDigestEl);
         renderNavBadges({ shares: activeExposures, updates: updateCount, tone });
-        exposureMetaEl.textContent = activeExposures + ' public';
+        exposureMetaEl.textContent = activeExposures ? activeExposures + ' public' : 'All private';
       }
 
       const CLOCK_ZONE = 'Asia/Singapore';
@@ -1540,31 +1533,22 @@
         }
       }
 
+      // Direct leaves through the home connection, so its light is warm like an
+      // open share; the VPN is blue. A route still rolling out is only half lit.
       function renderTransmissionVpn(status) {
         transmissionVpnState = status || null;
-        if (!status) {
-          vpnMetaEl.textContent = '';
-          vpnSectionMetaEl.textContent = 'unavailable';
-          vpnSwitch.disabled = true;
-          vpnSwitch.classList.remove('on');
-          vpnSwitch.setAttribute('aria-checked', 'false');
-          vpnToggleLabels.forEach((label) => label.classList.remove('active'));
-          return;
-        }
-        const desiredMode = status.desiredMode || 'direct';
-        const effectiveMode = status.effectiveMode || 'pending';
-        const meta = [(status.provider || 'custom') + '/' + (status.vpnType || 'wireguard')];
-        if (desiredMode !== effectiveMode) meta.unshift('desired ' + desiredMode);
-        if (status.rolloutPending) meta.push('rollout pending');
-        if (status.placeholderConfig) meta.push('placeholder config');
-        vpnMetaEl.innerHTML = meta.map((item) => '<span>' + escapeHtml(item) + '</span>').join('');
-        vpnSectionMetaEl.textContent = effectiveMode;
-        const vpnOn = desiredMode === 'vpn';
-        vpnSwitch.disabled = mutationInFlight > 0;
-        vpnSwitch.classList.toggle('on', vpnOn);
-        vpnSwitch.setAttribute('aria-checked', vpnOn ? 'true' : 'false');
-        vpnToggleLabels.forEach((label) => label.classList.toggle('active', (label.dataset.vpnLabel === 'vpn') === vpnOn));
-        if (dashboardState.travel && dashboardState.travel.transmission) {
+        const names = { direct: 'Direct', vpn: 'VPN' };
+        const desired = status ? status.desiredMode || 'direct' : '';
+        const effective = status ? status.effectiveMode || 'pending' : '';
+        const steady = desired === effective && !status?.rolloutPending;
+        vpnSwitch.disabled = !status || mutationInFlight > 0;
+        vpnSwitch.setAttribute('aria-checked', String(desired === 'vpn'));
+        transmissionPanelEl.dataset.light = !status ? 'off' : steady ? 'on' : 'draft';
+        transmissionPanelEl.dataset.who = desired === 'vpn' ? 'login' : 'anyone';
+        transmissionPanelEl.title = status ? (status.provider || 'custom') + ', ' + (status.vpnType || 'wireguard') : '';
+        fx.swapText(vpnSectionMetaEl, !status ? 'Unavailable' : names[effective] || 'Pending');
+        vpnMetaEl.textContent = !status ? '' : !steady ? 'Switching to ' + (names[desired] || desired) : status.placeholderConfig ? 'VPN not configured' : '';
+        if (status && dashboardState.travel && dashboardState.travel.transmission) {
           dashboardState.travel.transmission = { ...dashboardState.travel.transmission, ...status };
           renderTravel(dashboardState.travel);
         }
@@ -1587,37 +1571,11 @@
       });
       tuningEl.addEventListener('pointerleave', () => sightX.parentElement.classList.remove('is-on'));
 
-      function shareMatches(query, view, service) {
-        const text = [service.name, service.id, service.publicHost].join(' ').toLowerCase();
-        return (view !== 'active' || Boolean(service.enabled)) && text.includes(query.trim().toLowerCase());
-      }
-
       // Agent hosts are standing endpoints for machine clients, not temporary
       // shares: they live in their own block and stay out of share counts.
       function isAgent(service) {
         return Boolean(service) && service.kind === 'agent';
       }
-
-      function filterShares() {
-        let visible = 0;
-        const services = (dashboardState.services || []).filter((service) => !isAgent(service));
-        rowsEl.querySelectorAll('[data-service-id]').forEach((row) => {
-          const service = services.find((item) => item.id === row.dataset.serviceId);
-          row.hidden = !service || !shareMatches(sharesSearch.value, shareView, service);
-          if (!row.hidden) visible += 1;
-        });
-        const empty = rowsEl.querySelector('[data-share-empty]');
-        if (empty) {
-          empty.hidden = visible > 0;
-          empty.textContent = shareView === 'active' && !sharesSearch.value.trim() ? 'No public shares' : 'No match';
-        }
-        document.getElementById('accessCount').textContent = visible + ' / ' + services.length;
-        shareViewButtons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.shareView === shareView)));
-      }
-      sharesSearch.addEventListener('input', filterShares);
-      shareViewButtons.forEach((button) => {
-        button.onclick = () => { shareView = button.dataset.shareView; filterShares(); };
-      });
 
       const SHARE_HOURS = [0.25, 0.5, 1, 2, 6, 12, 24, null];
       // A live share gains time in these steps, or takes them as a fresh
@@ -1635,9 +1593,10 @@
       }
 
       function accessLabel(mode) {
-        return mode === 'cloudflare-access' ? 'cf login' : 'anyone';
+        return mode === 'cloudflare-access' ? 'login' : 'anyone';
       }
 
+      const auditDay = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
       const untilFormatter = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
       const untilDayFormatter = new Intl.DateTimeFormat('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -1645,7 +1604,7 @@
         const date = validDate(value);
         if (!date) return '';
         const today = date.toDateString() === new Date().toDateString();
-        return 'until ' + (today ? untilFormatter : untilDayFormatter).format(date);
+        return (today ? untilFormatter : untilDayFormatter).format(date);
       }
 
       function serviceById(id) {
@@ -1801,6 +1760,7 @@
           const option = document.createElement('button');
           option.type = 'button';
           option.textContent = text;
+          option.dataset.value = String(value);
           option.dataset.focusKey = key + ':' + String(value);
           option.setAttribute('aria-pressed', String(value === current));
           option.onclick = () => {
@@ -1816,17 +1776,19 @@
         return group;
       }
 
-      function panelField(label, ...content) {
+      function panelField(...content) {
         const field = document.createElement('div');
         field.className = 'access-field';
-        const caption = document.createElement('span');
-        caption.className = 'eyebrow';
-        caption.textContent = label;
-        const value = document.createElement('div');
-        value.className = 'access-field-value';
-        value.append(...content);
-        field.append(caption, value);
+        field.append(...content);
         return field;
+      }
+
+      // "Expires", and the hour when there is one. The opening counts down.
+      function expiryLabel(value) {
+        const label = document.createElement('span');
+        label.className = 'access-label';
+        label.innerHTML = 'Expires' + (value ? ' <strong>' + escapeHtml(value) + '</strong>' : '');
+        return label;
       }
 
       function panelButton(text, className, onClick, focusKey) {
@@ -1861,7 +1823,7 @@
         const label = svc.name || svc.id;
         const body = document.createElement('div');
         body.className = 'access-panel-body';
-        const go = panelButton('', 'primary access-go', (button) => runExposure({
+        const go = panelButton('', 'access-go', (button) => runExposure({
           btn: button,
           busy: { text: 'Opening ' + label + '…', detail: svc.publicHost },
           request: () => exposureClient.enable(svc.id, { hours: draft.hours, authMode: draft.authMode }),
@@ -1873,17 +1835,20 @@
         }), 'go');
         const name = () => fx.swapText(go, draft.hours === null ? 'Share until stopped' : 'Share for ' + fmtShareHours(draft.hours));
         name();
+        const preview = () => { const row = shareRow(svc.id); if (row) lightShare(row, svc); };
         const expiry = segmented('Expires', SHARE_HOURS.map((hours) => [hours, fmtShareHours(hours)]), draft.hours, (hours) => {
           draft.hours = hours;
           name();
+          preview();
         }, 'hours');
         expiry.querySelector('[aria-pressed="true"]').dataset.autofocus = '';
-        const access = segmented('Access', ACCESS_CHOICES, draft.authMode, (mode) => { draft.authMode = mode; }, 'access');
+        const access = segmented('Access', ACCESS_CHOICES, draft.authMode, (mode) => { draft.authMode = mode; preview(); }, 'access');
         body.append(
-          panelField('Expires', expiry),
-          panelField('Access', access),
-          panelActions(panelButton('Cancel', 'ghost', () => closeSharePanel({ focus: true })), go),
+          panelField(expiryLabel(), expiry),
+          panelField(access),
+          panelActions(panelButton('Cancel', '', () => closeSharePanel({ focus: true })), go),
         );
+        preview();
         return body;
       }
 
@@ -1899,60 +1864,40 @@
         link.target = '_blank';
         link.rel = 'noreferrer';
         link.innerHTML = escapeHtml(svc.publicHost || '') + '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg>';
-        const copy = panelButton('Copy link', '', () => copyShareLink(serviceById(id) || svc), 'copy');
+        const copy = panelButton('Copy', '', () => copyShareLink(serviceById(id) || svc), 'copy');
+        copy.setAttribute('aria-label', 'Copy link');
         copy.dataset.autofocus = '';
 
         const timed = Boolean(svc.expiresAt);
-        const now = document.createElement('span');
-        now.className = 'access-until';
-        if (timed) {
-          const expiry = fmtExpiry(svc.expiresAt, true);
-          now.innerHTML = '<span class="expiry ' + expiry.state + '" data-expires-at="' + escapeHtml(svc.expiresAt) + '" data-enabled="1">' +
-            escapeHtml(expiry.text) + '</span><span>' + escapeHtml(fmtUntil(svc.expiresAt)) + '</span>';
-        } else {
-          now.textContent = 'no expiry';
-        }
         const chips = document.createElement('div');
-        chips.className = 'chip-row';
+        chips.className = 'access-steps';
         chips.setAttribute('role', 'group');
         chips.setAttribute('aria-label', timed ? 'Extend' : 'Expire in');
         EXTEND_HOURS.forEach((hours) => {
           const text = timed ? '+' + fmtShareHours(hours) : fmtShareHours(hours);
-          const chip = panelButton(text, 'time-chip', (button) => editShare(id, timed ? { extendHours: hours } : { hours }, button), 'time:' + hours);
+          const chip = panelButton(text, '', (button) => editShare(id, timed ? { extendHours: hours } : { hours }, button), 'time:' + hours);
           chip.setAttribute('aria-label', (timed ? 'Extend by ' : 'Expire in ') + fmtShareHours(hours));
           chips.appendChild(chip);
         });
-        if (timed) {
-          const divider = document.createElement('span');
-          divider.className = 'chip-divider';
-          divider.setAttribute('aria-hidden', 'true');
-          chips.append(divider, panelButton('No expiry', 'time-chip', (button) => editShare(id, { hours: null }, button), 'time:never'));
-        }
-        const timeValue = [now, chips];
-        if (!timed) {
-          const caption = document.createElement('span');
-          caption.className = 'access-caption';
-          caption.textContent = 'expire in';
-          timeValue.splice(1, 0, caption);
-        }
+        if (timed) chips.append(panelButton('never', '', (button) => editShare(id, { hours: null }, button), 'time:never'));
 
         const access = segmented('Access', ACCESS_CHOICES, svc.authMode === 'cloudflare-access' ? 'cloudflare-access' : 'none',
           (mode) => editShare(id, { authMode: mode }), 'access');
 
         body.append(
-          panelField('Link', link, copy),
-          panelField('Expires', ...timeValue),
-          panelField('Access', access),
+          panelField(link, copy),
+          panelField(expiryLabel(timed ? fmtUntil(svc.expiresAt) : 'never'), chips),
+          panelField(access),
           panelActions(
-            panelButton('Done', 'ghost', () => closeSharePanel({ focus: true })),
-            panelButton('Stop sharing', 'danger', (button) => stopShare(id, button), 'stop'),
+            panelButton('Close', '', () => closeSharePanel({ focus: true })),
+            panelButton('Stop sharing', 'access-go', (button) => stopShare(id, button), 'stop'),
           ),
         );
         return body;
       }
 
       function sharePanelOf(row) {
-        return row.querySelector('.access-panel');
+        return row.querySelector('.access-panel:not(.is-closing)');
       }
 
       // Repaints an open panel for the share's current state. When a share
@@ -1989,10 +1934,24 @@
           toggle.setAttribute('aria-expanded', 'false');
           if (options && options.focus) toggle.focus({ preventScroll: true });
         }
-        sharePanelOf(row)?.remove();
+        const panel = sharePanelOf(row);
+        if (panel) {
+          panel.classList.add('is-closing');
+          panel.inert = true;
+          panel.removeAttribute('id');
+          settled(panel).then(() => panel.remove());
+        }
+        lightShare(row, serviceById(id));
       }
 
-      // The panel opens under its row, so no column ever changes width.
+      // Once a node's own animations have run. The timeout steps out of the frame
+      // that ends them: Safari ignores a scroll asked for inside one.
+      async function settled(node) {
+        await Promise.allSettled(node.getAnimations().map((animation) => animation.finished));
+        await new Promise((resolve) => setTimeout(resolve));
+      }
+
+      // The panel opens across the wall under its own row of openings.
       function openSharePanel(id) {
         const svc = serviceById(id);
         const row = shareRow(id);
@@ -2017,7 +1976,7 @@
         row.appendChild(panel);
         renderSharePanel(row, svc);
         panel.querySelector('[data-autofocus]')?.focus({ preventScroll: true });
-        panel.scrollIntoView({ block: 'nearest' });
+        settled(panel).then(() => { if (openShareId === id) panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
       }
 
       function toggleSharePanel(id) {
@@ -2025,52 +1984,44 @@
         else openSharePanel(id);
       }
 
-      function updateShareMeter(meter) {
-        const end = Date.parse(meter.dataset.expiresAt);
-        const span = end - Date.parse(meter.dataset.openedAt);
-        const left = Number.isFinite(span) && span > 0 ? Math.min(1, Math.max(0, (end - Date.now()) / span)) : 0;
-        meter.style.setProperty('--left', left.toFixed(4));
-        meter.classList.toggle('is-low', left < 0.15);
+      // One light for each service. Its colour is who may open the share and its
+      // height the time left. A share being set up shows the light it would give,
+      // at low power.
+      function lightShare(row, svc) {
+        if (!svc) return;
+        const line = row.firstElementChild;
+        const draft = !svc.enabled && shareDraft && shareDraft.id === svc.id ? shareDraft : null;
+        const left = svc.expiresAt ? (Date.parse(svc.expiresAt) - Date.now()) / 3600000 : null;
+        const level = window.Looks.light(svc.enabled ? left : draft ? draft.hours : .25).toFixed(3);
+        line.dataset.light = svc.enabled ? 'on' : draft ? 'draft' : 'off';
+        line.dataset.who = accessLabel(draft ? draft.authMode : svc.authMode);
+        if (line.style.getPropertyValue('--level') !== level) line.style.setProperty('--level', level);
       }
 
-      function buildShareRow(svc) {
-        const row = document.createElement('li');
-        row.className = 'access-row';
+      function buildShareRow(svc, spare, index) {
+        const row = spare || document.createElement('li');
+        if (!spare) {
+          row.className = 'access-row';
+          row.innerHTML = '<div class="access-line" style="--i:' + index + '"><button class="ap-opening access-toggle" type="button"></button></div>';
+        }
         row.dataset.serviceId = svc.id;
-        row.innerHTML =
-          '<div class="access-line">' +
-            '<div class="access-id"><span class="access-name"></span><span class="access-host"></span></div>' +
-            '<div class="access-facts">' +
-              '<span class="access-state"><span class="lamp off"></span><span data-share-state></span></span>' +
-              '<span class="access-who"></span>' +
-              '<span class="access-time"><span class="expiry" data-enabled="1"></span><span class="access-meter" aria-hidden="true"><i></i></span></span>' +
-            '</div>' +
-            '<div class="access-actions"></div>' +
-          '</div>';
-        // The whole line opens the panel; links and buttons keep their own job.
-        row.firstElementChild.addEventListener('click', (event) => {
+        delete row.dataset.spare;
+        row.removeAttribute('aria-hidden');
+        const line = row.firstElementChild;
+        line.insertAdjacentHTML('beforeend', '<span class="access-name ap-name"></span><span class="sr-only" data-share-state></span>' +
+          '<span class="access-terms"><span class="access-who"></span> <span class="expiry" data-enabled="0"></span></span>');
+        const toggle = line.firstElementChild;
+        toggle.disabled = false;
+        toggle.setAttribute('aria-expanded', String(openShareId === svc.id));
+        toggle.setAttribute('aria-controls', 'access-panel-' + svc.id);
+        toggle.onclick = () => toggleSharePanel(row.dataset.serviceId);
+        // The caption opens the panel too.
+        line.addEventListener('click', (event) => {
           if (event.target.closest('a, button')) return;
           if (String(window.getSelection ? window.getSelection() : '')) return;
           toggleSharePanel(row.dataset.serviceId);
         });
         return row;
-      }
-
-      function paintShareActions(row, svc) {
-        const id = svc.id;
-        const label = svc.name || svc.id;
-        const actions = row.querySelector('.access-actions');
-        const toggle = panelButton(svc.enabled ? 'Edit' : 'Share', 'access-toggle', () => toggleSharePanel(id));
-        toggle.setAttribute('aria-label', (svc.enabled ? 'Edit ' : 'Share ') + label);
-        toggle.setAttribute('aria-expanded', String(openShareId === id));
-        toggle.setAttribute('aria-controls', 'access-panel-' + id);
-        const buttons = [toggle];
-        if (svc.enabled) {
-          const stop = panelButton('Stop', 'danger', (button) => stopShare(id, button));
-          stop.setAttribute('aria-label', 'Stop sharing ' + label);
-          buttons.push(stop);
-        }
-        actions.replaceChildren(...buttons);
       }
 
       // Rows are keyed by service and repainted in place, so a refresh never
@@ -2079,43 +2030,31 @@
         const live = Boolean(svc.enabled);
         const key = [live, svc.name, svc.publicHost, svc.publicUrl, svc.authMode, svc.expiresAt, svc.openedAt].join('|');
         if (row.dataset.key === key) return;
+        const label = svc.name || svc.id;
         const state = live ? 'public' : 'private';
         const flipped = row.dataset.state !== state;
-        const previousExpiry = row.dataset.state === 'public' ? row.dataset.expiresAt : '';
         row.dataset.key = key;
         row.dataset.state = state;
-        row.dataset.expiresAt = svc.expiresAt || '';
-        row.classList.toggle('is-live', live);
-        row.querySelector('.access-name').textContent = svc.name || svc.id;
-        const host = row.querySelector('.access-host');
-        if (live) {
-          host.innerHTML = '<a href="' + escapeHtml(svc.publicUrl || '#') + '" target="_blank" rel="noreferrer">' + escapeHtml(svc.publicHost || '') + '</a>';
-        } else {
-          host.textContent = svc.publicHost || '';
-        }
-        row.querySelector('.access-state .lamp').className = 'lamp ' + (live ? 'status' : 'off');
-        fx.swapText(row.querySelector('[data-share-state]'), state);
-        fx.swapText(row.querySelector('.access-who'), live ? accessLabel(svc.authMode) : '');
-        const time = row.querySelector('.access-time');
-        const expiryNode = time.querySelector('.expiry');
-        const meter = time.querySelector('.access-meter');
-        // Hidden by visibility, not [hidden]: the cell keeps its grid column.
-        time.classList.toggle('is-idle', !live);
+        const line = row.firstElementChild;
+        line.title = svc.publicHost || '';
+        row.querySelector('.access-name').textContent = label;
+        row.querySelector('[data-share-state]').textContent = state;
+        row.querySelector('.access-toggle').setAttribute('aria-label', (live ? 'Edit ' : 'Share ') + label);
+        row.querySelector('.access-who').textContent = live ? accessLabel(svc.authMode) : '';
+        const expiryNode = row.querySelector('.expiry');
         expiryNode.dataset.expiresAt = live ? String(svc.expiresAt || '') : '';
         expiryNode.dataset.enabled = live ? '1' : '0';
         updateExpiryNode(expiryNode);
-        meter.hidden = !live || !svc.expiresAt;
-        meter.dataset.expiresAt = String(svc.expiresAt || '');
-        meter.dataset.openedAt = String(svc.openedAt || svc.updatedAt || '');
-        if (!meter.hidden) updateShareMeter(meter);
-        // More time on a live share flashes its countdown.
-        if (live && Date.parse(svc.expiresAt || '') > Date.parse(previousExpiry || '')) {
-          time.classList.remove('is-bumped');
-          void time.offsetWidth;
-          time.classList.add('is-bumped');
+        if (flipped) {
+          line.querySelector('.access-stop')?.remove();
+          if (live) {
+            const stop = panelButton('Stop', 'access-stop', (button) => stopShare(svc.id, button));
+            stop.setAttribute('aria-label', 'Stop sharing ' + label);
+            line.firstElementChild.after(stop);
+          }
         }
-        if (flipped || !row.querySelector('.access-actions').childElementCount) paintShareActions(row, svc);
         if (openShareId === svc.id) renderSharePanel(row, svc, { morph: flipped });
+        lightShare(row, svc);
       }
 
       function renderRows(allServices) {
@@ -2125,29 +2064,26 @@
         if (openShareId && !services.some((svc) => svc.id === openShareId)) openShareId = null;
         const ids = new Set(services.map((svc) => svc.id));
         const existing = new Map();
+        const spare = [];
         Array.from(rowsEl.children).forEach((node) => {
           if (node.dataset.serviceId && ids.has(node.dataset.serviceId)) existing.set(node.dataset.serviceId, node);
+          else if ('spare' in node.dataset && spare.length < services.length) spare.push(node);
           else node.remove();
         });
         if (!services.length) {
           const empty = document.createElement('li');
           empty.className = 'access-empty';
-          empty.textContent = 'No services.';
+          empty.textContent = 'No services';
           rowsEl.appendChild(empty);
-          document.getElementById('accessCount').textContent = '0 / 0';
           return;
         }
-        // Keep the configured order so rows stay put when toggled.
+        // Keep the configured order so openings stay put when toggled.
         services.forEach((svc, index) => {
-          const row = existing.get(svc.id) || buildShareRow(svc);
+          const row = existing.get(svc.id) || buildShareRow(svc, spare.shift(), index);
           paintShareRow(row, svc);
           if (rowsEl.children[index] !== row) rowsEl.insertBefore(row, rowsEl.children[index] || null);
         });
-        const empty = document.createElement('li');
-        empty.className = 'access-empty';
-        empty.dataset.shareEmpty = '';
-        rowsEl.appendChild(empty);
-        filterShares();
+        spare.forEach((node) => node.remove());
         tickExpiryCountdowns();
       }
 
@@ -2165,53 +2101,32 @@
           let node = agentAccessEl.querySelector('[data-agent-id="' + agent.id + '"]');
           if (!node) {
             node = document.createElement('div');
-            node.className = 'route agent-route';
+            node.className = 'ap-slot';
             node.dataset.agentId = agent.id;
-            node.innerHTML =
-              '<div class="route-main">' +
-                '<div class="eyebrow">Agent access</div>' +
-                '<div class="route-state"><span class="lamp" data-agent-lamp></span><span data-agent-name></span></div>' +
-                '<div class="meta-line" data-agent-meta></div>' +
-              '</div>' +
-              '<div class="route-controls"><div class="vpn-toggle">' +
-                '<span class="vpn-toggle-label" data-agent-label="off">Off</span>' +
-                '<button class="toggle-switch" type="button" role="switch" aria-checked="false"><span class="toggle-knob" aria-hidden="true"></span></button>' +
-                '<span class="vpn-toggle-label" data-agent-label="on">On</span>' +
-              '</div></div>';
-            const toggle = node.querySelector('.toggle-switch');
-            toggle.onclick = () => setAgentAccess(agent.id, !toggle.classList.contains('on'));
-            node.querySelectorAll('[data-agent-label]').forEach((label) => {
-              label.onclick = () => {
-                const on = label.dataset.agentLabel === 'on';
-                if (on !== toggle.classList.contains('on')) setAgentAccess(agent.id, on);
-              };
-            });
+            node.innerHTML = '<button class="ap-opening" type="button" role="switch" aria-checked="false"></button>' +
+              '<span class="ap-name"></span><span class="ap-state"></span><span class="ap-note"></span>';
+            const toggle = node.querySelector('.ap-opening');
+            toggle.onclick = () => setAgentAccess(agent.id, toggle.getAttribute('aria-checked') !== 'true');
             agentAccessEl.appendChild(node);
           }
-          const verified = agent.authMode === 'cloudflare-access';
-          node.querySelector('[data-agent-name]').textContent = agent.name || agent.id;
-          node.querySelector('[data-agent-lamp]').className = 'lamp ' + (!agent.enabled ? 'off' : verified ? 'status' : 'warning');
-          const meta = node.querySelector('[data-agent-meta]');
-          meta.innerHTML = '<span>' + escapeHtml(agent.publicHost || '') + '</span><span>' + (verified ? 'service token' : 'auth none') + '</span>';
-          if (agent.enabled) {
-            const expiry = fmtExpiry(agent.expiresAt, true);
-            const expiryNode = document.createElement('span');
-            expiryNode.className = 'expiry ' + expiry.state;
-            expiryNode.dataset.expiresAt = String(agent.expiresAt || '');
-            expiryNode.dataset.enabled = '1';
-            expiryNode.textContent = expiry.text;
-            meta.appendChild(expiryNode);
-          }
+          const label = agent.name || agent.id;
+          node.title = agent.publicHost || '';
+          node.dataset.who = accessLabel(agent.authMode);
+          node.querySelector('.ap-name').textContent = label;
+          node.querySelector('.ap-opening').setAttribute('aria-label', 'Agent access for ' + label);
           setAgentSwitch(node, agent.enabled);
-          node.querySelector('.toggle-switch').setAttribute('aria-label', 'Agent access for ' + (agent.name || agent.id));
+          // The service token and no expiry are the rule, so only an exception is written.
+          const note = node.querySelector('.ap-note');
+          const open = agent.enabled && agent.authMode !== 'cloudflare-access';
+          note.innerHTML = [open ? '<span data-tone="danger">no token needed</span>' : '',
+            agent.enabled && agent.expiresAt ? '<span class="expiry" data-enabled="1" data-expires-at="' + escapeHtml(agent.expiresAt) + '">' + escapeHtml(fmtExpiry(agent.expiresAt, true).short) + '</span>' : ''].filter(Boolean).join(', ');
         });
       }
 
       function setAgentSwitch(node, on) {
-        const toggle = node.querySelector('.toggle-switch');
-        toggle.classList.toggle('on', on);
-        toggle.setAttribute('aria-checked', String(on));
-        node.querySelectorAll('[data-agent-label]').forEach((label) => label.classList.toggle('active', (label.dataset.agentLabel === 'on') === on));
+        node.querySelector('.ap-opening').setAttribute('aria-checked', String(on));
+        node.dataset.light = on ? 'on' : 'off';
+        fx.swapText(node.querySelector('.ap-state'), on ? 'Agent on' : 'Agent off');
       }
 
       async function setAgentAccess(id, on) {
@@ -2219,10 +2134,10 @@
         const node = agentAccessEl.querySelector('[data-agent-id="' + id + '"]');
         if (!agent || !node || mutationInFlight > 0) return;
         if (!confirm(on ? 'Open ' + agent.publicHost + ' to its service token?' : 'Cut agent access on ' + agent.publicHost + '?')) return;
-        const toggle = node.querySelector('.toggle-switch');
         setAgentSwitch(node, on);
+        node.dataset.light = 'draft';
         const result = await runExposure({
-          btn: toggle,
+          btn: node.querySelector('.ap-opening'),
           busy: { text: (on ? 'Opening' : 'Closing') + ' agent access…', detail: agent.publicHost },
           request: () => on ? exposureClient.enable(id, { hours: null, authMode: 'cloudflare-access' }) : exposureClient.disable(id),
           done: () => ({ text: 'Agent access ' + (on ? 'on' : 'off'), detail: (agent.name || agent.id) + ' · ' + agent.publicHost }),
@@ -2231,38 +2146,31 @@
         if (!result) setAgentSwitch(node, agent.enabled);
       }
 
+      const AUDIT_VERBS = {
+        enable: 'Opened', update: 'Changed', disable: 'Closed', 'auto-expire': 'Expired', 'emergency-disable-all': 'Stopped all',
+        'site-deploy': 'Deployed', 'site-deploy-all': 'Deployed all sites', 'managed-job-run': 'Ran', 'managed-job-config': 'Changed job',
+        'transmission-vpn-set': 'Routed Transmission', 'secret-upsert': 'Saved secret', 'secret-delete': 'Deleted secret',
+      };
       function renderAudit(entries) {
-        auditMetaEl.textContent = entries ? String(entries.length) : 'Unavailable';
-        if (!entries) {
-          auditRowsEl.innerHTML = '<tr><td colspan="4" class="empty-state">Audit unavailable.</td></tr>';
-          return;
-        }
-        if (!entries.length) {
-          auditRowsEl.innerHTML = '<tr><td colspan="4" class="empty-state">Nothing yet.</td></tr>';
-          return;
-        }
-        auditRowsEl.innerHTML = entries.map((entry) => {
-          const parts = [];
-          if (entry.hours) parts.push(entry.hours + 'h');
-          if (entry.extendHours) parts.push('+' + entry.extendHours + 'h');
-          if (entry.expiryMode === 'until-disabled') parts.push('no expiry');
-          if (entry.authMode) parts.push(entry.authMode);
-          if (entry.mode) parts.push('mode ' + entry.mode);
-          if (entry.disabled != null) parts.push('disabled ' + entry.disabled);
-          // The mark flags a change that opened the public surface.
-          const actionClass = entry.action === 'enable'
-            ? 'action-enable'
-            : entry.action === 'emergency-disable-all'
-              ? 'action-emergency'
-              : 'action-routine';
-          return (
-            '<tr>' +
-              '<td class="audit-time">' + fmtDateTime(entry.ts) + '</td>' +
-              '<td class="audit-action ' + actionClass + '">' + escapeHtml(entry.action || '') + '</td>' +
-              '<td>' + escapeHtml(entry.serviceId || '') + '</td>' +
-              '<td class="audit-detail">' + escapeHtml(parts.join(' · ')) + '</td>' +
-            '</tr>'
-          );
+        auditMetaEl.textContent = entries ? String(entries.length) : 'unavailable';
+        const byId = new Map((dashboardState.services || []).map((service) => [service.id, service.name || service.id]));
+        auditRowsEl.innerHTML = (entries || []).map((entry) => {
+          const share = /^(enable|update|disable|auto-expire)$/.test(entry.action);
+          const whole = /-all$|^transmission/.test(entry.action || '');
+          const parts = [
+            entry.hours ? fmtShareHours(entry.hours) : '',
+            entry.extendHours ? '+' + fmtShareHours(entry.extendHours) : '',
+            entry.expiryMode === 'until-disabled' ? 'no expiry' : '',
+            entry.authMode ? accessLabel(entry.authMode) : '',
+            entry.mode ? { direct: 'direct', vpn: 'VPN' }[entry.mode] || entry.mode : '',
+            entry.disabled != null ? entry.disabled + ' closed' : '',
+          ].filter(Boolean);
+          const date = validDate(entry.ts);
+          return '<tr><td><time' + (date ? ' datetime="' + date.toISOString() + '" title="' + escapeHtml(fmtDateTime(entry.ts)) + '">' + escapeHtml(auditDay.format(date).replace('Sept', 'Sep')) : '>') + '</time></td>' +
+            // The mark is the light a change let out.
+            '<td' + (entry.action === 'enable' ? ' data-who="' + accessLabel(entry.authMode) + '"' : '') + '>' + escapeHtml(AUDIT_VERBS[entry.action] || String(entry.action || '').replace(/-/g, ' ')) +
+            (entry.serviceId && !whole ? ' <span>' + escapeHtml(share ? byId.get(entry.serviceId) || entry.serviceId : entry.serviceId) + '</span>' : '') + '</td>' +
+            '<td>' + escapeHtml(parts.join(', ')) + '</td></tr>';
         }).join('');
       }
 
@@ -3020,7 +2928,7 @@
           setBtnLoading(refreshAllBtn, true);
           if (!hasLoadedDashboard) {
             rowsEl.setAttribute('aria-busy', 'true');
-            rowsEl.innerHTML = skeletonShareRows(4);
+            rowsEl.innerHTML = skeletonShareRows(12);
             auditRowsEl.innerHTML = skeletonTableRows(4, 3);
           }
         }
@@ -3051,9 +2959,9 @@
           if (svcData.status === 'fulfilled') {
             dashboardState.services = svcData.value.services || [];
             renderRows(dashboardState.services);
-            if (!hasLoadedDashboard) fx.replay(rowsEl, 'is-revealing');
+            if (!hasLoadedDashboard) fx.arrive(rowsEl);
           } else if (!hasLoadedDashboard) {
-            rowsEl.innerHTML = '<li class="access-empty">Services unavailable.</li>';
+            exposureMetaEl.textContent = 'Services unavailable';
           }
           if (vpnData.status === 'fulfilled') {
             dashboardState.vpn = vpnData.value;
@@ -3117,8 +3025,6 @@
       }
 
       refreshAllBtn.onclick = () => { loadDashboard(); loadVitals(true); syncPlayback(true); void loadInventory(activePage, true); };
-      const exposureRefreshBtn = document.getElementById('exposureRefreshBtn');
-      if (exposureRefreshBtn) exposureRefreshBtn.onclick = () => loadDashboard();
       updatesRefreshBtn.onclick = () => checkRegistries();
       updatesSearchInputEl.addEventListener('input', () => {
         updatesUi.query = updatesSearchInputEl.value || '';
@@ -3300,15 +3206,7 @@
         }
       }
 
-      vpnSwitch.onclick = () => setTransmissionVpnMode(vpnSwitch.classList.contains('on') ? 'direct' : 'vpn');
-      vpnToggleLabels.forEach((label) => {
-        label.addEventListener('click', () => {
-          if (vpnSwitch.disabled) return;
-          const mode = label.dataset.vpnLabel === 'vpn' ? 'vpn' : 'direct';
-          if ((mode === 'vpn') === vpnSwitch.classList.contains('on')) return;
-          setTransmissionVpnMode(mode);
-        });
-      });
+      vpnSwitch.onclick = () => setTransmissionVpnMode(vpnSwitch.getAttribute('aria-checked') === 'true' ? 'direct' : 'vpn');
       if (travelDirectBtn) travelDirectBtn.onclick = () => setTransmissionVpnMode('direct');
       if (travelVpnBtn) travelVpnBtn.onclick = () => setTransmissionVpnMode('vpn');
 
@@ -3468,7 +3366,7 @@
                   const node = agentAccessEl.querySelector('[data-agent-id="' + service.id + '"]');
                   if (!node) return;
                   node.scrollIntoView({ block: 'center' });
-                  node.querySelector('.toggle-switch').focus({ preventScroll: true });
+                  node.querySelector('.ap-opening').focus({ preventScroll: true });
                 },
               });
               continue;
@@ -3480,9 +3378,6 @@
               keywords: [service.id, service.publicHost].join(' '),
               run: () => {
                 setActivePage('exposure');
-                sharesSearch.value = '';
-                shareView = 'all';
-                filterShares();
                 if (openShareId !== service.id) openSharePanel(service.id);
                 const row = shareRow(service.id);
                 if (row) row.scrollIntoView({ block: 'center' });
