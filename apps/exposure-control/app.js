@@ -2068,10 +2068,18 @@
       rowsEl.style.setProperty('--ease', window.Looks.easing());
       rowsEl.addEventListener('pointermove', (event) => { if (event.pointerType === 'mouse') openName(event.target.closest('.access-row')); });
       rowsEl.addEventListener('pointerleave', () => openName(null));
-      // Set again at once when the stage changes, or when it comes into view, but not
-      // when the wall itself grows.
-      const fitWall = () => { if (rowsEl.clientWidth && stageNow() !== wallStage) layWall(true); };
-      new ResizeObserver(fitWall).observe(rowsEl);
+      // Set again at once when the stage changes, or when it comes into view. That shows
+      // in the lines around the wall, which the wall itself never moves: the switches
+      // below it may take a second line.
+      const slotsEl = accessFootEl.firstElementChild;
+      const fitWall = () => {
+        if (!rowsEl.clientWidth) return;
+        rowsEl.style.setProperty('--slots', slotsEl.offsetHeight + 'px');
+        if (stageNow() !== wallStage) layWall(true);
+      };
+      const wallWatch = new ResizeObserver(fitWall);
+      wallWatch.observe(rowsEl.previousElementSibling);
+      wallWatch.observe(slotsEl);
       window.addEventListener('resize', fitWall);
 
       // Each agent host is one standing switch: on means reachable with its
