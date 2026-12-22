@@ -137,10 +137,10 @@ test('a strip says who may open a share, and is as full as the time it has left'
   assert.match(hour.until, /^Until (\w{3},? )?\d\d:\d\d$/);
   assert.deepEqual([24, 1.6, .98, .25, 40 / 3600, -1].map((left) => terms({ expiresAt: inHours(left) }).time), ['24h', '2h', '59m', '15m', '40s', '0s']);
 
-  // One that is being set up shows what it would be, and says that it is private.
-  assert.deepEqual(terms({ enabled: false, defaultExpiryHours: 2 }), { who: 'anyone', says: 'Private', until: '', time: '2h', till: '50.00%' });
+  // One that is being set up shows what it would be, and makes no claim.
+  assert.deepEqual(terms({ enabled: false, defaultExpiryHours: 2 }), { who: 'anyone', says: '', until: '', time: '2h', till: '50.00%' });
   Object.assign(context.draftFor({ id: 'reader' }), { hours: null, authMode: 'cloudflare-access' });
-  assert.deepEqual(terms({ enabled: false }), { who: 'login', says: 'Private', until: '', time: '', till: '100.00%' });
+  assert.deepEqual(terms({ enabled: false }), { who: 'login', says: '', until: '', time: '', till: '100.00%' });
   assert.equal(terms({ id: 'other', enabled: false, defaultExpiryHours: 5 }).time, '1h', 'a default the ruler lacks falls back to an hour');
 });
 
@@ -171,10 +171,10 @@ test('share rows keep their configured order and their nodes across refreshes', 
     isAgent: (service) => Boolean(service) && service.kind === 'agent',
     renderAgents() {},
     buildShareRow: (svc) => { const row = domNode('li'); row.dataset.serviceId = svc.id; return row; },
-    paintShareRow() {}, layWall() {}, escapeHtml: String,
+    paintShareRow() {}, layWall() {}, spellWord() {}, moveWall: (change) => change(), drawnWord: () => '<svg/>', escapeHtml: String,
     document: { createElement: domNode },
   });
-  vm.runInContext(between('      function renderRows(', '      // The wall is made of the widths of one typeface'), context);
+  vm.runInContext(between('      function renderRows(', '      // The words of the wall are drawn from their outlines'), context);
   const serviceOrder = () => rowsEl.children.map((row) => row.dataset.serviceId).filter(Boolean);
   const catalog = [
     { id: 'bento', name: 'BentoPDF', publicHost: 'share-bento.example.test', enabled: false },
@@ -183,7 +183,7 @@ test('share rows keep their configured order and their nodes across refreshes', 
     { id: 'actual', name: 'Actual Budget', kind: 'agent', enabled: true },
   ];
   context.wallWord('Retry', () => {});
-  assert.match(rowsEl.children[0].innerHTML, /<button [^>]*aria-label="Retry"/);
+  assert.match(rowsEl.children[0].innerHTML, /^<button [^>]*>Retry<\/button><svg/);
   context.renderRows(catalog);
   assert.deepEqual(serviceOrder(), ['bento', 'jellyfin', 'vaultwarden']);
   assert.equal(rowsEl.children.length, 3, 'the word that stood in for the names is gone');
@@ -198,7 +198,7 @@ test('share rows keep their configured order and their nodes across refreshes', 
   context.renderRows([]);
   context.renderRows([]);
   assert.equal(rowsEl.children.length, 1);
-  assert.match(rowsEl.children[0].innerHTML, /^<span [^>]*>No services<\/span>$/, 'a word with nothing to press');
+  assert.match(rowsEl.children[0].innerHTML, /^<span class="sr-only">No services<\/span><svg/, 'a word with nothing to press');
   context.renderRows(catalog);
   assert.deepEqual(rowsEl.children.map((row) => row.dataset.serviceId), ['bento', 'jellyfin', 'vaultwarden']);
 });

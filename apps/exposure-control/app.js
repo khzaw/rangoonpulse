@@ -214,6 +214,17 @@
         return 'overview';
       }
 
+      // WebKit holds a page to the part its address names, and takes back the first scroll
+      // that a script makes. A pixel down and up again is that scroll.
+      function letGo() {
+        if (window.scrollY) return;
+        const { style } = document.documentElement;
+        style.height = '200vh';
+        window.scrollTo(0, 1);
+        window.scrollTo(0, 0);
+        style.height = '';
+      }
+
       function setActivePage(page, options) {
         const requestedPage = String(page || '').replace(/^#/, '').trim().toLowerCase();
         const nextPage = normalizePage(page);
@@ -262,6 +273,7 @@
           if (document.readyState !== 'complete') window.addEventListener('load', () => setTimeout(land), { once: true });
         } else {
           window.scrollTo({ top: 0, behavior: 'auto' });
+          if (document.readyState !== 'complete') window.addEventListener('load', () => setTimeout(letGo), { once: true });
         }
         void loadInventory(nextPage);
       }
@@ -372,9 +384,9 @@
           if (fmtExpiry(svc.expiresAt, true).state === 'expired') expired.add(svc.id);
           const row = shareRow(svc.id);
           if (!row) continue;
-          const shown = row.querySelector('.wl-time').textContent;
+          const shown = row.querySelector('.wl-time').dataset.word;
           paintTerms(row, svc);
-          reset ||= row.querySelector('.wl-time').textContent !== shown;
+          reset ||= row.querySelector('.wl-time').dataset.word !== shown;
         }
         if (reset) layWall();
         agentAccessEl.querySelectorAll('.expiry[data-expires-at]').forEach(updateExpiryNode);
@@ -1679,15 +1691,15 @@
         return seconds < 60 ? seconds + 's' : minutes < 60 ? minutes + 'm' : Math.round(minutes / 60) + 'h';
       }
 
-      // What a strip says: who may open the share, until when, and the time left.
-      // One that is still being set up says what it would be.
+      // What a strip says: who may open the share, until when, and the time left. One
+      // that is still being set up has the time it would be open.
       function stripTerms(svc) {
         const draft = svc.enabled ? null : draftFor(svc);
         const { authMode, hours } = draft || svc;
         const left = draft ? hours : svc.expiresAt ? (Date.parse(svc.expiresAt) - Date.now()) / 3600000 : null;
         return {
           who: accessLabel(authMode),
-          says: draft ? 'Private' : authMode === 'cloudflare-access' ? 'Login' : 'Anyone',
+          says: draft ? '' : authMode === 'cloudflare-access' ? 'Login' : 'Anyone',
           until: !draft && svc.expiresAt ? 'Until ' + fmtUntil(svc.expiresAt) : '',
           time: left === null ? '' : draft ? fmtShareHours(hours) : shortLeft(svc.expiresAt),
           till: (window.Looks.reach(left) * 100).toFixed(2) + '%',
@@ -1701,14 +1713,7 @@
         row.dataset.who = terms.who;
         say('.wl-who', terms.says);
         say('.wl-until', terms.until);
-        row.querySelectorAll('.wl-time').forEach((node) => {
-          if (node.textContent.length === terms.time.length) { node.textContent = terms.time; return; }
-          // A longer or shorter time comes up anew once the name has made room.
-          const next = node.cloneNode();
-          next.textContent = terms.time;
-          if (node.textContent) next.style.setProperty('--late', '110ms');
-          node.replaceWith(next);
-        });
+        spellWord(row, 'time', terms.time);
         row.style.setProperty('--till', terms.till);
       }
 
@@ -1733,12 +1738,11 @@
         };
         const pick = (change) => { Object.assign(draft, change); show(); layWall(); };
         return {
-          actions: [panelButton('Cancel', '', () => closeSharePanel({ focus: true }), 'close')],
           hours: draft.hours,
           pickHours: (hours) => pick({ hours }),
           authMode: draft.authMode,
           pickAccess: (authMode) => pick({ authMode }),
-          last: go,
+          last: [panelButton('Cancel', '', () => closeSharePanel({ focus: true }), 'close'), go],
           show,
         };
       }
@@ -1766,7 +1770,7 @@
           pickHours: (hours) => editShare(id, { hours }),
           authMode: svc.authMode === 'cloudflare-access' ? 'cloudflare-access' : 'none',
           pickAccess: (authMode) => editShare(id, { authMode }),
-          last: link,
+          last: [link],
         };
       }
 
@@ -1779,42 +1783,55 @@
         return lastFocus.row === row && (!active || active === document.body || row.contains(active));
       }
 
-      // A public name has a strip of its own, and so has one whose terms are being
-      // set: who may open it above the name, the ruler and the choices below. Over
-      // it lies a lit copy, cut off where the time runs out.
+      // A public name has a strip across the page, and so has one whose terms are being
+      // set: beside or below the name who may open it, then the ruler and the choices.
+      // Over it lies a lit copy, cut off where the time runs out.
       function dressStrip(row, svc) {
         const live = Boolean(svc.enabled);
         const open = openShareId === svc.id;
         const morph = row.classList.contains('is-draft') && row.classList.contains('is-strip') && live;
+        const word = '<i></i>' + drawnWord('name') + drawnWord('time');
+        row.dataset.who = stripTerms(svc).who; // before there is anything to colour
         row.classList.remove('is-shutting');
         row.classList.toggle('is-draft', !live);
+        row.classList.toggle('is-live', live);
         row.classList.toggle('is-open', open);
         if (!row.classList.contains('is-strip')) {
           row.querySelectorAll('.wl-part').forEach((part) => part.remove());
-          row.insertAdjacentHTML('beforeend', '<div class="wl-part wl-head"></div><div class="wl-part wl-below" id="access-panel-' + escapeHtml(svc.id) + '" role="region"></div><div class="wl-part wl-lit" aria-hidden="true" inert></div>');
+          row.insertAdjacentHTML('beforeend', '<div class="wl-part wl-head"></div><div class="wl-part wl-below" id="access-panel-' + escapeHtml(svc.id) + '" role="region"></div><div class="wl-part wl-lit" aria-hidden="true" inert>' + word + '</div>');
           row.classList.add('is-strip');
+          for (const kind of ['name', 'time']) row.querySelector('.wl-lit > .wl-' + kind + ' path').setAttribute('d', row.querySelector('.wl-' + kind + ' path').getAttribute('d') || '');
         }
         const focused = holdsFocus(row);
-        const [head, below, lit] = row.querySelectorAll('.wl-part');
+        const [head, below, former] = row.querySelectorAll('.wl-part');
         const parts = live ? manageParts(row, svc) : composeParts(row, svc);
-        const says = document.createElement('p');
-        says.innerHTML = '<b class="wl-who"></b><span class="wl-until"></span>';
-        const actions = document.createElement('div');
-        actions.append(...parts.actions);
-        head.replaceChildren(says, actions);
-        below.hidden = !open;
+        // Once it is public the strip fills anew, in its own colour. Where its facts get
+        // a line to themselves, the ruler slides down off that line.
+        const lit = morph ? former.cloneNode(true) : former;
+        if (morph) former.replaceWith(lit);
+        const placeHead = () => { head.hidden = !live; };
+        if (morph) window.Fx.slide([below], placeHead); else placeHead();
+        if (live) {
+          const says = document.createElement('p');
+          says.innerHTML = '<b class="wl-who"></b><span class="wl-until"></span>';
+          const actions = document.createElement('div');
+          actions.append(...parts.actions);
+          head.replaceChildren(says, actions);
+        }
+        below.inert = !open;
         below.setAttribute('aria-label', (live ? 'Edit ' : 'Share ') + (svc.name || svc.id));
         if (open) {
           const choice = document.createElement('div');
           choice.className = 'wl-choice';
-          choice.append(choices('wl-access', 'Access', ACCESS_CHOICES, parts.authMode, parts.pickAccess, 'access'), parts.last);
+          const last = document.createElement('div');
+          last.append(...parts.last);
+          choice.append(choices('wl-access', 'Access', ACCESS_CHOICES, parts.authMode, parts.pickAccess, 'access'), last);
           below.replaceChildren(choices('wl-ruler', live ? 'Expire in' : 'Expires', SHARE_HOURS.map((hours) => [hours, fmtShareHours(hours)]), parts.hours, parts.pickHours, 'hours'), choice);
         }
-        lit.replaceChildren(...[...row.querySelectorAll(':scope > .wl-word'), head, below].map((node) => {
-          const copy = node.cloneNode(true);
-          copy.removeAttribute('id');
+        lit.querySelectorAll(':scope > :is(.wl-head, .wl-ruler)').forEach((copy) => copy.remove());
+        lit.append(...[head, below.firstChild].filter((part) => part && !part.hidden).map((part) => {
+          const copy = part.cloneNode(true);
           copy.classList.remove('wl-part');
-          copy.querySelector('.wl-choice')?.remove();
           return copy;
         }));
         if (parts.show) parts.show(); else paintTerms(row, svc);
@@ -1822,36 +1839,60 @@
         if (target) row.querySelector(':scope > .wl-part [data-focus-key="' + target + '"]')?.focus({ preventScroll: true });
       }
 
-      // Back into the wall. The strip covers its line until the wall has closed.
+      // Back to a plain line. What the strip had stays until the lines below cover it.
       function undressStrip(row) {
         if (!row.classList.contains('is-strip')) return;
         const toggle = row.querySelector('.access-toggle');
         toggle.setAttribute('aria-expanded', 'false');
         if (holdsFocus(row)) toggle.focus({ preventScroll: true });
-        row.classList.remove('is-strip', 'is-open');
+        row.classList.remove('is-strip', 'is-open', 'is-live');
         row.classList.add('is-shutting');
         row.querySelectorAll('.wl-part').forEach((part) => { part.inert = true; part.removeAttribute('id'); });
-        settled(row).then(() => {
-          if (!row.classList.contains('is-shutting')) return;
-          row.classList.remove('is-shutting', 'is-draft');
-          row.querySelectorAll('.wl-part').forEach((part) => part.remove());
-          row.querySelector('.wl-time').textContent = '';
+      }
+
+      // A line opens and closes in one movement: what stands below slides away and
+      // uncovers it, or slides back over it. Nothing is set or measured on the way.
+      let wallMove = 0;
+      async function moveWall(change) {
+        const move = wallMove += 1;
+        const rows = Array.from(rowsEl.children);
+        const shows = rowsEl.clientWidth && !rowsEl.classList.contains('is-unset');
+        await window.Fx.slide(shows ? [rowsEl.previousElementSibling, ...rows, accessFootEl] : [], () => {
+          change();
+          if (!shows) return;
+          // A page that has become too short for where it stood scrolls back in the same movement.
+          const end = document.documentElement.scrollHeight - window.innerHeight;
+          if (window.scrollY > end) window.scrollTo(0, Math.max(0, end));
         });
+        await Promise.all(rows.filter((row) => row.classList.contains('is-shutting')).map(settled));
+        if (move !== wallMove) return;
+        for (const row of rowsEl.children) {
+          if (row.classList.contains('is-shutting')) {
+            row.classList.remove('is-shutting', 'is-draft');
+            row.querySelectorAll('.wl-part').forEach((part) => part.remove());
+            spellWord(row, 'time', '');
+          } else if (row.classList.contains('is-strip') && !row.classList.contains('is-open')) {
+            row.querySelectorAll('.wl-below, .wl-lit > .wl-ruler').forEach((part) => part.replaceChildren());
+          }
+        }
       }
 
       function closeSharePanel(options) {
         const id = openShareId;
-        openShareId = null;
         if (!id) return;
-        if (shareDraft && shareDraft.id === id) shareDraft = null;
-        const row = shareRow(id);
-        const svc = serviceById(id);
-        if (!row || !svc) return;
-        const toggle = row.querySelector('.access-toggle');
-        toggle.setAttribute('aria-expanded', 'false');
-        if (options && options.focus) toggle.focus({ preventScroll: true });
-        if (svc.enabled) dressStrip(row, svc); else undressStrip(row);
-        if (!options || !options.next) layWall();
+        const close = () => {
+          openShareId = null;
+          if (shareDraft && shareDraft.id === id) shareDraft = null;
+          const row = shareRow(id);
+          const svc = serviceById(id);
+          if (!row || !svc) return;
+          const toggle = row.querySelector('.access-toggle');
+          toggle.setAttribute('aria-expanded', 'false');
+          if (options && options.focus) toggle.focus({ preventScroll: true });
+          if (svc.enabled) dressStrip(row, svc); else undressStrip(row);
+        };
+        if (options && options.next) close();
+        else moveWall(() => { close(); layWall(); });
       }
 
       const scrollMotion = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
@@ -1868,14 +1909,16 @@
         const svc = serviceById(id);
         const row = shareRow(id);
         if (!svc || !row) return;
-        if (openShareId) closeSharePanel({ next: true });
-        openShareId = id;
-        const toggle = row.querySelector('.access-toggle');
-        toggle.setAttribute('aria-expanded', 'true');
-        toggle.focus({ preventScroll: true });
-        dressStrip(row, svc);
-        layWall();
-        settled(row).then(() => { if (openShareId === id) row.scrollIntoView({ block: 'nearest', behavior: scrollMotion() }); });
+        moveWall(() => {
+          if (openShareId) closeSharePanel({ next: true });
+          openShareId = id;
+          const toggle = row.querySelector('.access-toggle');
+          toggle.setAttribute('aria-expanded', 'true');
+          toggle.focus({ preventScroll: true });
+          dressStrip(row, svc);
+          layWall();
+          row.scrollIntoView({ block: 'nearest' });
+        });
       }
 
       function toggleSharePanel(id) {
@@ -1887,7 +1930,7 @@
         const row = document.createElement('li');
         row.className = 'access-row';
         row.dataset.serviceId = svc.id;
-        row.innerHTML = '<span class="sr-only" data-share-state></span><button class="access-toggle" type="button"></button><span class="wl-word wl-name" aria-hidden="true"></span><span class="wl-word wl-time" aria-hidden="true"></span>';
+        row.innerHTML = '<span class="sr-only" data-share-state></span><button class="access-toggle" type="button"></button>' + drawnWord('name') + drawnWord('time');
         const toggle = row.querySelector('.access-toggle');
         toggle.setAttribute('aria-expanded', String(openShareId === svc.id));
         toggle.setAttribute('aria-controls', 'access-panel-' + svc.id);
@@ -1897,7 +1940,6 @@
           event.stopPropagation();
           closeSharePanel({ focus: true });
         });
-        row.addEventListener('animationend', (event) => { if (event.animationName === 'wlOpen') row.classList.remove('is-rehung'); });
         return row;
       }
 
@@ -1908,12 +1950,12 @@
         const key = [live, svc.name, svc.publicHost, svc.publicUrl, svc.authMode, svc.expiresAt, svc.openedAt].join('|');
         if (row.dataset.key === key) return;
         const label = svc.name || svc.id;
-        // A share that has ended goes back into the wall, whoever ended it.
+        // A share that has ended goes back to a plain line, whoever ended it.
         if (!live && row.dataset.state === 'public' && openShareId === svc.id) openShareId = null;
         row.dataset.key = key;
         row.dataset.state = live ? 'public' : 'private';
         row.title = svc.publicHost || '';
-        row.querySelectorAll('.wl-name').forEach((node) => { node.textContent = label; });
+        spellWord(row, 'name', label);
         row.querySelector('[data-share-state]').textContent = row.dataset.state;
         row.querySelector('.access-toggle').setAttribute('aria-label', (live ? 'Edit ' : 'Share ') + label);
         if (live || openShareId === svc.id) dressStrip(row, svc); else undressStrip(row);
@@ -1931,126 +1973,117 @@
           else node.remove();
         });
         if (!services.length) { wallWord('No services'); return; }
-        // Rows keep the configured order, whatever stands where on the wall.
-        services.forEach((svc, index) => {
-          const row = existing.get(svc.id) || buildShareRow(svc);
-          paintShareRow(row, svc);
-          if (rowsEl.children[index] !== row) rowsEl.insertBefore(row, rowsEl.children[index] || null);
+        // Rows keep the configured order, whatever is public.
+        moveWall(() => {
+          services.forEach((svc, index) => {
+            const row = existing.get(svc.id) || buildShareRow(svc);
+            paintShareRow(row, svc);
+            if (rowsEl.children[index] !== row) rowsEl.insertBefore(row, rowsEl.children[index] || null);
+          });
+          layWall();
         });
-        layWall();
       }
 
-      // One word set in place of the names, and perhaps something to press.
+      // One word in place of the names, and perhaps something to press.
       function wallWord(text, onClick) {
         const row = document.createElement('li');
         row.className = 'access-row';
-        row.innerHTML = (onClick ? '<button class="access-toggle" type="button" aria-label="' + escapeHtml(text) + '"></button>' : '') + '<span class="wl-word wl-name"' + (onClick ? ' aria-hidden="true"' : '') + '>' + escapeHtml(text) + '</span>';
+        row.innerHTML = (onClick ? '<button class="access-toggle" type="button">' + escapeHtml(text) + '</button>' : '<span class="sr-only">' + escapeHtml(text) + '</span>') + drawnWord('name');
         if (onClick) row.firstChild.onclick = onClick;
         rowsEl.replaceChildren(row);
+        spellWord(row, 'name', text);
         layWall();
       }
 
-      // The wall is made of the widths of one typeface, so it waits for that face,
-      // though not for long, and is set again if the face comes in later.
-      let wallFace = null;
-      const wallInks = new Map();
-      const wallGauge = document.createElement('canvas').getContext('2d');
-      function inkOf(text) {
-        const word = text.toUpperCase();
-        if (!wallInks.has(word)) {
-          wallInks.set(word, window.Looks.ink(word, ['ultra-condensed', 'normal', 'ultra-expanded'].map((width) => {
-            wallGauge.font = '500 ' + width + ' 100px "Science Gothic", sans-serif';
-            return wallGauge.measureText(word).width / 100;
-          })));
-        }
-        return wallInks.get(word);
+      // The words of the wall are drawn from their outlines, so that they open and close
+      // smoothly. A strip shows each of its words twice.
+      function drawnWord(kind) {
+        return '<span class="wl-word wl-' + kind + '" aria-hidden="true"><svg><path/></svg></span>';
+      }
+      const wallType = window.Fx.follow((word, [setting, size]) => {
+        const kind = word.classList.contains('wl-time') ? 'time' : 'name';
+        const path = window.Looks.word(word.dataset.word || '', setting, size, kind === 'time');
+        word.parentNode?.querySelectorAll('.wl-' + kind + ' path').forEach((node) => node.setAttribute('d', path));
+      });
+      function spellWord(row, kind, text) {
+        const word = row.querySelector('.wl-' + kind);
+        if ((word.dataset.word || '') === text) return;
+        // Another time comes up from closed. A minute less is only a change of figures.
+        word.toggleAttribute('data-new', !word.dataset.word || word.dataset.word.length !== text.length);
+        word.dataset.word = text;
+        wallType.redraw(word);
       }
 
-      // Every row is a full-width band at its own height, and its words move inside
-      // it, so a strip opens up and down where its name stood.
-      let wallPlaces = new Map();
+      let wallPlan = null;
       let wallStage = '';
       const stageNow = () => rowsEl.clientWidth + ' by ' + getComputedStyle(rowsEl).minHeight;
       function layWall(still) {
         const rows = Array.from(rowsEl.children);
-        const width = rowsEl.clientWidth;
+        const stage = stageNow();
+        const same = stage === wallStage;
         wallStage = '';
-        if (!width || !rows.length) return;
-        if (!wallFace) {
-          wallFace = Promise.race([document.fonts.load('500 100px "Science Gothic"'), new Promise((resolve) => setTimeout(resolve, 2500))]).catch(() => {}).then(() => {
-            wallFace.ready = true;
-            layWall(true);
-          });
-          document.fonts.addEventListener('loadingdone', () => { wallInks.clear(); layWall(true); });
-        }
-        if (!wallFace.ready) return;
-        wallStage = stageNow();
-        const fresh = rowsEl.classList.contains('is-unset');
-        if (still || fresh) rowsEl.classList.add('is-still');
-        const { left, right } = rowsEl.getBoundingClientRect();
-        rowsEl.style.setProperty('--left', left + 'px');
-        rowsEl.style.setProperty('--right', document.documentElement.clientWidth - right + 'px');
+        if (!rowsEl.clientWidth || !rows.length) return;
+        wallStage = stage;
+        const bar = getComputedStyle(rowsEl.previousElementSibling);
+        const style = getComputedStyle(rowsEl);
+        const [least, facts, under] = ['--least', '--facts', '--under'].map((name) => parseFloat(style.getPropertyValue(name)));
         const names = rows.map((row) => {
-          const name = { ...inkOf(row.querySelector('.wl-name').textContent) };
-          if (!row.classList.contains('is-strip')) return name;
-          const [head, below] = row.querySelectorAll('.wl-part');
-          const time = row.querySelector('.wl-time').textContent;
-          const foot = parseFloat(getComputedStyle(row).getPropertyValue('--under'));
-          // Sized for any figures, so the name holds still while they count down.
-          name.strip = { above: head.offsetHeight, below: foot + below.offsetHeight, foot, time: time ? inkOf(time.replace(/\d/g, '0')) : null };
-          return name;
+          const strip = row.classList.contains('is-strip');
+          return {
+            text: row.querySelector('.wl-name').dataset.word,
+            strip,
+            live: strip && row.classList.contains('is-live'),
+            // Sized for any figures, so the name holds still while they count down.
+            time: strip ? (row.querySelector('.wl-time').dataset.word || '').replace(/\d/g, '0') : '',
+          };
         });
-        const stage = getComputedStyle(rowsEl);
-        const layout = window.Looks.typeWall(names, { width, height: parseFloat(stage.minHeight), floor: parseFloat(stage.getPropertyValue('--floor')) });
-        const before = wallPlaces;
-        wallPlaces = new Map(rows.map((row, index) => [row, layout.places[index]]));
-        wideRow = null;
-        rowsEl.style.setProperty('--pace', '700ms');
-        rowsEl.style.height = Math.ceil(layout.height) + 'px';
-        const moves = still || fresh ? [] : rows.filter((row) => before.get(row)?.box && wallPlaces.get(row).box)
-          .map((row) => ({ row, from: before.get(row).box, to: wallPlaces.get(row).box }));
-        const far = new Set([...window.Looks.crossing(moves)].map(({ row }) => row));
+        // While a strip is open the letters keep their size, and nothing moves under the hand.
+        wallPlan = window.Looks.nameWall(names, {
+          width: rowsEl.clientWidth - parseFloat(bar.paddingLeft) - parseFloat(bar.paddingRight), height: parseFloat(style.minHeight),
+          least, facts, under, room: same && openShareId && wallPlan ? wallPlan.room : 0,
+        });
+        rowsEl.style.setProperty('--pitch', wallPlan.pitch.toFixed(2) + 'px');
+        rowsEl.style.setProperty('--slot', wallPlan.slot.toFixed(2) + 'px');
+        rowsEl.classList.toggle('is-long', wallPlan.long);
+        rowsEl.classList.toggle('is-beside', wallPlan.beside);
+        const fresh = rowsEl.classList.contains('is-unset');
+        rowsEl.classList.remove('is-unset');
+        if (fresh) fx.arrive(rowsEl);
+        setWall(fresh ? 'fresh' : still ? 'still' : '');
+      }
+
+      // On a long line the name under the pointer opens, and a little of it goes to the
+      // names around it. Only a moving pointer counts, not a line that arrives under it.
+      const LEAN = [1, .28, .08];
+      let pointed = null;
+      function setWall(how) {
+        const rows = Array.from(rowsEl.children);
+        const middle = wallPlan.long && pointed && !pointed.classList.contains('is-strip') ? rows.indexOf(pointed) : -1;
         rows.forEach((row, index) => {
-          const place = layout.places[index];
-          row.style.setProperty('--bend', window.Looks.easing(place.size / (before.get(row)?.size || place.size)));
-          if (far.has(row) && row.classList.contains('is-rehung')) { row.classList.remove('is-rehung'); void row.offsetWidth; }
-          if (far.has(row) || still) row.classList.toggle('is-rehung', far.has(row));
-          setPlace(row, place);
-          if (place.strip) row.style.setProperty('--body', place.height - names[index].strip.below + names[index].strip.foot + 'px');
+          const { setting, open, time, size } = wallPlan.places[index];
+          const strip = open === undefined;
+          const to = strip || middle < 0 ? setting : setting + (open - setting) * (LEAN[Math.abs(index - middle)] || 0);
+          const name = row.querySelector('.wl-name');
+          const last = Number(name.dataset.setting || 0);
+          name.dataset.setting = to;
+          row.style.setProperty('--i', index);
+          if (how === 'fresh') wallType.set(name, [to, size], { from: [50, size], wait: 40 + index * 45, pull: 6 });
+          else if (how === 'still') wallType.set(name, [to, size], { from: [to, size] });
+          else wallType.set(name, [to, size], { pull: strip ? 11 : to > last ? 15 : 7 });
+          const clock = row.querySelector('.wl-time');
+          if (!strip || !clock.dataset.word) return;
+          wallType.set(clock, [time, size], how ? { from: [how === 'fresh' ? 50 : time, size], wait: how === 'fresh' ? 240 + index * 45 : 0, pull: 6 }
+            : clock.hasAttribute('data-new') ? { from: [50, size], pull: 11 } : { pull: 11 });
+          clock.removeAttribute('data-new');
         });
-        if (still || fresh) {
-          void rowsEl.offsetWidth;
-          rowsEl.classList.remove('is-still', 'is-unset');
-          if (fresh) fx.arrive(rowsEl);
-        }
       }
-
-      function setPlace(row, place) {
-        const values = { l: place.left, w: place.width, x: place.x, from: place.from, hang: place.hang, t: place.top, h: place.height, y: place.y, fs: place.size };
-        for (const [name, value] of Object.entries(values)) if (value !== undefined) row.style.setProperty('--' + name, value.toFixed(2) + 'px');
-        row.style.setProperty('--st', place.setting.toFixed(2) + '%');
-        if (place.row !== undefined) row.style.setProperty('--i', place.row);
+      function pointAt(row) {
+        if (row === pointed || !wallPlan) return;
+        pointed = row;
+        setWall();
       }
-
-      // Under the pointer a name opens up and the rest of its line makes room. Only
-      // a moving pointer counts, not a name that arrives under a still one.
-      let wideRow = null;
-      function openName(row) {
-        if (row === wideRow) return;
-        const lines = new Set([wideRow, row].map((name) => wallPlaces.get(name)?.line).filter(Boolean));
-        wideRow = row;
-        rowsEl.style.setProperty('--pace', '380ms');
-        for (const line of lines) {
-          const names = Array.from(rowsEl.children).filter((name) => wallPlaces.get(name)?.line === line);
-          window.Looks.setLine(line, rowsEl.clientWidth, names.indexOf(row)).forEach((place, index) => {
-            names[index].style.setProperty('--bend', 'var(--ease)');
-            setPlace(names[index], place);
-          });
-        }
-      }
-      rowsEl.style.setProperty('--ease', window.Looks.easing());
-      rowsEl.addEventListener('pointermove', (event) => { if (event.pointerType === 'mouse') openName(event.target.closest('.access-row')); });
-      rowsEl.addEventListener('pointerleave', () => openName(null));
+      rowsEl.addEventListener('pointermove', (event) => { if (event.pointerType === 'mouse') pointAt(event.target.closest('.access-row')); });
+      rowsEl.addEventListener('pointerleave', () => pointAt(null));
       // Set again at once when the stage changes, or when it comes into view. That shows
       // in the lines around the wall, which the wall itself never moves: the switches
       // below it may take a second line.
@@ -3429,8 +3462,6 @@
               run: () => {
                 setActivePage('exposure');
                 if (openShareId !== service.id) openSharePanel(service.id);
-                const row = shareRow(service.id);
-                if (row) row.scrollIntoView({ block: 'center' });
               },
             });
           }

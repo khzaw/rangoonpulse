@@ -1,19 +1,24 @@
 #!/usr/bin/env python3
-"""Build Panel Sans, the control panel's own cut of Geist, and the numerals of its clock.
+"""Build the control panel's own type: Panel Sans, and the outlines it draws as shapes.
 
-    uv run --no-project --with fonttools==4.69.1 --with brotli==1.2.1 python scripts/build_panel_sans.py
+    uv run --no-project --with fonttools==4.69.1 --with brotli==1.2.1 --with uharfbuzz==0.57.0 python scripts/build_panel_type.py
 
 Panel Sans is Geist with a straight l, a t of two plain bars and a 1 without a
 foot, kept to Latin and to the weights the panel sets. This writes the font and
-the NUMERALS table in looks.js. Geist is under the SIL Open Font License 1.1,
-which stays in the name table of the font.
+two tables in looks.js: NUMERALS, the strokes of Overview's clock, and LETTERS,
+the capitals and figures of the wall in Public access, which come from Science
+Gothic at its half, normal and double width. Both typefaces are under the SIL
+Open Font License 1.1.
 """
 
 import io
+import itertools
 import pathlib
 import re
+import string
 import urllib.request
 
+import uharfbuzz
 from fontTools import subset
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
@@ -21,11 +26,18 @@ from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables.TupleVariation import TupleVariation
 from fontTools.varLib import instancer
 
-GEIST = "https://raw.githubusercontent.com/google/fonts/87a44ad3d4535f7b3a5a715a08e8944f144afd06/ofl/geist/Geist%5Bwght%5D.ttf"
+FONTS = "https://raw.githubusercontent.com/google/fonts/87a44ad3d4535f7b3a5a715a08e8944f144afd06/ofl/"
+GEIST = FONTS + "geist/Geist%5Bwght%5D.ttf"
+SCIENCE_GOTHIC = FONTS + "sciencegothic/ScienceGothic%5BCTRS%2Cslnt%2Cwdth%2Cwght%5D.ttf"
 APP = pathlib.Path(__file__).resolve().parent.parent / "apps" / "exposure-control"
 LIGHT, HEAVY = 400, 600
 CLOCK_WEIGHT = 500
 CLOCK_TOP = 726
+WALL_WEIGHT = 650
+WALL_WIDTHS = (50, 100, 200)
+WALL_CHARACTERS = string.ascii_uppercase + string.digits + "&'+-./"
+WALL_CAPITAL = 700  # height, in thousandths of an em
+WALL_KERN = 20  # the least worth keeping, in the same
 FEATURES = ["kern", "mark", "ccmp", "locl", "calt", "case"]
 CHARACTERS = [*range(0x20, 0x7F), *range(0xA0, 0x180), *map(ord, "–—‘’“”•…€←↑→↓−×")]
 
@@ -141,18 +153,90 @@ def numerals(source):
     return "\n".join(rows)
 
 
+def letters(source):
+    """Each character's advance and outline at the three widths, which are straight lines apart.
+
+    A row is the advance, then the contours. A point is its x at each width and its
+    y, down from the middle of a capital, once if it is the same at all of them. A
+    point the curve only bends towards is marked. The last row lists the pairs that
+    stand closer together, or further apart.
+    """
+    fonts = [
+        instancer.instantiateVariableFont(TTFont(io.BytesIO(source)), {"wght": WALL_WEIGHT, "wdth": width, "CTRS": 0, "slnt": 0})
+        for width in WALL_WIDTHS
+    ]
+    unit = 1000 / fonts[0]["head"].unitsPerEm
+    names = fonts[0].getBestCmap()
+
+    def numbers(values):
+        return " ".join(str(round(value)) for value in values)
+
+    rows = []
+    for character in WALL_CHARACTERS + " ":
+        name = names[ord(character)]
+        drawn = [font["glyf"][name].getCoordinates(font["glyf"]) for font in fonts]
+        _, ends, flags = drawn[0]
+        contours, start = [], 0
+        for end in ends:
+            order = list(range(start, end + 1))
+            first = next(index for index in order if flags[index] & 1)
+            points = []
+            for index in order[first - start:] + order[:first - start]:
+                x = [coordinates[index][0] * unit for coordinates, _, _ in drawn]
+                y = [round(WALL_CAPITAL / 2 - coordinates[index][1] * unit) for coordinates, _, _ in drawn]
+                point = numbers([*x, *(y if len(set(y)) > 1 else y[:1])])
+                # Curves that begin and end on one point are left out.
+                run = next((back for back, other in enumerate(reversed(points)) if other.lstrip("~") != point), len(points))
+                if flags[index] & 1 and point in points[len(points) - run:]:
+                    del points[points.index(point, len(points) - run) + 1:]
+                else:
+                    points.append(point if flags[index] & 1 else "~" + point)
+            contours.append(",".join(points))
+            start = end + 1
+        advance = numbers(font["hmtx"][name][0] * unit for font in fonts)
+        rows.append(f"    {character!r}: '{'/'.join([advance, *contours])}'," if character != "'" else f"    \"'\": '{'/'.join([advance, *contours])}',")
+
+    shapers = []
+    for font in fonts:
+        file = io.BytesIO()
+        font.save(file)
+        shapers.append(uharfbuzz.Font(uharfbuzz.Face(file.getvalue())))
+
+    def advance(shaper, text, kern):
+        line = uharfbuzz.Buffer()
+        line.add_str(text)
+        line.guess_segment_properties()
+        uharfbuzz.shape(shaper, line, {"kern": kern})
+        return sum(position.x_advance for position in line.glyph_positions)
+
+    kerns = []
+    for pair in map("".join, itertools.product(string.ascii_uppercase + string.digits, repeat=2)):
+        moves = [(advance(shaper, pair, True) - advance(shaper, pair, False)) * unit for shaper in shapers]
+        if max(map(abs, moves)) >= WALL_KERN:
+            kerns.append(f"{pair} {numbers(moves)}")
+    rows.append(f"    kerns: '{','.join(kerns)}',")
+    return "\n".join(rows)
+
+
+def fetch(url):
+    with urllib.request.urlopen(url, timeout=60) as response:
+        return response.read()
+
+
 def main():
-    with urllib.request.urlopen(GEIST, timeout=30) as response:
-        source = response.read()
+    geist = fetch(GEIST)
     font = APP / "panel-sans.woff2"
-    panel_sans(source).save(font)
+    panel_sans(geist).save(font)
+    print(f"{font.name}: {font.stat().st_size} bytes")
     looks = APP / "looks.js"
-    table = f"const NUMERALS = {{\n{numerals(source)}\n  }};"
-    text, found = re.subn(r"const NUMERALS = \{.*?\n  \};", lambda _: table, looks.read_text(), flags=re.DOTALL)
-    if found != 1:
-        raise SystemExit("looks.js has no NUMERALS table")
+    text = looks.read_text()
+    for name, rows in (("NUMERALS", numerals(geist)), ("LETTERS", letters(fetch(SCIENCE_GOTHIC)))):
+        table = f"const {name} = {{\n{rows}\n  }};"
+        text, found = re.subn(rf"const {name} = \{{.*?\n  \}};", lambda _: table, text, flags=re.DOTALL)
+        if found != 1:
+            raise SystemExit(f"looks.js has no {name} table")
+        print(f"{name}: {len(table)} characters")
     looks.write_text(text)
-    print(f"{font.name}: {font.stat().st_size} bytes, numerals: {len(table)} characters")
 
 
 if __name__ == "__main__":

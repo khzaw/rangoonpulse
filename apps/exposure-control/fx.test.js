@@ -153,6 +153,98 @@ test('a clock in strokes turns only what changed, from the last numeral back, an
   assert.equal(still.queue.length, 0);
 });
 
+// A page that measures and moves without drawing: lines by their place, and a clock to step.
+function stage({ still = false } = {}) {
+  const queue = [];
+  const window = {
+    now: 0, scrollY: 0, matchMedia: () => ({ matches: still }), performance: { now: () => window.now }, requestAnimationFrame: (step) => queue.push(step),
+    document: { documentElement: { classList: { contains: () => false } } },
+    getComputedStyle: ({ shift }) => ({ transform: shift }), DOMMatrixReadOnly: class { constructor(shift) { this.m42 = shift; } },
+  };
+  vm.runInNewContext(read('fx.js'), { window });
+  const run = (ms) => { window.now += ms; queue.splice(0).forEach((step) => step(window.now)); };
+  const line = (top) => ({
+    top, shift: 0, moves: [],
+    getBoundingClientRect() { return { top: this.top + this.shift - window.scrollY }; },
+    animate([{ transform }], timing) {
+      const { promise: finished, resolve, reject } = Promise.withResolvers();
+      finished.catch(() => {});
+      const move = { from: parseFloat(transform.slice('translateY('.length)), timing, finished, end: () => { this.shift = 0; resolve(); }, cancel() { this.cancelled = true; reject(new Error('cancelled')); } };
+      this.shift = move.from;
+      this.moves.push(move);
+      return move;
+    },
+  });
+  return { window, queue, run, line };
+}
+
+test('a width that follows the pointer closes in without overshoot, and turns back without a jump', () => {
+  const { window, queue, run } = stage();
+  const name = {};
+  const seen = [];
+  const type = window.Fx.follow((node, [setting, size]) => { assert.equal(node, name); seen.push(setting); assert.equal(size, 80); });
+  type.set(name, [100, 80]);
+  assert.deepEqual(seen, [100], 'what is set first is simply drawn');
+  assert.equal(queue.length, 0);
+  type.set(name, [200, 80], { pull: 15 });
+  for (let frame = 0; frame < 12; frame += 1) run(16);
+  const up = seen.slice(1);
+  assert.ok(up.length === 12 && up.every((setting, index) => setting > (index ? up[index - 1] : 100) && setting < 200));
+  type.set(name, [100, 80], { pull: 7 });
+  const from = seen.at(-1);
+  run(16);
+  assert.ok(Math.abs(seen.at(-1) - from) < up[11] - up[10] + 1, 'it slows down before it turns');
+  while (queue.length) run(16);
+  assert.equal(seen.at(-1), 100);
+  assert.ok(Math.min(...seen) >= 100 && window.now < 2500);
+  // Set off from elsewhere, later.
+  type.set(name, [150, 80], { from: [50, 80], wait: 100 });
+  assert.equal(seen.at(-1), 50);
+  run(60);
+  assert.equal(seen.at(-1), 50);
+  while (queue.length) run(16);
+  assert.equal(seen.at(-1), 150);
+  type.redraw(name);
+  assert.equal(seen.at(-1), 150);
+
+  const calm = stage({ still: true });
+  const drawn = [];
+  const fixed = calm.window.Fx.follow((node, [setting]) => drawn.push(setting));
+  fixed.set(name, [100]);
+  fixed.set(name, [200], { from: [50], wait: 100 });
+  assert.deepEqual([drawn, calm.queue.length], [[100, 200], 0], 'nothing moves for who asked for that');
+});
+
+test('lines slide from where they stand on the screen, and one that need not move does not', async () => {
+  const { window, line } = stage();
+  const { slide } = window.Fx;
+  const [first, second, third] = [line(0), line(50), line(100)];
+  const down = (by) => () => { second.top += by; third.top += by; };
+  const opened = slide([first, second, third], down(120));
+  assert.deepEqual([first, second, third].map((node) => node.moves.map((move) => move.from)), [[], [-120], [-120]]);
+  assert.deepEqual(second.moves[0].timing, window.Fx.SLIDE);
+
+  // On its way, the same place again leaves it alone, and another sends it on from there.
+  second.shift = third.shift = -40;
+  void slide([first, second, third], () => {});
+  assert.equal(second.moves.length, 1);
+  void slide([first, second, third], down(-120));
+  assert.ok(second.moves[0].cancelled);
+  assert.equal(second.moves[1].from, 80);
+
+  // A page that scrolls in the same step carries every line along.
+  for (const node of [second, third]) node.moves.at(-1).end();
+  await opened;
+  await Promise.resolve();
+  void slide([first, second], () => { window.scrollY = 30; second.top += 100; });
+  assert.deepEqual([first.moves.at(-1).from, second.moves.at(-1).from], [30, -70]);
+
+  const calm = stage({ still: true });
+  const node = calm.line(0);
+  await calm.window.Fx.slide([node], () => { node.top = 90; });
+  assert.deepEqual([node.top, node.moves.length], [90, 0]);
+});
+
 test('a plot is read by pointer, touch and keys, and keeps its reading through a repaint', () => {
   const events = {};
   const seen = [];

@@ -125,93 +125,98 @@ test('a share reaches as far along the ruler as the time it has left', () => {
   for (let left = 30; left > 0; left -= .05) { const next = Looks.reach(left); assert.ok(next <= last); last = next; }
 });
 
-// Widths in em as a browser measures them: every letter .4, .7 or 1.3 wide.
-const word = (text) => Looks.ink(text, [.4, .7, 1.3].map((width) => width * text.length));
-const NAMES = ['CHARTDB', 'BENTOPDF', 'BOOKORBIT', 'COMICARR', 'MINIFLUX', 'SEERRNG', 'INTERVIEW PREP', 'KROKI', 'TUNARR', 'VAULTWARDEN', 'IRIS OPENCLAW UI', 'ATHENA HERMES'];
-const STAGES = [[346, 446], [558, 240], [633, 740], [704, 960], [1360, 740], [1832, 900]];
-const lay = (names, [width, height]) => Looks.typeWall(names, { width, height, floor: 30 });
-const near = (a, b, why) => assert.ok(Math.abs(a - b) < .01, why + ': ' + a + ' is not ' + b);
+const NAMES = ['ChartDB', 'BentoPDF', 'BookOrbit', 'Comicarr', 'Miniflux', 'Seerrng', 'Interview Prep', 'Kroki', 'Tunarr', 'Vaultwarden', 'Iris OpenClaw UI', 'Athena Hermes'];
+const STAGES = [[346, 446], [558, 240], [633, 740], [704, 960], [886, 430], [1069, 600], [1360, 740], [1832, 900]];
+const lay = (names, [width, height], room) => Looks.nameWall(names, { width, height, least: 44, facts: 424, under: 44, room });
+const plain = (text) => ({ text, strip: false, live: false, time: '' });
+const near = (a, b, why) => assert.ok(Math.abs(a - b) < .02, why + ': ' + a + ' is not ' + b);
+const wide = (text, { setting, size }) => { const [left, , right] = frame(Looks.word(text, setting, size)); return right - left; };
 
-test('names fill the stage: every line from margin to margin, the last at the foot', () => {
-  for (const stage of STAGES) {
-    const { size, height, places } = lay(NAMES.map(word), stage);
-    near(height, stage[1], stage.join(' by '));
-    const lines = Map.groupBy(places, (place) => place.line);
-    let foot = 0;
-    for (const line of lines.values()) {
-      near(line[0].box[0], 0, 'left margin');
-      near(line[line.length - 1].box[0] + line[line.length - 1].box[2], stage[0], 'right margin');
-      assert.ok(line[0].box[1] >= foot, 'lines do not overlap');
-      foot = line[0].box[1] + line[0].box[3];
-      line.forEach((place, index) => {
-        assert.ok(place.setting >= 50 && place.setting <= 200);
-        // What answers the pointer has no gaps.
-        if (index) near(place.left, line[index - 1].left + line[index - 1].width, 'the next name begins where one ends');
-      });
+test('a word opens evenly from half its width to double, from the left of its ink', () => {
+  for (const text of ['Kroki', 'Iris OpenClaw UI', '47m']) {
+    const widths = Looks.ink(text).map((em) => em * 100);
+    [50, 100, 200].forEach((setting, k) => near(frame(Looks.word(text, setting, 100))[2], widths[k], text + ' at ' + setting));
+    let last = 0;
+    for (let setting = 50; setting <= 200; setting += 5) {
+      const path = Looks.word(text, setting, 100);
+      const [left, top, right, bottom] = frame(path);
+      near(left, 0, text + ' starts at the margin');
+      assert.ok(right > last && top > -40 && bottom < 41, text + ' at ' + setting);
+      last = right;
+      // The same strokes at any width: only their points move.
+      assert.equal(path.replace(/-?[\d.]+/g, ''), Looks.word(text, 50, 100).replace(/-?[\d.]+/g, ''));
+      near(frame(Looks.word(text, setting, 100, true))[2], 0, text + ' ends at the margin');
     }
-    near(foot, height, 'foot');
-    assert.ok(size >= 30);
   }
+  assert.match(Looks.word('Kroki', 120, 80), /^(M[-\d. ]+([LQ][-\d. ]+)+Z)+$/);
+  assert.equal(Looks.word('Café 1', 100, 80), Looks.word('CAFE 1', 100, 80));
+  assert.equal(Looks.word('', 100, 80), '');
+});
+
+test('the wall can draw every configured service and every time', () => {
+  const names = require('./services.json').map((service) => service.name || service.id);
+  assert.ok(names.length > 8);
+  for (const character of new Set((names.join('') + '0123456789smh Retry No services').toUpperCase())) {
+    assert.ok(character === ' ' || Looks.ink(character)[0] > 0, 'no outline for "' + character + '"');
+  }
+});
+
+test('names stand one to a line at one size, within the margins of any stage', () => {
+  for (const stage of STAGES) {
+    const at = stage.join(' by ');
+    const { size, pitch, long, places } = lay(NAMES.map(plain), stage);
+    assert.ok(Number.isInteger(pitch) && pitch >= 44, at + ' has lines large enough to press');
+    assert.ok(pitch === 44 || pitch * NAMES.length <= stage[1], at + ' holds them all');
+    assert.ok(size * .72 < pitch, at + ' keeps its lines apart');
+    places.forEach((place, index) => {
+      const name = NAMES[index];
+      const rest = wide(name, place);
+      const open = wide(name, { ...place, setting: place.open });
+      assert.equal(place.size, size);
+      assert.ok(open <= stage[0] + .05, name + ' stays within ' + at);
+      if (!long) { near(rest, open, name); assert.ok(place.setting === 200 || Math.abs(rest - stage[0]) < .05, name + ' reaches the margin of ' + at); return; }
+      assert.equal(place.setting, places[0].setting);
+      assert.ok(open > rest * 1.25, name + ' has room to open at ' + at);
+    });
+  }
+  assert.ok(lay(NAMES.map(plain), [1360, 740]).long);
+  assert.equal(lay(NAMES.map(plain), [704, 960]).long, false);
   assert.deepEqual(lay([], [800, 600]).places, []);
-  assert.ok(lay([word('KROKI')], [800, 600]).places[0].box[2] <= 800.01, 'a single name keeps within its measure');
+  assert.ok(wide('Retry', lay([plain('Retry')], [1360, 740]).places[0]) <= 1360.05);
 });
 
-test('a public name leaves the wall for a strip of its own, with its time at the far end', () => {
-  const strip = { above: 44, below: 18, time: word('00M') };
+test('a public name shares its line with its time, and with its facts where they fit', () => {
   for (const stage of STAGES) {
-    const names = NAMES.map(word);
-    names[4].strip = strip;
-    names[5].strip = { ...strip, time: null };
-    const { size, height, places } = lay(names, stage);
-    const wall = places.filter((place) => !place.strip);
-    assert.deepEqual(places.map((place) => place.strip), NAMES.map((_, index) => index === 4 || index === 5));
-    assert.ok(height >= stage[1] - 1 || wall.length, 'the stage is used');
-    for (const place of [places[4], places[5]]) {
-      assert.equal(place.width, stage[0]);
-      near(place.height, 62 + .7 * place.size, 'its name and what stands above and below it');
-      assert.ok(place.size >= size);
-      for (const name of wall) assert.ok(name.box[1] + name.box[3] <= place.top + .01 || name.box[1] >= place.top + place.height - .01, 'no name behind a strip');
-    }
-    assert.ok(places[5].top >= places[4].top + places[4].height, 'two strips keep their order');
+    const at = stage.join(' by ');
+    const names = NAMES.map(plain);
+    for (const index of [0, 6, 10]) Object.assign(names[index], { strip: true, live: true, time: '00m' });
+    Object.assign(names[5], { strip: true, live: true });
+    Object.assign(names[2], { strip: true, time: '00h' });
+    const { pitch, beside, slot, places } = lay(names, stage);
+    names.forEach(({ text, strip, live, time }, index) => {
+      if (!strip) return;
+      const { setting, size, time: figures, open } = places[index];
+      assert.equal(open, undefined, 'a strip has nothing to open');
+      const clock = time ? wide(time, { setting: figures, size }) : 0;
+      const facts = beside && live ? 424 + slot : clock;
+      assert.ok(wide(text, { setting, size }) + facts < stage[0] + .05 - (facts ? size * .3 : 0), text + ' keeps clear at ' + at);
+      if (beside) assert.ok(clock < slot, 'the facts end before the time at ' + at);
+    });
+    const live = names.filter((name) => name.live).length;
+    assert.ok(pitch === 44 || pitch * names.length + (beside ? 0 : live * 44) <= stage[1], at + ' holds the facts as well');
   }
-  // With too much to show the names stay large enough to press, and the wall grows instead.
-  const crowded = NAMES.map((name) => ({ ...word(name), strip }));
-  crowded[0].strip = undefined;
-  const { size, height } = lay(crowded, [346, 446]);
-  assert.equal(size, 30);
-  assert.ok(height > 446);
+  assert.ok(lay(NAMES.map(plain), [1069, 600]).beside);
+  assert.equal(lay(NAMES.map(plain), [886, 430]).beside, false);
 });
 
-test('a name under the pointer opens up and its line keeps to its measure', () => {
-  const { places } = lay(NAMES.map(word), [1360, 740]);
-  const line = places.map((place) => place.line).find((other) => other.names.length > 1);
-  const calm = Looks.setLine(line, 1360);
-  const wide = Looks.setLine(line, 1360, 0);
-  assert.ok(wide[0].box[2] > calm[0].box[2]);
-  assert.ok(wide[1].box[2] < calm[1].box[2]);
-  near(wide[wide.length - 1].box[0] + wide[wide.length - 1].box[2], 1360, 'right margin');
-});
-
-test('a line that changes size on the way stays within its margins', () => {
-  const steps = (ratio) => Looks.easing(ratio).slice(7, -1).split(',').map(Number);
-  const plain = steps();
-  assert.deepEqual([plain[0], plain[plain.length - 1]], [0, 1]);
-  assert.ok(plain.every((step, index) => !index || step >= plain[index - 1]));
-  // One line as wide as before: what it loses in size it gains in width of letter.
-  for (const ratio of [.5, .8, 1.4, 2]) {
-    const bent = steps(ratio);
-    plain.forEach((done, index) => near((1 + (ratio - 1) * done) * (1 + (1 / ratio - 1) * bent[index]), 1, 'measure on the way'));
+test('lines keep their height while a strip is open', () => {
+  for (const stage of STAGES) {
+    const before = lay(NAMES.map(plain), stage);
+    const names = NAMES.map(plain);
+    Object.assign(names[3], { strip: true, live: true, time: '00m' });
+    const { room, pitch, size } = lay(names, stage, before.room);
+    assert.deepEqual([room, pitch, size], [before.room, before.pitch, before.size], stage.join(' by '));
   }
-});
-
-test('only names that would pass over another are taken down on the way', () => {
-  const move = (name, from, to) => ({ name, from: [...from, 100, 20], to: [...to, 100, 20] });
-  const down = (...moves) => [...Looks.crossing(moves)].map((one) => one.name);
-  assert.deepEqual(down(move('a', [0, 0], [0, 40]), move('b', [120, 0], [120, 40])), [], 'side by side');
-  assert.deepEqual(down(move('a', [0, 0], [0, 40]), move('b', [0, 40], [0, 80])), [], 'one after the other');
-  assert.deepEqual(down(move('still', [100, 0], [100, 0]), move('far', [0, 0], [240, 0])), ['far'], 'the one with further to go gives way');
-  assert.deepEqual(down(move('a', [0, 0], [0, 0]), move('b', [120, 0], [120, 0]), move('over both', [240, 0], [-120, 0])), ['over both'], 'as few as possible');
-  assert.deepEqual(down(), []);
 });
 
 test('gates are numbered in one run and a closed one says why', () => {

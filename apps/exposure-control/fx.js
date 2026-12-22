@@ -210,6 +210,82 @@
     return plan.length;
   }
 
+  /* -------------------------------------------------------------- moving */
+
+  const holdsStill = () => !window?.requestAnimationFrame || reducedMotion() || window.document.documentElement.classList.contains('keyboard');
+
+  // Numbers that make for new values without passing them, and keep their speed when
+  // the value changes on the way, so a quick pointer cannot make them jump. `draw` gets
+  // a node and its numbers in every frame that moves them. With a higher `pull` they
+  // arrive sooner; `from` and `wait` let them set off from elsewhere, or later.
+  function follow(draw) {
+    const known = new WeakMap();
+    const moving = new Set();
+    let frame = 0;
+    const land = (node, item) => { Object.assign(item, { at: item.to, speed: item.to.map(() => 0) }); moving.delete(node); draw(node, item.at); };
+    function step(now) {
+      frame = 0;
+      for (const node of moving) {
+        const item = known.get(node);
+        const time = (now - item.since) / 1000;
+        if (time <= 0) continue;
+        item.since = now;
+        const kept = Math.exp(-item.pull * time);
+        const off = item.at.map((at, k) => at - item.to[k]);
+        const push = item.speed.map((speed, k) => speed + item.pull * off[k]);
+        item.speed = item.speed.map((speed, k) => (speed - item.pull * push[k] * time) * kept);
+        item.at = item.to.map((to, k) => to + (off[k] + push[k] * time) * kept);
+        if (item.to.every((to, k) => Math.abs(item.at[k] - to) + Math.abs(item.speed[k]) / item.pull < Math.abs(to) * 2e-4)) land(node, item);
+        else draw(node, item.at);
+      }
+      if (moving.size) frame ||= window.requestAnimationFrame(step);
+    }
+    return {
+      set(node, to, { pull = 12, from, wait = 0 } = {}) {
+        const item = known.get(node) || { at: from || to, speed: to.map(() => 0), to: null };
+        const same = item.to && !from && item.to.every((value, k) => value === to[k]);
+        known.set(node, item);
+        if (same && moving.has(node)) return;
+        if (from && item.to) Object.assign(item, { at: from, speed: to.map(() => 0) });
+        Object.assign(item, { to, pull });
+        if (holdsStill() || item.at.every((value, k) => value === to[k])) { land(node, item); return; }
+        if (!moving.has(node) || from) item.since = window.performance.now() + wait;
+        if (from) draw(node, item.at);
+        moving.add(node);
+        frame ||= window.requestAnimationFrame(step);
+      },
+      redraw(node) { if (known.has(node)) draw(node, known.get(node).at); },
+    };
+  }
+
+  // Nodes slide from where they stand on the screen to where `change` leaves them, on
+  // one curve and off the main thread, even if `change` scrolls the page. One that is on
+  // its way already sets off from there, or goes on undisturbed if its place is the same.
+  const SLIDE = { duration: 520, easing: 'cubic-bezier(.3, .7, 0, 1)' };
+  const slides = new WeakMap();
+  function slide(nodes, change) {
+    if (holdsStill()) { change(); return Promise.resolve(); }
+    const place = (node) => {
+      const { top } = node.getBoundingClientRect();
+      return { seen: top, rest: top - (slides.has(node) ? new window.DOMMatrixReadOnly(window.getComputedStyle(node).transform).m42 : 0) };
+    };
+    const before = nodes.map(place);
+    const scrolled = window.scrollY;
+    change();
+    const after = nodes.map(place);
+    return Promise.allSettled(nodes.map((node, index) => {
+      const going = slides.get(node);
+      const { seen, rest } = before[index];
+      if (going && window.scrollY === scrolled && Math.abs(after[index].rest - rest) < .5) return going.finished;
+      going?.cancel();
+      const by = seen - after[index].rest;
+      if (Math.abs(by) < .5) return null;
+      const move = node.animate([{ transform: 'translateY(' + by.toFixed(2) + 'px)' }, { transform: 'none' }], SLIDE);
+      slides.set(node, move);
+      return move.finished.finally(() => { if (slides.get(node) === move) slides.delete(node); });
+    }));
+  }
+
   /* ------------------------------------------------------------- strokes */
 
   // A clock whose numerals are strokes that bend from one into the next; looks.js
@@ -689,5 +765,5 @@
     transition.finished.finally(() => document.documentElement.classList.remove('is-theming'));
   }
 
-  return { escape, score, rank, replay, swapText, clearable, decrypt, fieldError, rollMarkup, roll, tickPlan, tick, strokes, arrive, turn, tint, glide, toast, dismiss, palette, survey, reveal };
+  return { escape, score, rank, replay, swapText, clearable, decrypt, fieldError, rollMarkup, roll, tickPlan, tick, follow, slide, SLIDE, strokes, arrive, turn, tint, glide, toast, dismiss, palette, survey, reveal };
 });
