@@ -30,7 +30,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Inter+Tight:wght@500..700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Inter+Tight:wght@500..700&family=Barlow+Semi+Condensed:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
     <!-- Kosugi is a Japanese face: only the characters the sign uses are fetched. -->
@@ -409,16 +409,19 @@
         </details>
       </section>
 
-      <section id="jobs" class="section" data-page-section hidden>
-        <div class="page-head">
-          <h1 class="page-title">Jobs</h1>
-          <div class="page-actions">
+      <section id="jobs" class="section look" data-page-section hidden>
+        <h1 class="sr-only">Jobs</h1>
+        <div class="dial-stand">
+          <div class="dial">
+            <div id="jobsDial"></div>
+            <div class="dial-hand" aria-hidden="true"></div>
             <time id="clock" class="clock"></time>
-            <div id="jobsSummary" class="page-meta"></div>
-            <button id="jobsRefreshBtn" class="icon-btn" type="button" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh"/></svg></button>
           </div>
         </div>
-        <div id="jobsList" class="jobs-list"></div>
+        <div class="jobs-side">
+          <div class="jobs-bar"><div id="jobsSummary"></div><button id="jobsRefreshBtn" type="button">Refresh</button></div>
+          <div id="jobsList" class="jobs-list"></div>
+        </div>
       </section>
 
       <section id="secrets" class="section" data-page-section hidden>

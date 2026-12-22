@@ -350,3 +350,119 @@
 @keyframes metalOn { from { filter: brightness(.25); } }
 @keyframes signOn { 0% { opacity: 0; } 14% { opacity: .85; } 24%, 38% { opacity: .22; } 52% { opacity: 1; } 62% { opacity: .7; } }
 @keyframes hang { from { opacity: 0; transform: translateY(-9px); } }
+
+/* ================================================================ 6 Jobs */
+
+/* A 24-hour chronometer. Hairlines and one condensed face; orange is kept for
+   the present moment. A mark is faintest just behind the hand and strongest
+   just ahead of it, so the face reads as time to go. */
+:root[data-page="jobs"] {
+  --bg-base: light-dark(#dfe2e4, #000);
+  --text-1: light-dark(#101214, #f1f3f4);
+  --text-2: light-dark(#41474c, #b4babf);
+  --text-3: light-dark(#555b61, #8b9298);
+  --hair: light-dark(#b2b8bd, #2d3135);
+  --hot: light-dark(#e24200, #ff5a14);
+  --yellow: light-dark(#a33300, #ff7a3d);
+  --red: light-dark(#b3001b, #ff5a5a);
+  --font-sans: "Barlow Semi Condensed", "Roboto Condensed", "Arial Narrow", sans-serif;
+  --font-mono: var(--font-sans);
+}
+#jobs { display: grid; grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr); gap: clamp(24px, 5vw, 92px); align-items: center; padding: 0 var(--edge); font: 500 16px/1.4 var(--font-sans); font-variant-numeric: tabular-nums; }
+#jobs[hidden] { display: none; }
+#jobs > .sr-only { position: absolute; }
+#jobs button { min-height: 44px; padding: 0; font: inherit; font-weight: 600; }
+@media (hover: hover) and (pointer: fine) { #jobs button:hover { background: none; color: var(--yellow); } }
+
+.dial-stand { position: sticky; top: var(--top); align-self: start; display: grid; place-items: center; height: calc(100svh - var(--top) - var(--foot)); }
+.dial { --now: 0; container: dial / inline-size; position: relative; width: min(100%, 100svh - var(--top) - var(--foot) - 40px); aspect-ratio: 1; }
+.dial svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; }
+.dial-marks { pointer-events: none; -webkit-mask: conic-gradient(from calc(var(--now) * 1turn), #000, rgb(0 0 0 / .2)); mask: conic-gradient(from calc(var(--now) * 1turn), #000, rgb(0 0 0 / .2)); }
+.dial-scale { stroke: var(--text-3); }
+.dial-hour { fill: var(--text-3); font: 500 17px/1 var(--font-sans); text-anchor: middle; dominant-baseline: central; }
+.dial-hour[data-main] { fill: var(--text-1); }
+.dial-names { pointer-events: none; }
+.dial-name { fill: var(--text-3); transition: fill 260ms ease; stroke: var(--bg-base); stroke-width: 12; paint-order: stroke; font: 600 14px/1 var(--font-sans); text-anchor: middle; dominant-baseline: central; }
+.dial-name.is-lit { fill: var(--yellow); }
+.dial [data-ring] { --mark: var(--text-1); transition: opacity 260ms ease; }
+.dial [data-ring][data-state="failed"] { --mark: var(--red); }
+.dial-track { stroke: var(--hair); transform: rotate(-90deg); transform-origin: 300px 300px; transition: stroke 260ms ease; }
+.dial [data-state="failed"] .dial-track { stroke: var(--red); }
+.dial [data-state="suspended"] .dial-track, .dial [data-state="missing"] .dial-track { stroke-dasharray: .004 .008; }
+.dial-track[data-solid] { stroke: var(--mark); stroke-width: 9; }
+.dial-runs path { stroke: var(--mark); stroke-width: 5; }
+.dial-runs.is-dense path { stroke-width: 1.6; }
+.dial-later { stroke: var(--mark); stroke-width: 1.4; opacity: .5; }
+.dial-run { stroke: var(--hot); stroke-width: 3; stroke-dasharray: .14 .86; transform-origin: 300px 300px; animation: spin 2.6s linear infinite; }
+.dial-hit { stroke: transparent; pointer-events: stroke; cursor: pointer; }
+.has-lit g[data-ring]:not(.is-lit) { opacity: .25; }
+.has-lit .dial-name:not(.is-lit) { fill: color-mix(in srgb, var(--text-3) 40%, var(--bg-base)); }
+.has-lit .is-lit .dial-track { stroke: var(--text-1); }
+.dial-hand { position: absolute; left: calc(50% - 1px); top: 0; width: 2px; height: 100%; rotate: calc(var(--now) * 1turn); pointer-events: none; }
+.dial-hand::before { content: ""; position: absolute; inset: 4.2% 0 66%; background: var(--hot); }
+
+.clock { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1cqi; color: var(--text-3); font: 500 max(11px, 2.5cqi)/1 var(--font-sans); pointer-events: none; }
+.clock-hm { color: var(--text-1); font-size: 10.6cqi; font-weight: 400; letter-spacing: -.015em; }
+.clock-sweep { position: absolute; inset: 33.4%; animation: spin 60s linear infinite; }
+.is-backgrounded .clock-sweep { animation-play-state: paused; }
+.clock-sweep::before { content: ""; position: absolute; left: calc(50% - 2.5px); top: -2.5px; width: 5px; height: 5px; border-radius: 50%; background: var(--hot); }
+@container dial (max-width: 460px) { .dial-hour { font-size: 22px; } .dial-name { font-size: 20px; } }
+@container dial (max-width: 310px) { .dial-hour { font-size: 26px; } .dial-hour:not([data-main]) { display: none; } .dial-name { font-size: 23px; } }
+
+.jobs-side { min-width: 0; padding: 20px 0 32px; }
+.jobs-bar { display: flex; justify-content: space-between; align-items: center; color: var(--text-3); }
+.jobs-bar > div { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.jobs-bar button { color: var(--text-1); }
+.jobs-bar [data-state="failed"] { color: var(--red); }
+.job-card { position: relative; border-top: 1px solid var(--hair); }
+.job-card:last-child { border-bottom: 1px solid var(--hair); }
+.job-details > summary { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: baseline; padding: 17px 58px 17px 0; cursor: pointer; list-style: none; }
+.job-details > summary::-webkit-details-marker { display: none; }
+.job-ring { color: var(--text-3); font-weight: 600; transition: color 200ms ease; }
+.job-card h2 { font: 500 22px/28px var(--font-sans); overflow-wrap: anywhere; }
+.job-when { grid-column: 2 / -1; color: var(--text-3); }
+.job-outlook { padding-left: 14px; white-space: nowrap; }
+.job-card > button { position: absolute; top: 12px; right: 0; }
+.job-card[data-state="running"] .job-outlook { color: var(--yellow); }
+.job-card:is([data-state="failed"], [data-state="missing"]) .job-outlook { color: var(--red); }
+.job-card:is([data-state="suspended"], [data-state="missing"]) h2 { color: var(--text-3); }
+.job-card.is-lit .job-ring { color: var(--yellow); }
+.job-card[aria-hidden] { display: grid; gap: 14px; padding: 22px 0; }
+.job-card[aria-hidden] .skeleton-line { background: var(--hair); opacity: .6; }
+
+.job-panel { display: grid; gap: 14px; padding: 0 0 24px 26px; color: var(--text-2); }
+.job-details[open] .job-panel { animation: jobOpen 320ms var(--ease-out); }
+.job-runs { display: grid; list-style: none; }
+.job-runs li { display: flex; align-items: center; gap: 14px; min-height: 32px; }
+.job-runs li::before { content: ""; width: 5px; height: 18px; background: var(--text-1); }
+.job-runs time { min-width: 84px; color: var(--text-1); }
+.job-runs button { min-height: 32px; margin-left: auto; color: var(--text-1); }
+.job-runs li[data-status="failed"] { color: var(--red); } .job-runs li[data-status="failed"]::before { background: var(--red); }
+.job-runs li:is([data-status="running"], [data-status="pending"])::before { background: var(--hot); animation: signWait 900ms ease-in-out infinite alternate; }
+.job-panel pre { max-height: 260px; overflow: auto; padding: 0 0 0 19px; color: var(--text-2); font: 400 14px/1.5 var(--font-sans); white-space: pre-wrap; overflow-wrap: anywhere; overscroll-behavior: contain; }
+.job-panel pre:empty { display: none; }
+.job-config { display: flex; flex-wrap: wrap; align-items: end; gap: 14px 24px; padding-top: 8px; }
+.job-config > label:not(.check-chip) { flex: 1 1 130px; color: var(--text-3); }
+.job-input { display: block; width: 100%; min-height: 36px; padding: 0; border: 0; border-bottom: 1px solid var(--text-3); border-radius: 0; background: none; color: var(--text-1); font: 500 17px/1 var(--font-sans); }
+.job-input:focus { border-color: var(--hot); outline: 0; box-shadow: 0 1px var(--hot); }
+.job-config .check-chip { min-height: 44px; font: inherit; }
+.job-panel small { color: var(--text-3); font-size: 14px; overflow-wrap: anywhere; }
+
+/* Upright windows put the face above the list. */
+@media (max-width: 860px) and (min-height: 480px), (orientation: portrait) {
+  #jobs { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 0; }
+  .dial-stand { position: static; height: auto; padding: 16px 0 4px; }
+  .dial { width: min(100%, 780px, 56svh); }
+  .jobs-side { padding-top: 0; }
+}
+
+/* The hand sweeps round to the present and the marks appear as it passes. */
+#jobs.is-arriving .dial-hand { animation: handSweep 1.5s cubic-bezier(.6, 0, .15, 1) backwards; }
+@keyframes handSweep { from { rotate: 0turn; } }
+.is-arriving .dial-track:not([data-solid]) { stroke-dasharray: 1; animation: trackDraw 1.3s cubic-bezier(.6, 0, .15, 1) backwards; animation-delay: calc(var(--i, 0) * 80ms); }
+@keyframes trackDraw { from { stroke-dashoffset: 1; } }
+.is-arriving :is(.dial-runs path, .dial-later) { animation: fade 420ms ease backwards; animation-delay: calc(var(--h, 0) * 38ms + 340ms); }
+#jobs.is-arriving :is(.dial-hour, .dial-scale, .dial-name, .clock, .jobs-bar) { animation: fade 900ms ease backwards; }
+:is(#jobs, #jobsList).is-arriving .job-card { animation: jobIn 560ms var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 60ms + 180ms); }
+@keyframes jobIn { from { opacity: 0; transform: translateY(10px); } }
+@keyframes jobOpen { from { opacity: 0; transform: translateY(-6px); } }

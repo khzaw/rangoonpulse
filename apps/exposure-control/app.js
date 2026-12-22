@@ -12,6 +12,7 @@
       const tuningView = window.Tuning.createView(document.getElementById('tuning'));
       const exposureClient = window.ExposureClient.createExposureClient({ request });
       const jobsSummaryEl = document.getElementById('jobsSummary');
+      const jobsDialEl = document.getElementById('jobsDial');
       const jobsRefreshBtn = document.getElementById('jobsRefreshBtn');
       const jobsListEl = document.getElementById('jobsList');
       const siteDeploySummaryEl = document.getElementById('siteDeploySummary');
@@ -491,9 +492,7 @@
           const title = skeletonLine(width + '%');
           const detail = skeletonLine('82%', '10px');
           if (page === 'secrets') return '<div class="secret-list-item" aria-hidden="true">' + title + detail + '</div>';
-          if (page === 'jobs') return '<div class="job-card" aria-hidden="true">' +
-            '<div class="job-head">' + skeletonLine(width / 2 + '%', '18px') + skeletonLine('64px') + '</div>' +
-            '<div class="job-brief">' + skeletonLine('38%') + '</div>' + skeletonLine('120px') + '</div>';
+          if (page === 'jobs') return '<div class="job-card" aria-hidden="true">' + skeletonLine(width / 2 + '%', '18px') + skeletonLine('24%') + '</div>';
           return '<div class="deploy-row" aria-hidden="true">' + skeletonLine(width + '%') + skeletonLine('44px') + '</div>';
         }).join('');
       }
@@ -1016,92 +1015,133 @@
         exposureMetaEl.textContent = activeExposures + ' public';
       }
 
-      function jobTone(status) {
-        const value = String(status || '').toLowerCase();
-        if (value === 'succeeded') return 'ok';
-        if (value === 'running') return 'warning';
-        if (value === 'failed') return 'danger';
-        return 'neutral';
+      const CLOCK_ZONE = 'Asia/Singapore';
+
+      // What is wrong or unusual about a job, or nothing. Its runs are cleaned up
+      // after a while, so a start with no success after it also reads as failed.
+      function jobState(job) {
+        const status = job.status || {};
+        const latest = (job.recentRuns || [])[0];
+        if (!job.found) return 'missing';
+        if (Number(status.activeCount) || latest && latest.status === 'running') return 'running';
+        if (status.suspend) return 'suspended';
+        const started = Date.parse(status.lastScheduleTime || '');
+        const lost = started && !(Date.parse(status.lastSuccessfulTime || '') >= started);
+        return (latest ? latest.status === 'failed' : lost) ? 'failed' : '';
       }
 
+      function fmtSpan(seconds) {
+        if (!Number.isFinite(seconds)) return '';
+        return seconds < 60 ? Math.round(seconds) + 's' : seconds < 3600 ? Math.floor(seconds / 60) + 'm ' + Math.round(seconds % 60) + 's' : Math.floor(seconds / 3600) + 'h ' + Math.round(seconds % 3600 / 60) + 'm';
+      }
+
+      // "11:45" today, "Mon 04:40" this week, "21 Nov" before that, by the dial's clock.
+      const runTime = new Intl.DateTimeFormat('en-GB', { timeZone: CLOCK_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+      const runDay = new Intl.DateTimeFormat('en-GB', { timeZone: CLOCK_ZONE, weekday: 'short' });
+      const runDate = new Intl.DateTimeFormat('en-GB', { timeZone: CLOCK_ZONE, day: 'numeric', month: 'short' });
+      function fmtRun(value) {
+        const at = Date.parse(value || '');
+        if (!Number.isFinite(at)) return '';
+        if (runDate.format(at) === runDate.format(Date.now())) return runTime.format(at);
+        return Date.now() - at < 6 * 86400000 ? runDay.format(at) + ' ' + runTime.format(at) : runDate.format(at);
+      }
+
+      // The one fact beside a job: its trouble if it has any, else when it runs next.
+      function jobOutlook(job, now) {
+        const state = jobState(job);
+        const status = job.status || {};
+        if (state === 'failed') return 'Failed ' + fmtAgo((job.recentRuns || [])[0]?.startedAt || status.lastScheduleTime);
+        if (state) return state[0].toUpperCase() + state.slice(1);
+        const next = window.Looks.cronNext(status.schedule, status.timeZone, now);
+        if (next === null) return '';
+        const minutes = Math.ceil((next - now) / 60000);
+        return 'in ' + (minutes < 60 ? minutes + 'm' : minutes < 1440 ? Math.round(minutes / 60) + 'h' : Math.round(minutes / 1440) + 'd');
+      }
+
+      // The dial follows the clock: the hand every minute, the marks as the day
+      // ahead changes, and the countdowns with them.
+      let dialMarkup = '';
+      let openedJob = '';
+      function paintDial() {
+        const now = Math.floor(Date.now() / 60000) * 60000;
+        const items = (dashboardState.jobs && dashboardState.jobs.items) || [];
+        jobsDialEl.parentElement.style.setProperty('--now', window.Looks.turnOf(now, CLOCK_ZONE).toFixed(5));
+        const markup = window.Looks.dial(items.map((job) => ({ id: job.id, schedule: job.status?.schedule, timeZone: job.status?.timeZone, suspended: Boolean(job.status?.suspend) || !job.found, state: jobState(job) })), { now, timeZone: CLOCK_ZONE });
+        if (markup !== dialMarkup) {
+          jobsDialEl.innerHTML = dialMarkup = markup;
+          lightRing();
+        }
+        for (const job of items) {
+          const outlook = jobsListEl.querySelector('[data-job-outlook="' + CSS.escape(job.id) + '"]');
+          if (outlook) outlook.textContent = jobOutlook(job, now);
+        }
+      }
+
+      // Pointing at a job, or opening it, lifts its ring out of the others.
+      function lightRing(id) {
+        const lit = id || openedJob;
+        jobsDialEl.classList.toggle('has-lit', Boolean(lit));
+        for (const node of document.querySelectorAll('#jobsDial [data-ring], #jobsList [data-job-card]')) node.classList.toggle('is-lit', Boolean(lit) && (node.dataset.ring || node.dataset.jobCard) === lit);
+      }
+
+      let jobsTimer = 0;
       function renderJobs(payload) {
-        const data = payload || { items: [], summary: {} };
-        const items = Array.isArray(data.items) ? data.items : [];
-        const summary = data.summary || {};
-        const failedRuns = items.reduce((sum, item) => sum + (Array.isArray(item.recentRuns) ? item.recentRuns.filter((run) => run.status === 'failed').length : 0), 0);
-        const running = Number(summary.running || 0);
-        const suspended = Number(summary.suspended || 0);
-        const total = Number(summary.total || items.length);
-        const found = Number(summary.found || 0);
+        const data = payload || {};
+        const now = Date.now();
+        const span = now + 28 * 86400000;
+        const busy = (job) => window.Looks.cronRuns(job.status?.schedule, job.status?.timeZone, now, span).length;
+        // The busiest job has the outer ring and the first row.
+        const items = (Array.isArray(data.items) ? data.items : []).map((job) => ({ job, often: busy(job) })).sort((a, b) => b.often - a.often).map(({ job }) => job);
+        const first = !dashboardState.jobs;
+        dashboardState.jobs = { ...data, items };
+        const count = (state) => items.filter((job) => jobState(job) === state).length;
+        jobsSummaryEl.innerHTML = '<span>' + items.length + (items.length === 1 ? ' job' : ' jobs') + '</span>' +
+          ['failed', 'running', 'suspended', 'missing'].map((state) => count(state) ? '<span data-state="' + state + '">' + count(state) + ' ' + state + '</span>' : '').join('');
+
         // A refresh after Save or Run must not fold the row being worked on.
         const openJobs = new Set(Array.from(jobsListEl.querySelectorAll('.job-details[open]'), (node) => node.closest('[data-job-card]')?.dataset.jobCard));
-
-        dashboardState.jobs = data;
-        // Only the facts that are not zero earn a place in the summary.
-        jobsSummaryEl.textContent = [
-          total + (total === 1 ? ' job' : ' jobs'),
-          found !== total ? (total - found) + ' missing' : '',
-          running ? running + ' running' : '',
-          suspended ? suspended + ' suspended' : '',
-          failedRuns ? failedRuns + ' failed' : '',
-          fmtAgo(data.checkedAt),
-        ].filter(Boolean).join(' · ');
-
-        if (!items.length) {
-          jobsListEl.innerHTML = '<div class="empty-state">No jobs.</div>';
-          return;
-        }
-
-        jobsListEl.innerHTML = items.map((job) => {
+        jobsListEl.innerHTML = items.map((job, index) => {
           const status = job.status || {};
           const runs = Array.isArray(job.recentRuns) ? job.recentRuns : [];
-          const latest = runs[0] || null;
           const id = escapeHtml(job.id);
-          const recent = runs.slice(0, 12);
-          const runRows = runs.length
-            ? runs.map((run) =>
-              '<tr>' +
-                '<td><div class="svc-name">' + escapeHtml(run.name || 'run') + '</div><div class="svc-id">' + escapeHtml((run.podNames || []).join(', ') || 'no pod') + '</div></td>' +
-                '<td><span class="pill" data-tone="' + jobTone(run.status) + '">' + escapeHtml(run.status || 'unknown') + '</span></td>' +
-                '<td>' + fmtDateTime(run.startedAt) + '</td>' +
-                '<td>' + (run.durationSeconds == null ? '—' : String(run.durationSeconds) + 's') + '</td>' +
-                '<td class="job-log-cell"><button class="job-log-btn" type="button" data-job-log="' + id + '" data-job-run="' + escapeHtml(run.name || '') + '">Logs</button></td>' +
-              '</tr>'
-            ).join('')
-            : '<tr><td colspan="5" class="empty-state">No runs.</td></tr>';
+          const title = escapeHtml(job.title || job.id);
+          const run = (state, at, seconds, log, name) => '<li data-status="' + escapeHtml(state) + '"' + (name ? ' title="' + attrText(name) + '"' : '') + '>' +
+            '<time>' + escapeHtml(fmtRun(at)) + '</time><span>' + (state === 'succeeded' ? '' : escapeHtml(state[0].toUpperCase() + state.slice(1)) + ' ') + fmtSpan(seconds) + '</span>' +
+            (log ? '<button type="button" data-job-log="' + id + '" data-job-run="' + escapeHtml(log) + '">Log</button>' : '') + '</li>';
+          const history = runs.length
+            ? runs.map((entry) => run(String(entry.status || 'unknown'), entry.startedAt, entry.durationSeconds ?? NaN, entry.name, entry.name)).join('')
+            : status.lastScheduleTime ? run(jobState(job) === 'failed' ? 'failed' : 'succeeded', status.lastScheduleTime, jobState(job) === 'failed' ? NaN : (Date.parse(status.lastSuccessfulTime) - Date.parse(status.lastScheduleTime)) / 1000) : '';
           return (
-            '<article class="job-card" data-job-card="' + id + '">' +
-              '<div class="job-head">' +
-                '<div><h3 class="card-title">' + escapeHtml(job.title || job.id) + '</h3><div class="meta-line">' + escapeHtml(job.namespace || '') + '/' + escapeHtml(job.cronJob || '') + '</div></div>' +
-                '<div class="job-status">' +
-                  (!job.found ? '<span class="pill" data-tone="danger">missing</span>' : '') +
-                  (job.found ? '<span class="pill" data-tone="' + (status.suspend ? 'warning' : 'ok') + '">' + (status.suspend ? 'suspended' : 'scheduled') + '</span>' : '') +
+            '<article class="job-card" data-job-card="' + id + '" data-state="' + jobState(job) + '" style="--i:' + index + '">' +
+              '<details class="job-details"' + (openJobs.has(job.id) ? ' open' : '') + '><summary>' +
+                '<span class="job-ring" aria-hidden="true">' + (index + 1) + '</span><h2>' + title + '</h2>' +
+                '<span class="job-outlook" data-job-outlook="' + id + '"></span>' +
+                '<span class="job-when" title="' + attrText([status.schedule, status.timeZone].filter(Boolean).join(' ')) + '">' + escapeHtml(window.Looks.cronWords(status.schedule)) + '</span></summary>' +
+                '<div class="job-panel">' +
+                  (job.description ? '<p>' + escapeHtml(job.description) + '</p>' : '') +
+                  (history ? '<ol class="job-runs">' + history + '</ol>' : '') +
+                  '<pre data-job-log-output="' + id + '" tabindex="0">' + escapeHtml((runs[0] && runs[0].logs || '').trim()) + '</pre>' +
+                  (job.found ? '<div class="job-config">' +
+                    '<label>Cron<input class="job-input" data-job-schedule="' + id + '" type="text" autocomplete="off" spellcheck="false" value="' + escapeHtml(status.schedule || '') + '" /></label>' +
+                    '<label>Zone<input class="job-input" data-job-timezone="' + id + '" type="text" autocomplete="off" spellcheck="false" value="' + escapeHtml(status.timeZone || '') + '" /></label>' +
+                    '<label class="check-chip"><input data-job-suspend="' + id + '" type="checkbox"' + (status.suspend ? ' checked' : '') + ' /><span>Suspend</span></label>' +
+                    '<button type="button" data-job-save="' + id + '">Save</button>' +
+                  '</div>' : '') +
+                  '<small>' + escapeHtml(job.namespace || '') + '/' + escapeHtml(job.cronJob || '') + '</small>' +
                 '</div>' +
-              '</div>' +
-              '<div class="job-brief">' +
-                '<span>' + escapeHtml(status.schedule || 'no schedule') + ' <span class="muted">' + escapeHtml(status.timeZone || '') + '</span></span>' +
-                (recent.length ? '<span class="run-dots" role="img" aria-label="' + attrText('Recent runs, oldest first: ' + recent.map((run) => run.status || 'unknown').reverse().join(', ')) + '">' + recent.map((run) => '<i data-status="' + escapeHtml(run.status || 'unknown') + '"></i>').join('') + '</span>' : '') +
-                '<span class="muted">' + (latest ? escapeHtml(latest.status || 'unknown') + ' · ' + fmtAgo(latest.startedAt) : 'no runs') + '</span>' +
-                '<button type="button" data-job-run="' + id + '" aria-label="Run ' + escapeHtml(job.title || job.id) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-play"/></svg>Run</button>' +
-              '</div>' +
-              '<details class="job-details"' + (openJobs.has(job.id) ? ' open' : '') + '><summary><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron"/></svg>Schedule &amp; history</summary>' +
-                '<div class="job-config-grid">' +
-                  '<label><span class="eyebrow">Schedule</span><input class="job-input" data-job-schedule="' + id + '" type="text" value="' + escapeHtml(status.schedule || '') + '" /></label>' +
-                  '<label><span class="eyebrow">Timezone</span><input class="job-input" data-job-timezone="' + id + '" type="text" value="' + escapeHtml(status.timeZone || '') + '" /></label>' +
-                  '<label class="check-chip"><input data-job-suspend="' + id + '" type="checkbox" ' + (status.suspend ? 'checked' : '') + ' /><span>Suspend</span></label>' +
-                  '<button type="button" data-job-save="' + id + '">Save</button>' +
-                '</div>' +
-                '<div class="meta-line">' +
-                  '<span>scheduled ' + fmtAgo(status.lastScheduleTime) + '</span>' +
-                  '<span>succeeded ' + fmtAgo(status.lastSuccessfulTime) + '</span>' +
-                  '<span>policy ' + escapeHtml(status.concurrencyPolicy || 'Allow') + '</span>' +
-                '</div>' +
-                '<div class="table-shell job-runs-shell"><table><thead><tr><th>Run</th><th>State</th><th>Started</th><th>Duration</th><th><span class="sr-only">Logs</span></th></tr></thead><tbody>' + runRows + '</tbody></table></div>' +
-                '<div class="job-log-shell"><pre data-job-log-output="' + id + '">' + (latest && latest.logs ? escapeHtml(latest.logs) : 'No logs.') + '</pre></div>' +
               '</details>' +
+              (job.found ? '<button type="button" data-job-run="' + id + '" aria-label="Run ' + attrText(job.title || job.id) + '">Run</button>' : '') +
             '</article>'
           );
-        }).join('');
+        }).join('') || '<p class="empty-state">No jobs</p>';
+        paintDial();
+        if (first) fx.arrive(jobsDialEl);
+
+        // While a job runs, look again until it is done, unless a row is in use.
+        clearTimeout(jobsTimer);
+        if (count('running')) jobsTimer = setTimeout(() => {
+          if (activePage === 'jobs' && !document.hidden && !jobsListEl.contains(document.activeElement)) void loadJobs();
+        }, 6000);
       }
 
       async function loadJobs(options) {
@@ -1110,8 +1150,10 @@
         try {
           renderJobs(await request('/api/jobs', 'GET'));
         } catch (err) {
-          jobsSummaryEl.textContent = 'unavailable';
-          jobsListEl.innerHTML = '<div class="empty-state">' + escapeHtml(err.message) + '</div>';
+          if (!dashboardState.jobs) {
+            jobsSummaryEl.textContent = 'Unavailable';
+            jobsListEl.innerHTML = '';
+          }
           setJobsMsg(err.message, true);
         } finally {
           if (force) setBtnLoading(jobsRefreshBtn, false);
@@ -3252,6 +3294,27 @@
         }
       };
 
+      const jobUnder = (event) => event.target.closest('[data-job-card], [data-ring]');
+      for (const surface of [jobsListEl, jobsDialEl]) {
+        surface.addEventListener('pointerover', (event) => { const node = jobUnder(event); lightRing(node && (node.dataset.ring || node.dataset.jobCard)); });
+        surface.addEventListener('pointerleave', () => lightRing());
+      }
+      jobsListEl.addEventListener('focusin', (event) => lightRing(jobUnder(event)?.dataset.jobCard));
+      jobsListEl.addEventListener('focusout', () => lightRing());
+      jobsListEl.addEventListener('toggle', (event) => {
+        const id = jobUnder(event)?.dataset.jobCard;
+        if (!id) return;
+        openedJob = event.target.open ? id : openedJob === id ? '' : openedJob;
+        lightRing();
+      }, true);
+      jobsDialEl.addEventListener('click', (event) => {
+        const id = jobUnder(event)?.dataset.ring;
+        const row = id && jobsListEl.querySelector('[data-job-card="' + CSS.escape(id) + '"] .job-details');
+        if (!row) return;
+        row.open = !row.open;
+        if (row.open) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      });
+
       emergencyBtn.onclick = async () => {
         if (!confirm('Stop every share and agent access?')) return;
         const open = (dashboardState.services || []).filter((svc) => svc.enabled);
@@ -3392,24 +3455,23 @@
       }
       new MutationObserver(rollFigures).observe(document.getElementById('mainContent'), { childList: true, subtree: true });
 
-      // The clock lands on each whole second. Seconds carry into minutes like an
-      // odometer, and the hairline sweeps the minute on the compositor.
+      // The clock lands on each whole second. Minutes turn over like an odometer,
+      // and a dot carries the seconds round them on the compositor.
       const clockEl = document.getElementById('clock');
-      clockEl.innerHTML = '<span class="sr-only"></span><span class="clock-face" aria-hidden="true"><span class="clock-hm"></span><span class="clock-colon">:</span><span class="clock-s"></span><span class="clock-sweep"></span></span><span class="clock-zone" aria-hidden="true">SGT</span>';
-      const [clockLabel, clockFace] = clockEl.children;
-      const [clockHm, , clockS, clockSweep] = clockFace.children;
-      const clockFormat = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Singapore', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+      clockEl.innerHTML = '<span class="sr-only"></span><span class="clock-hm" aria-hidden="true"></span><span aria-hidden="true">SGT</span><span class="clock-sweep"></span>';
+      const [clockLabel, clockHm, , clockSweep] = clockEl.children;
+      const clockFormat = new Intl.DateTimeFormat('en-GB', { timeZone: CLOCK_ZONE, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
       let clockTimer = 0;
       function tickClock(animate) {
         const now = new Date();
         const part = Object.fromEntries(clockFormat.formatToParts(now).map((entry) => [entry.type, entry.value]));
         const hm = part.hour + ':' + part.minute;
         const moving = animate && !document.hidden && clockEl.getClientRects().length > 0;
-        const carried = fx.tick(clockS, part.second, { animate: moving });
-        fx.tick(clockHm, hm, { animate: moving, after: carried });
+        fx.tick(clockHm, hm, { animate: moving });
         if (clockLabel.textContent !== hm + ' Singapore time') {
           clockLabel.textContent = hm + ' Singapore time';
           clockEl.dateTime = hm;
+          paintDial();
         }
         // Pin the sweep to the wall clock on load, on return and once a minute.
         const sweep = (!moving || part.second === '00') && clockSweep.getAnimations?.()[0];

@@ -40,5 +40,168 @@
       '<path d="' + past + '"/><path class="field-now" d="' + block(tops[columns - 1], columns - 1) + '"/></svg>';
   }
 
-  return { escape, hours, field };
+  /* ---------------------------------------------------------------- jobs */
+
+  const MINUTE = 60000;
+  const DAY = 1440 * MINUTE;
+  const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  // One cron field as the sorted values it allows, or null when it is not one.
+  function cronField(text, low, high, names, base) {
+    const values = new Set();
+    const read = (part) => {
+      const named = names ? names.findIndex((name) => name.toLowerCase() === part.toLowerCase()) : -1;
+      return named >= 0 ? named + base : /^\d+$/.test(part) ? Number(part) : NaN;
+    };
+    for (const item of String(text).split(',')) {
+      const [range, stride, extra] = item.split('/');
+      const step = stride === undefined ? 1 : Number(stride);
+      const [from, to] = range === '*' ? [low, high] : range.split('-').map(read);
+      const last = to !== undefined ? to : stride === undefined ? from : high;
+      if (extra !== undefined || !(step >= 1) || !(from >= low) || !(last <= high) || from > last) return null;
+      for (let value = from; value <= last; value += step) values.add(value);
+    }
+    return [...values].sort((a, b) => a - b);
+  }
+
+  // The five standard fields. As in Kubernetes, a job limited by both date and
+  // weekday runs when either matches.
+  function cron(expression) {
+    const fields = String(expression || '').trim().split(/\s+/);
+    if (fields.length !== 5) return null;
+    const [minutes, hours, dates, months, week] = [
+      cronField(fields[0], 0, 59), cronField(fields[1], 0, 23), cronField(fields[2], 1, 31),
+      cronField(fields[3], 1, 12, MONTHS, 1), cronField(fields[4], 0, 7, WEEKDAYS, 0),
+    ];
+    if (!minutes || !hours || !dates || !months || !week) return null;
+    const weekdays = [...new Set(week.map((day) => day % 7))].sort((a, b) => a - b);
+    return { fields, minutes, hours, dates, months, weekdays, anyDate: fields[2] === '*', anyWeekday: fields[4] === '*' };
+  }
+
+  // The wall clock of a zone at an instant, written as if that clock were UTC.
+  const zones = new Map();
+  function wall(at, timeZone) {
+    if (!zones.has(timeZone)) zones.set(timeZone, new Intl.DateTimeFormat('en-GB', { timeZone: timeZone || 'UTC', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }));
+    const part = Object.fromEntries(zones.get(timeZone).formatToParts(at).map(({ type, value }) => [type, Number(value)]));
+    return Date.UTC(part.year, part.month - 1, part.day, part.hour, part.minute);
+  }
+  function instant(clock, timeZone) {
+    const guess = 2 * clock - wall(clock, timeZone);
+    return guess - (wall(guess, timeZone) - clock);
+  }
+
+  // Every run after `from`, up to `to`, at most `limit` of them.
+  function cronRuns(expression, timeZone, from, to, limit = 300) {
+    const plan = cron(expression);
+    const runs = [];
+    if (!plan) return runs;
+    try {
+      const end = wall(to, timeZone);
+      for (let day = Math.floor(wall(from, timeZone) / DAY) * DAY; day <= end; day += DAY) {
+        const date = new Date(day);
+        const onDate = plan.dates.includes(date.getUTCDate());
+        const onWeekday = plan.weekdays.includes(date.getUTCDay());
+        if (!plan.months.includes(date.getUTCMonth() + 1) || !(plan.anyDate || plan.anyWeekday ? onDate && onWeekday : onDate || onWeekday)) continue;
+        for (const hour of plan.hours) for (const minute of plan.minutes) {
+          const at = instant(day + (hour * 60 + minute) * MINUTE, timeZone);
+          if (at > from && at <= to) runs.push(at);
+          if (runs.length >= limit) return runs;
+        }
+      }
+    } catch { /* an unknown zone has no runs to show */ }
+    return runs;
+  }
+  const cronNext = (expression, timeZone, now) => cronRuns(expression, timeZone, now, now + 400 * DAY, 1)[0] ?? null;
+
+  const two = (value) => String(value).padStart(2, '0');
+  const ordinal = (value) => value + (value % 100 > 10 && value % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][value % 10] || 'th');
+
+  // "Every 15 min", "Daily 02:30", "Mon, Thu 04:40"; what has no short name stays cron.
+  function cronWords(expression) {
+    const plan = cron(expression);
+    if (!plan) return String(expression || '');
+    const [minute, hour] = plan.fields;
+    const allMonths = plan.months.length === 12;
+    const daily = plan.anyDate && plan.anyWeekday && allMonths;
+    const step = (text) => (/^\*\/(\d+)$/.exec(text) || [])[1];
+    if (daily && hour === '*') {
+      if (minute === '*') return 'Every minute';
+      if (step(minute)) return 'Every ' + step(minute) + ' min';
+      if (plan.minutes.length === 1) return 'Hourly :' + two(plan.minutes[0]);
+    }
+    if (daily && step(hour) && plan.minutes.length === 1) return 'Every ' + step(hour) + ' h';
+    if (plan.minutes.length * plan.hours.length > 3) return plan.fields.join(' ');
+    const times = plan.hours.flatMap((h) => plan.minutes.map((m) => two(h) + ':' + two(m))).join(', ');
+    if (daily) return 'Daily ' + times;
+    const week = plan.weekdays.map((day) => (day + 6) % 7).sort((a, b) => a - b);
+    const run = week.length > 2 && week[week.length - 1] - week[0] === week.length - 1;
+    const name = (day) => WEEKDAYS[(day + 1) % 7];
+    const days = [
+      plan.anyWeekday ? '' : run ? name(week[0]) + '–' + name(week[week.length - 1]) : week.map(name).join(', '),
+      plan.anyDate ? '' : plan.dates.map((date) => allMonths ? ordinal(date) : String(date)).join(', '),
+    ].filter(Boolean);
+    if (!allMonths) days.push([days.pop(), plan.months.map((month) => MONTHS[month - 1]).join(', ')].join(' ').trim());
+    return days.join(', ') + ' ' + times;
+  }
+
+  // How far round the dial an instant sits: midnight at the top, 0 to 1.
+  const turnOf = (at, timeZone) => (wall(at, timeZone) % DAY) / DAY;
+
+  // A 24-hour face with one numbered ring per job, the busiest outside. A run
+  // inside the coming day is a solid mark, one further off a faint mark at its hour.
+  function dial(jobs, { now, timeZone }) {
+    const C = 300;
+    const spot = (turn, radius) => {
+      const angle = (turn - .25) * 2 * Math.PI;
+      return round(C + Math.cos(angle) * radius) + ' ' + round(C + Math.sin(angle) * radius);
+    };
+    const mark = (turn, inner, outer) => 'M' + spot(turn, inner) + 'L' + spot(turn, outer);
+    const hour = Array.from({ length: 24 }, (_, index) => index);
+    const gap = jobs.length > 1 ? Math.min(35, 140 / (jobs.length - 1)) : 0;
+    const scale = '<path class="dial-scale" d="' + hour.map((h) => mark(h / 24, 268, h % 6 ? 273 : 277)).join('') + '"/>' +
+      hour.filter((h) => h % 2 === 0).map((h) => {
+        const [x, y] = spot(h / 24, 290).split(' ');
+        return '<text class="dial-hour" x="' + x + '" y="' + y + '"' + (h % 6 ? '' : ' data-main') + '>' + (h || 24) + '</text>';
+      }).join('');
+    const plans = jobs.map((job) => {
+      const runs = job.suspended ? [] : cronRuns(job.schedule, job.timeZone, now, now + DAY);
+      const next = runs.length || job.suspended ? null : cronNext(job.schedule, job.timeZone, now);
+      return { job, turns: runs.map((run) => turnOf(run, timeZone)), next: next === null ? null : turnOf(next, timeZone), dense: runs.length > 24 };
+    });
+    // The ring numbers share one hour near the foot, clear of the hand and of
+    // every mark but those of a crowded ring, which gives up the one beneath.
+    const apart = (a, b) => Math.abs((a - b + 1.5) % 1 - .5);
+    const taken = [turnOf(now, timeZone), ...plans.flatMap(({ turns, next, dense }) => dense ? [] : next === null ? turns : [next])];
+    const foot = [12, 13, 11, 14, 10, 15, 9, 16, 8].map((h) => h / 24).find((turn) => taken.every((used) => apart(turn, used) > .03)) ?? .5;
+    const half = Math.min(13, gap ? gap * .36 : 13);
+    const marks = [];
+    const names = [];
+    const rings = plans.map(({ job, turns, next, dense }, index) => {
+      const radius = round(250 - index * gap);
+      const id = ' data-ring="' + escape(job.id) + '"';
+      // Marks travel in hour groups, so a crowded ring stays a handful of paths.
+      const groups = new Map();
+      for (const turn of turns.length < 300 ? turns : []) {
+        if (dense && apart(turn, foot) < .004) continue;
+        const onHour = Math.abs(turn * 24 - Math.round(turn * 24)) < .001;
+        const reach = dense ? (onHour ? half * .8 : half * .42) : half;
+        const key = Math.floor(turn * 24 + .0001) % 24;
+        groups.set(key, (groups.get(key) || '') + mark(turn, radius - reach, radius + reach));
+      }
+      const ring = '<g' + id + ' style="--i:' + index + '"' + (job.state ? ' data-state="' + escape(job.state) + '"' : '') + '>';
+      marks.push(ring + '<g class="dial-runs' + (dense ? ' is-dense' : '') + '">' + [...groups].sort((a, b) => a[0] - b[0]).map(([key, d]) => '<path style="--h:' + key + '" d="' + d + '"/>').join('') + '</g></g>');
+      const [x, y] = spot(foot, radius).split(' ');
+      names.push('<text class="dial-name"' + id + ' x="' + x + '" y="' + y + '">' + (index + 1) + '</text>');
+      return ring +
+        '<circle class="dial-track" cx="300" cy="300" r="' + radius + '" pathLength="1"' + (turns.length >= 300 ? ' data-solid' : '') + '/>' +
+        (next === null ? '' : '<path class="dial-later" style="--h:' + Math.floor(next * 24) + '" d="' + mark(next, radius - half, radius + half) + '"/>') +
+        (job.state === 'running' ? '<circle class="dial-run" cx="300" cy="300" r="' + radius + '" pathLength="1"/>' : '') +
+        '<circle class="dial-hit" cx="300" cy="300" r="' + radius + '" stroke-width="' + Math.max(12, gap || 30) + '"/></g>';
+    }).join('');
+    const sheet = (name, body) => '<svg class="art ' + name + '" viewBox="0 0 600 600" aria-hidden="true">' + body + '</svg>';
+    return sheet('dial-face', scale + rings) + sheet('dial-marks', marks.join('')) + sheet('dial-names', names.join(''));
+  }
+
+  return { escape, hours, field, cron, cronRuns, cronNext, cronWords, turnOf, dial };
 });
