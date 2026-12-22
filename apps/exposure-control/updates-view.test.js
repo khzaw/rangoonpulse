@@ -141,6 +141,12 @@ test("picks out exactly what changed between two versions", () => {
   assert.match(html, /<span class="sr-only">9\.1-alpine to 9\.2-alpine<\/span><span class="up-to" aria-hidden="true">9\.<b data-was="1"><i>2<\/i><\/b>-alpine<\/span>/);
 });
 
+test("a version with a tail keeps room for it under the line", () => {
+  const html = View.bodyMarkup(model());
+  const drop = (name) => /--drop:/.test(html.match(new RegExp('<li class="up-row"[^>]*><div class="up-head"><h2[^>]*>' + name + "<"))[0]);
+  assert.deepEqual([drop("valkey"), drop("podinfo")], [true, false]);
+});
+
 test("a build tag reads by its commit", () => {
   assert.equal(View.shortVersion("1797861349-ffa910fde340ff07a9fc2b27f9d0e8688a76278a"), "ffa910f");
   assert.equal(View.shortVersion("sha-2472c1710bf1ee46e8099a0b9e73d5ba8fd2a699"), "2472c17");

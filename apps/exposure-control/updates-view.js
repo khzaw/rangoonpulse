@@ -363,16 +363,18 @@
   }
 
   // Type set to its measure: how wide a line runs, in em, in Inter Tight Bold
-  // tracked -.045em, and the bare side of its first glyph, which hangs outside.
+  // tracked -.045em, the bare side of its first glyph, which hangs outside, and
+  // how far a tail such as the p in pg16 falls out of the line.
   const NARROW = { ' ': .2, '.': .31, '-': .44, 1: .4, 2: .6, 5: .62, 7: .56, f: .36, i: .24, j: .24, l: .24, r: .38, t: .36, a: .56, c: .56, e: .57, s: .53, m: .89, w: .82, M: .89, W: 1.01 };
   const FLUSH = '17acdegoqs';
+  const TAILS = /[gjpqy_,;()]/;
   function breadth(text) {
     return [...String(text)].reduce((sum, char) => sum + (NARROW[char] ?? .66) - .045, 0);
   }
   function setting(text, beside) {
     const total = breadth(text) + (beside ? .3 * breadth(beside) + .32 : 0);
     const bearing = /[tfvwxyTVWXY]/.test(text[0]) ? 0 : FLUSH.includes(text[0]) ? .016 : .031;
-    return '--breadth:' + total.toFixed(2) + ';--hang:' + bearing;
+    return '--breadth:' + total.toFixed(2) + ';--hang:' + bearing + (TAILS.test(text) ? ';--drop:.18' : '');
   }
 
   // One line of the poster: the new version as large as the sheet allows, only
