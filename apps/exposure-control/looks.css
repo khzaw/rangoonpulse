@@ -1030,7 +1030,8 @@
   .is-strip > :not(.wl-lit) button:hover::after { content: ""; position: absolute; z-index: 3; inset: 0 -9px; background: rgb(127 127 127 / .28); pointer-events: none; }
   #exposure :is(#emergencyBtn, .wl-go):hover { color: revert-layer; }
   #exposure :is(#emergencyBtn, a.wl-label, .wl-link):hover { text-decoration: underline; text-underline-offset: 5px; }
-  .access-list:has(.access-row:hover) .access-row:not(.is-strip) > .wl-name { opacity: .5; }
+  /* A strip that shuts leaves the pointer over nothing for a moment. */
+  .access-list:is(:has(.access-row:hover), :has(.is-shutting):hover) .access-row:not(.is-strip) > .wl-name { opacity: .5; }
   #rows .access-row:hover > .wl-name { opacity: 1; }
 }
 
