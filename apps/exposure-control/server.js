@@ -5172,6 +5172,11 @@ const CONTROL_PANEL_ASSETS = new Map([
     filePath: path.join(APP_DIR, "app.js"),
     contentType: "application/javascript; charset=utf-8",
   }],
+  ["/assets/panel-sans.woff2", {
+    filePath: path.join(APP_DIR, "panel-sans.woff2"),
+    contentType: "font/woff2",
+    compressible: false,
+  }],
   ["/apple-touch-icon.png", {
     filePath: path.join(APP_DIR, "apple-touch-icon.png"),
     contentType: "image/png",
@@ -5306,7 +5311,7 @@ function renderCombinedCockpitHtml(template) {
       escapeHtml(TRANSMISSION_VPN_WEBUI_URL),
     )
     .replace(
-      /(?:\/assets\/(?:styles\.css|looks\.css|looks\.js|update-policy\.js|updates-view\.js|pulse\.js|tuning\.js|fx\.js|feed\.js|exposure-client\.js|app\.js)|\/apple-touch-icon\.png|\/manifest\.webmanifest)/g,
+      /(?:\/assets\/(?:styles\.css|looks\.css|looks\.js|update-policy\.js|updates-view\.js|pulse\.js|tuning\.js|fx\.js|feed\.js|exposure-client\.js|app\.js|panel-sans\.woff2)|\/apple-touch-icon\.png|\/manifest\.webmanifest)/g,
       (match) => {
         const asset = CONTROL_PANEL_ASSETS.get(match);
         if (!asset) return match;

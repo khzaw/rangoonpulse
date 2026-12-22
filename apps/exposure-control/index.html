@@ -30,11 +30,14 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Geist+Mono:wght@400..600&family=Instrument+Sans:wdth,wght@75..100,400..600&family=Inter+Tight:wght@500..700&family=Martian+Mono:wdth,wght@75..100,300..700&family=DM+Mono:wght@400;500&family=Science+Gothic:wdth,wght@50..200,500&family=Public+Sans:wght@500..700&family=Barlow+Semi+Condensed:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..600&family=Instrument+Sans:wdth,wght@75..100,400..600&family=Inter+Tight:wght@500..700&family=Martian+Mono:wdth,wght@75..100,300..700&family=DM+Mono:wght@400;500&family=Science+Gothic:wdth,wght@50..200,500&family=Public+Sans:wght@500..700&family=Barlow+Semi+Condensed:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
     <!-- Kosugi is a Japanese face: only the characters the sign uses are fetched. -->
     <link href="https://fonts.googleapis.com/css2?family=Kosugi&text=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789%20.%2C%3A%2F-_()%E2%80%A6%C2%B7%E2%86%92&display=swap" rel="stylesheet" />
+    <!-- Panel Sans is this panel's own cut of Geist, built by scripts/build_panel_sans.py. -->
+    <link rel="preload" href="/assets/panel-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <style>@font-face { font-family: "Panel Sans"; src: url("/assets/panel-sans.woff2") format("woff2"); font-weight: 400 600; font-display: swap; }</style>
     <link rel="stylesheet" href="/assets/styles.css" />
     <link rel="stylesheet" href="/assets/looks.css" />
   </head>
@@ -73,9 +76,13 @@
         <h1 class="sr-only">Overview</h1>
         <div class="ov-head">
           <div id="overviewHeadline" class="ov-headline" role="status">Checking</div>
-          <button id="refreshAllBtn" class="ov-refresh" type="button" aria-label="Refresh" aria-describedby="loadState"><span id="loadState" role="status"></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+          <time id="overviewClock" class="ov-clock"></time>
+          <div class="ov-date">
+            <span id="overviewDate"></span>
+            <button id="refreshAllBtn" class="ov-refresh" type="button" aria-label="Refresh" aria-describedby="loadState"><span id="loadState"></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+          </div>
+          <div id="overviewPosture" class="ov-checks"></div>
         </div>
-        <div id="overviewPosture" class="ov-checks"></div>
         <div id="overviewVitals" class="ov-vitals"></div>
         <div class="ov-digest">
           <div id="overviewDigest" class="digest"></div>

@@ -106,6 +106,53 @@ test('the clock ticks on whole seconds and catches up when the tab returns', () 
   assert.doesNotMatch(app, /setInterval\(tickClock/);
 });
 
+test('a clock in strokes turns only what changed, from the last numeral back, and keeps still when asked to', () => {
+  const Looks = require('./looks.js');
+  const face = ({ reduced = false } = {}) => {
+    const node = () => ({ at: {}, on: new Set(), setAttribute(name, value) { this.at[name] = value; }, classList: { add(name) { this.of.on.add(name); }, remove(name) { this.of.on.delete(name); } } });
+    const cells = Array.from({ length: 6 }, () => { const cell = node(); cell.classList.of = cell; return cell; });
+    const line = node();
+    const queue = [];
+    let now = 0;
+    const window = {
+      matchMedia: () => ({ matches: reduced }), performance: { now: () => now }, requestAnimationFrame: (step) => queue.push(step),
+      document: { documentElement: { classList: { contains: () => false } } },
+    };
+    vm.runInNewContext(read('fx.js'), { window });
+    const clock = window.Fx.strokes({ querySelector: () => line, querySelectorAll: () => cells }, Looks);
+    const run = (ms) => { now += ms; queue.splice(0).forEach((step) => step(now)); };
+    return { clock, cells, line, queue, run, shows: (digits) => cells.every((cell, index) => cell.at.d === Looks.numeral(Number(digits[index]))) };
+  };
+  const { clock, cells, line, queue, run, shows } = face();
+  clock.show('095959');
+  assert.ok(shows('095959'));
+  assert.equal(queue.length, 0, 'a time that is set costs no frames');
+  clock.turn('100000');
+  run(20);
+  assert.deepEqual(cells.map((cell) => cell.on.has('is-turning')), [false, false, false, false, false, true]);
+  run(200);
+  assert.deepEqual(cells.map((cell) => cell.on.has('is-turning')), [false, false, true, true, true, true]);
+  run(300);
+  assert.ok(cells.every((cell) => cell.on.has('is-turning')));
+  const between = Looks.lead(0).map((from, index) => [from, Looks.lead(1)[index]].sort((a, b) => a - b));
+  const after = Number(line.at.transform.match(/[\d.]+/)[0]);
+  assert.ok(after > between[1][0] && after < between[1][1], 'the line closes up on a narrower first numeral');
+  run(700);
+  assert.ok(shows('100000'));
+  assert.equal(queue.length, 0);
+  // It opens on the time at which it has opened.
+  const asked = [];
+  const takes = clock.unfold((wait) => { asked.push(wait); return '123456'; });
+  assert.deepEqual(asked, [takes]);
+  run(takes);
+  assert.ok(shows('123456'));
+  const still = face({ reduced: true });
+  assert.equal(still.clock.unfold((wait) => { assert.equal(wait, 0); return '235959'; }), 0);
+  still.clock.turn('000000');
+  assert.ok(still.shows('000000'));
+  assert.equal(still.queue.length, 0);
+});
+
 test('a plot is read by pointer, touch and keys, and keeps its reading through a repaint', () => {
   const events = {};
   const seen = [];
@@ -256,7 +303,7 @@ test('every page has a look of its own, on true black in dark mode', () => {
     assert.ok(face, id + ' does not set its typeface');
     assert.ok(!faces.has(face), id + ' shares its typeface with ' + faces.get(face));
     faces.set(face, id);
-    assert.ok(html.includes('family=' + face.replaceAll(' ', '+')), face + ' is not loaded');
+    assert.ok(html.includes('family=' + face.replaceAll(' ', '+')) || html.includes('font-family: "' + face + '"; src: url("/assets/'), face + ' is not loaded');
   }
 });
 

@@ -363,6 +363,19 @@ test("CLI and GUI share persisted state, expiry, auth enforcement and audit thro
   assert.equal(rootTouchIcon.headers["content-type"], "image/png");
   assert.equal(rootTouchIcon.headers["cache-control"], "no-cache");
 
+  // The page's own face is served beside it, under the same address in the preload and the rule.
+  const fontUrls = html.text.match(/\/assets\/panel-sans\.woff2[^"]*/g);
+  assert.equal(new Set(fontUrls).size, 1);
+  assert.equal(fontUrls.length, 2);
+  const font = await exposureRequest(port, fontUrls[0], "GET", undefined, "controlpanel.example.test", {
+    "accept-encoding": "br, gzip",
+  });
+  assert.equal(font.status, 200);
+  assert.equal(font.headers["content-type"], "font/woff2");
+  assert.equal(font.headers["content-encoding"], undefined);
+  assert.match(font.headers["cache-control"], /immutable/);
+  assert.equal(font.buffer.subarray(0, 4).toString(), "wOF2");
+
   const manifestUrl = html.text.match(/rel="manifest"[^>]*href="(\/manifest\.webmanifest\?v=[^"]+)"/)[1];
   const manifestRes = await exposureRequest(port, manifestUrl);
   assert.equal(manifestRes.status, 200);

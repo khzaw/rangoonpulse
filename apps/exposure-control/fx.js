@@ -210,6 +210,78 @@
     return plan.length;
   }
 
+  /* ------------------------------------------------------------- strokes */
+
+  // A clock whose numerals are strokes that bend from one into the next; looks.js
+  // draws them. They stand in cells of one width, except that the first begins
+  // the line. `show` sets a time at once and `turn` moves to it. `unfold` opens it
+  // out of the dashes of a clock that is not set: `read` gives the time some
+  // milliseconds from now, and what returns is how many of them it takes.
+  const UNFOLD = 1560;
+  function strokes(element, { numeral, lead, bend, trace }) {
+    const colon = (x) => '<path d="M' + x + ' 117h130v126h-130zM' + x + ' 498h130v126h-130z"/>';
+    const cell = (x) => '<path data-cell transform="translate(' + x + ')"/>';
+    element.innerHTML = '<svg viewBox="0 0 4200 726" aria-hidden="true">' + cell(0) + '<g>' + cell(310) + colon(660) + cell(1140) + cell(1760) + colon(2110) + cell(2590) + cell(3210) + '</g></svg>';
+    const line = element.querySelector('g');
+    const cells = Array.from(element.querySelectorAll('[data-cell]'), (node) => ({ node, digit: null, form: null, move: null }));
+    let place = null;
+    let frame = 0;
+    const stand = ([x, after]) => {
+      place = [x, after];
+      cells[0].node.setAttribute('transform', 'translate(' + x.toFixed(1) + ')');
+      line.setAttribute('transform', 'translate(' + after.toFixed(1) + ')');
+    };
+    function rest(item, digit) {
+      Object.assign(item, { digit, form: null, move: null });
+      item.node.setAttribute('d', numeral(digit));
+      item.node.classList.remove('is-turning');
+      if (item === cells[0]) stand(lead(digit));
+    }
+    // Starts at once, and takes its time to settle.
+    const ease = (t) => 1 - (1 - t ** 1.4) ** 4;
+    function step(now) {
+      frame = 0;
+      for (const item of cells) {
+        const move = item.move;
+        if (!move || now < move.from) continue;
+        const t = (now - move.from) / move.length;
+        if (t >= 1) { rest(item, item.digit); continue; }
+        item.node.classList.add('is-turning');
+        item.form = move.bend(ease(t));
+        item.node.setAttribute('d', trace(item.form));
+        if (move.stand) stand(move.stand.map(([from, to]) => from + (to - from) * ease(t)));
+      }
+      if (cells.some((item) => item.move)) frame = window.requestAnimationFrame(step);
+    }
+    function start(item, digit, wait, length) {
+      const move = { bend: bend(item.form || item.digit, digit), from: window.performance.now() + wait, length };
+      if (item === cells[0] && item.digit !== null) move.stand = lead(digit).map((to, index) => [place[index], to]);
+      Object.assign(item, { digit, move });
+      frame ||= window.requestAnimationFrame(step);
+    }
+    const show = (digits) => cells.forEach((item, index) => rest(item, Number(digits[index])));
+    return {
+      show,
+      turn(digits) {
+        if (reducedMotion() || cells[0].digit === null) { show(digits); return; }
+        // A change of several runs from the last of them to the first.
+        let order = 0;
+        for (const index of [5, 4, 3, 2, 1, 0]) if (cells[index].digit !== Number(digits[index])) start(cells[index], Number(digits[index]), 70 * order++, 640);
+      },
+      unfold(read) {
+        if (reducedMotion() || window.document.documentElement.classList.contains('keyboard')) { show(read(0)); return 0; }
+        const digits = read(UNFOLD);
+        stand(lead(Number(digits[0])));
+        cells.forEach((item, index) => {
+          Object.assign(item, { digit: null, form: null });
+          item.node.setAttribute('d', trace(bend(null, 0)(0)));
+          start(item, Number(digits[index]), 160 + index * 80, UNFOLD - 560);
+        });
+        return UNFOLD;
+      },
+    };
+  }
+
   /* ------------------------------------------------------------- pages */
 
   // Whatever should move in together keys off one class for one beat: a page
@@ -617,5 +689,5 @@
     transition.finished.finally(() => document.documentElement.classList.remove('is-theming'));
   }
 
-  return { escape, score, rank, replay, swapText, clearable, decrypt, fieldError, rollMarkup, roll, tickPlan, tick, arrive, turn, tint, glide, toast, dismiss, palette, survey, reveal };
+  return { escape, score, rank, replay, swapText, clearable, decrypt, fieldError, rollMarkup, roll, tickPlan, tick, strokes, arrive, turn, tint, glide, toast, dismiss, palette, survey, reveal };
 });

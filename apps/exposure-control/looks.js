@@ -11,33 +11,167 @@
 
   /* ------------------------------------------------------------ overview */
 
-  // A day of samples as hourly means; an hour without a reading stays null.
-  function hours(values, columns = 24) {
-    const samples = Array.isArray(values) ? values : [];
-    return Array.from({ length: columns }, (_, column) => {
-      const from = Math.floor(column * samples.length / columns);
-      const seen = samples.slice(from, Math.max(from + 1, Math.floor((column + 1) * samples.length / columns))).filter(Number.isFinite);
-      return seen.length ? seen.reduce((sum, value) => sum + value, 0) / seen.length : null;
+  // The clock's numerals: the width of each, then its outline in Panel Sans 500
+  // as one stroke. "|" parts the pieces of the stroke and "/" the left side of a
+  // piece from the right. A side is a point, a line or a run of quadratic curves,
+  // y down from the top. scripts/build_panel_sans.py writes this table.
+  const NUMERALS = {
+    0: [673, '336 99 280 99 241 130 201 162 181 223 160 284 160 372/336 0 248 0 183 45 119 91 83 174 48 258 48 372|160 372 160 503 206 573 252 643 336 643/48 372 48 486 83 569 118 652 183 697 248 742 336 742|336 643 421 643 467 573 513 503 513 372/336 742 425 742 490 697 555 652 590 569 625 486 625 372|513 372 513 284 492 223 472 162 432 130 393 99 336 99/625 372 625 257 590 174 554 91 490 45 425 0 336 0'],
+    1: [406, '39 133 69 133 100 133 140 133 165 123 190 112 201 86 212 61 212 16 254 16 297 16/39 220 189 220|297 16 297 726/189 220 189 726'],
+    2: [630, '62 233 74 126 143 63 213 0 331 0/174 240 184 172 224 135 263 99 331 99|331 0 407 0 461 26 514 53 543 100 571 147 571 209/331 99 374 99 402 113 430 128 445 153 459 177 459 211|571 209 571 263 553 302 535 341 493 375 451 408 379 446/459 211 459 244 446 267 433 290 403 311 374 333 325 358|379 446 287 495 240 543 193 590 190 627/325 358 223 412 165 466 107 520 83 583 59 646 59 726|190 627 571 627/59 726 571 726'],
+    3: [625, '64 186 74 102 138 51 201 0 311 0/175 192 181 149 214 124 247 99 311 99|311 0 387 0 441 24 495 47 524 91 553 135 553 194/311 99 377 99 409 125 441 152 441 202|553 194 553 259 511 300 470 341 390 356 349 377 308 399/441 202 441 259 403 282 365 305 308 305|308 399 249 399/308 305 249 305|249 305 308 305/249 399 308 399|308 305 349 322 390 338 477 349 527 400 577 450 577 528/308 399 379 399 422 429 465 460 465 524|577 528 577 595 543 643 509 692 449 717 389 742 309 742/465 524 465 567 443 593 422 620 387 631 351 643 309 643|309 742 186 742 120 685 53 628 48 535/309 643 246 643 205 616 165 590 159 529'],
+    4: [629, '386 726 386 652 386 578 386 529 386 480 386 323 386 166/494 726 494 652 494 578 494 529 494 480 494 248 494 16|386 166/494 16 373 16|386 166 151 480/373 16 28 486|151 480/28 486 28 578|151 480 269 480 386 480 440 480 494 480 538 480 581 480/28 578 207 578 386 578 440 578 494 578 538 578 581 578'],
+    5: [641, '533 115 213 115/533 16 117 16|213 115 183 358/117 16 69 420|183 358 166 343/69 420 181 420|166 343 183 313 209 293 235 274 269 263 304 253 343 253/181 420 197 385 234 365 271 345 318 345|343 253 415 253 468 284 522 315 552 370 582 425 582 495/318 345 365 345 399 363 433 382 451 416 470 449 470 495|582 495 582 568 549 624 516 680 457 711 398 742 319 742/470 495 470 565 429 604 389 643 319 643|319 742 240 742 184 717 128 691 96 645 64 599 59 539/319 643 257 643 218 615 178 588 170 532'],
+    6: [604, '456 183 444 144 417 121 389 98 335 98/563 174 542 95 488 48 433 0 335 0|335 98 253 98 206 168 159 238 155 382 158 437 162 491/335 0 256 0 202 33 147 65 113 123 79 180 64 257 48 333 48 422|162 491 162 536 180 571 198 606 231 626 264 646 309 646/48 422 48 524 78 595 108 667 166 705 224 742 308 742|309 646 374 646 415 604 456 563 456 491/308 742 385 742 443 712 501 682 533 626 566 569 566 491|456 491 456 446 438 413 421 379 389 361 358 343 316 343/566 491 566 419 537 365 507 311 454 282 400 252 329 252|316 343 272 343 237 361 202 379 182 413 162 446 162 491/329 252 279 252 239 270 200 287 173 316 147 344 136 378'],
+    7: [531, '20 16 531 16/20 115 417 115|531 16 531 108/417 115|531 108 447 204 391 300 336 395 310 500 283 604 283 726/417 115 341 202 287 302 232 401 203 509 173 616 173 726'],
+    8: [624, '312 393 263 374 213 355 149 340 111 300 72 260 72 195/312 304 251 304 217 278 184 253 184 200|72 195 72 138 101 94 131 50 184 25 238 0 312 0/184 200 184 154 217 126 250 98 312 98|312 0 386 0 440 25 494 50 523 94 552 138 552 195/312 98 375 98 408 126 440 154 440 200|552 195 552 260 514 300 475 339 411 355 361 374 312 393/440 200 440 253 407 278 373 304 312 304|312 393 231 393 191 428 150 463 150 521/312 304 262 320 211 335 133 352 85 403 38 454 38 532|150 521 150 582 194 612 238 643 312 643/38 532 38 600 73 647 107 694 169 718 231 742 312 742|312 643 386 643 430 612 474 582 474 521/312 742 394 742 455 718 517 694 552 647 586 600 586 532|474 521 474 463 434 428 394 393 312 393/586 532 586 454 539 403 492 352 413 335 362 320 312 304'],
+    9: [606, '469 369 443 432 393 465 343 498 274 498/441 254 441 302 421 336 402 369 368 387 334 405 289 405|274 498 205 498 152 468 99 437 68 382 38 327 38 254/289 405 247 405 216 386 185 368 167 334 149 300 149 253|38 254 38 175 70 118 103 62 160 31 218 0 291 0/149 253 149 207 166 171 184 136 216 116 248 96 293 96|291 0 383 0 442 41 501 82 529 156 558 231 558 335/293 96 339 96 372 117 405 137 423 173 441 208 441 254 444 309 448 364|558 335 558 425 542 500 527 575 494 629 461 683 407 712 354 742 276 742/448 364 447 512 404 578 360 644 276 644|276 742 185 742 127 698 70 654 48 581/276 644 228 644 199 626 169 607 157 574'],
+  };
+
+  const STEPS = 144;
+  const TURN = Math.PI * 2;
+  const mix = (a, b, t) => a + (b - a) * t;
+  const toward = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t)];
+  const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+
+  // Measured from here on by the middle of its width, where it stands in a cell.
+  const pieces = (digit) => NUMERALS[digit][1].split('|').map((piece) => piece.split('/').map((side) =>
+    side.match(/\S+ \S+/g).map((point) => { const [x, y] = point.split(' ').map(Number); return [x - NUMERALS[digit][0] / 2, y]; })));
+
+  // The numeral itself, exactly as the face draws it.
+  function numeral(digit) {
+    const run = (sides) => sides.map((side) => side[0] + (side.length > 2 ? 'Q' + side.slice(1).join(' ') : 'L' + side[side.length - 1])).join('L');
+    const left = pieces(digit).map((piece) => piece[0]);
+    const right = pieces(digit).map((piece) => piece[1].slice().reverse()).reverse();
+    const ring = same(left[0][0], left[left.length - 1].slice(-1)[0]);
+    return 'M' + run(left) + (ring ? 'ZM' : 'L') + run(right) + 'Z';
+  }
+
+  // Points at even distances along one side of a piece.
+  function pace(side, count) {
+    if (side.length === 1) return Array(count + 1).fill(side[0]);
+    const line = [side[0]];
+    if (side.length === 2) line.push(side[1]);
+    for (let i = 2; i < side.length; i += 2) {
+      for (let k = 1; k <= 12; k += 1) line.push(toward(toward(side[i - 2], side[i - 1], k / 12), toward(side[i - 1], side[i], k / 12), k / 12));
+    }
+    const far = line.reduce((sums, point, i) => [...sums, i ? sums[i - 1] + Math.hypot(point[0] - line[i - 1][0], point[1] - line[i - 1][1]) : 0], []);
+    const whole = far[far.length - 1];
+    let i = 1;
+    return Array.from({ length: count + 1 }, (_, step) => {
+      while (i < far.length - 1 && far[i] < whole * step / count) i += 1;
+      return toward(line[i - 1], line[i], (whole * step / count - far[i - 1]) / (far[i] - far[i - 1] || 1));
     });
   }
 
-  // Those hours as one flat field standing on zero, no gaps between them, the
-  // current hour set apart. `full` is the value that fills the frame.
-  function field(means, { width = 240, height = 100, full = 1 } = {}) {
-    const columns = means.length;
-    const step = width / columns;
-    const tops = means.map((mean) => mean === null ? null : round(height - clamp(mean / (full || 1), .006, 1) * height));
-    const block = (top, column) => top === null ? '' : 'M' + round(column * step) + ' ' + height + 'V' + top + 'h' + round(step) + 'V' + height + 'z';
-    // Neighbours share one outline, so no seam shows between them.
-    let past = '';
-    for (let column = 0; column < columns - 1; column += 1) {
-      if (tops[column] === null) continue;
-      if (column === 0 || tops[column - 1] === null) past += 'M' + round(column * step) + ' ' + height;
-      past += 'V' + tops[column] + 'H' + round((column + 1) * step);
-      if (column === columns - 2 || tops[column + 1] === null) past += 'V' + height + 'z';
+  // A numeral as pairs of points across the stroke, as many for each, so that
+  // every pair of one has its place in another.
+  function pairs(digit) {
+    const drawn = pieces(digit);
+    const long = drawn.map((sides) => sides.reduce((sum, side) => sum + pace(side, 8).reduce((far, point, i, all) => far + (i ? Math.hypot(point[0] - all[i - 1][0], point[1] - all[i - 1][1]) : 0), 0), 0));
+    const joins = drawn.map((sides, i) => i > 0 && !same(sides[0][0], drawn[i - 1][0].slice(-1)[0]));
+    const room = STEPS - joins.filter(Boolean).length;
+    const whole = long.reduce((sum, value) => sum + value, 0);
+    const list = [];
+    let [sum, used] = [0, 0];
+    drawn.forEach(([left, right], i) => {
+      sum += long[i];
+      const count = Math.round(sum / whole * room) - used;
+      used += count;
+      const across = pace(right, count);
+      list.push(...pace(left, count).map((point, step) => [point, across[step]]).slice(i && !joins[i] ? 1 : 0));
+    });
+    return list;
+  }
+
+  // What a stroke keeps when it bends: the length of every step along its middle
+  // and the way it points, and how the two sides stand to it.
+  function stroke(points, hand) {
+    const middle = points.map(([left, right]) => toward(left, right, .5));
+    const way = [];
+    const long = middle.slice(1).map((point, i) => {
+      const [x, y] = [point[0] - middle[i][0], point[1] - middle[i][1]];
+      const angle = Math.atan2(y, x);
+      const last = i ? way[i - 1] : angle;
+      // Where a stroke doubles back it turns on the spot, a quarter at a time.
+      way.push(x || y ? angle - TURN * Math.round((angle - last) / TURN) : last + hand * TURN / 4);
+      return Math.hypot(x, y);
+    });
+    const across = points.map(([left, right], i) => {
+      const [before, after] = [way[Math.max(0, i - 1)], way[Math.min(way.length - 1, i)]];
+      const lean = Math.atan2(right[1] - left[1], right[0] - left[0]) - (before + after) / 2 - TURN / 4;
+      return [lean - TURN * Math.round(lean / TURN), Math.hypot(right[0] - left[0], right[1] - left[1]) / 2 * Math.max(.5, Math.cos((after - before) / 2))];
+    });
+    return { long, way, lean: across.map(([lean]) => lean), wide: across.map(([, wide]) => wide), at: centre(middle) };
+  }
+  const centre = (points) => points.reduce((sum, point) => [sum[0] + point[0] / points.length, sum[1] + point[1] / points.length], [0, 0]);
+  const backward = ({ long, way, lean, wide, at }) => ({
+    long: long.slice().reverse(), way: way.map((angle) => angle + TURN / 2).reverse(), lean: lean.slice().reverse(), wide: wide.slice().reverse(), at,
+  });
+
+  // Every way to run along a numeral: from either end, a ring from any point, and
+  // a 3, which doubles back in the middle, by either hand.
+  const known = new Map();
+  function ways(digit) {
+    if (!known.has(digit)) {
+      const list = pairs(digit);
+      const ring = same(list[0][0], list[STEPS][0]);
+      const forward = ring ? Array.from({ length: 24 }, (_, cut) => stroke([...list.slice(cut * 6), ...list.slice(1, cut * 6 + 1)], 1)) :
+        digit === 3 ? [stroke(list, 1), stroke(list, -1)] : [stroke(list, 1)];
+      known.set(digit, [...forward, ...forward.map(backward)]);
     }
-    return '<svg class="field art" viewBox="0 0 ' + width + ' ' + height + '" preserveAspectRatio="none" aria-hidden="true">' +
-      '<path d="' + past + '"/><path class="field-now" d="' + block(tops[columns - 1], columns - 1) + '"/></svg>';
+    return known.get(digit);
+  }
+
+  // The middle of a stroke, laid out from its steps.
+  function lay({ long, way, at }) {
+    let [x, y] = [0, 0];
+    const points = [[0, 0], ...way.map((angle, i) => [x += Math.cos(angle) * long[i], y += Math.sin(angle) * long[i]])];
+    const [cx, cy] = centre(points);
+    return points.map((point) => [point[0] - cx + at[0], point[1] - cy + at[1]]);
+  }
+
+  // The outline of a stroke. A corner keeps its point at any angle.
+  function trace(form) {
+    const { way, lean, wide } = form;
+    const sides = lay(form).map(([x, y], i) => {
+      const [before, after] = [way[Math.max(0, i - 1)], way[Math.min(way.length - 1, i)]];
+      const angle = (before + after) / 2 + TURN / 4 + lean[i];
+      const half = wide[i] / Math.max(.5, Math.cos((after - before) / 2));
+      const [dx, dy] = [Math.cos(angle) * half, Math.sin(angle) * half];
+      return [[x - dx, y - dy], [x + dx, y + dy]];
+    });
+    const run = (points) => points.map(([x, y]) => x.toFixed(1) + ' ' + y.toFixed(1)).join('L');
+    return 'M' + run(sides.map(([left]) => left)) + 'L' + run(sides.map(([, right]) => right).reverse()) + 'Z';
+  }
+
+  // A clock that is not set yet shows dashes.
+  const DASH = { long: Array(STEPS).fill(330 / STEPS), way: Array(STEPS).fill(0), lean: Array(STEPS + 1).fill(0), wide: Array(STEPS + 1).fill(49), at: [0, 371] };
+
+  // Where the first numeral of a line stands, and the cell after it.
+  function lead(digit) {
+    const half = NUMERALS[digit][0] / 2;
+    const left = Math.min(...pieces(digit).flat(2).map(([x]) => x));
+    return [20 - left, 24 - left + half];
+  }
+
+  // Bends a numeral, a dash (null) or a stroke caught between two into another
+  // numeral, the way round that moves it least. `t` runs from 0 to 1.
+  function bend(from, digit) {
+    let best = null;
+    let least = Infinity;
+    const ends = ways(digit).map((form) => ({ form, middle: lay(form) }));
+    for (const start of from === null ? [DASH] : typeof from === 'number' ? ways(from) : [from]) {
+      const middle = lay(start);
+      for (const end of ends) {
+        const turns = TURN * Math.round(end.form.way.reduce((sum, angle, i) => sum + angle - start.way[i], 0) / STEPS / TURN);
+        const cost = end.form.way.reduce((sum, angle, i) => sum + Math.hypot(end.middle[i][0] - middle[i][0], end.middle[i][1] - middle[i][1]) ** 2 + 9000 * (angle - turns - start.way[i]) ** 2, 0);
+        if (cost < least) [least, best] = [cost, { start, end: { ...end.form, way: end.form.way.map((angle) => angle - turns) } }];
+      }
+    }
+    const { start, end } = best;
+    const list = (key, t) => start[key].map((value, i) => mix(value, end[key][i], t));
+    return (t) => ({ long: list('long', t), way: list('way', t), lean: list('lean', t), wide: list('wide', t), at: toward(start.at, end.at, t) });
   }
 
   /* ---------------------------------------------------------------- jobs */
@@ -464,5 +598,5 @@
     }).join('');
   }
 
-  return { escape, hours, field, cron, cronRuns, cronNext, cronWords, turnOf, dial, reach, ink, typeWall, setLine, easing, crossing, gates, cipher, vault };
+  return { escape, numeral, lead, bend, trace, cron, cronRuns, cronNext, cronWords, turnOf, dial, reach, ink, typeWall, setLine, easing, crossing, gates, cipher, vault };
 });

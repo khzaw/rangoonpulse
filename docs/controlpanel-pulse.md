@@ -87,11 +87,8 @@ has no effect on the system checks.
 
 Overview's Power reading leads with the Singapore calendar month's estimated
 homelab electricity cost so far. The current `homelab_watts` draw sits opposite
-its label. Overview plots each reading's last 24 hours as hourly means on a zero
-baseline, with the current hour highlighted; hover to read any hour. CPU and
-memory fill their column at 100%. Cost and draw both cover the
-Kubernetes nodes, Iris and TrueNAS. The Power reading beside Pulse's first
-drawing is Kubernetes-only `cluster_watts`.
+its label. Cost and draw both cover the Kubernetes nodes, Iris and TrueNAS. The
+Power reading beside Pulse's first drawing is Kubernetes-only `cluster_watts`.
 
 `GET /api/power-month-to-date` adds two parts. The first is the saved
 [monthly ledger](#monthly-electricity-cost) total for the current month. The

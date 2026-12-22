@@ -26,6 +26,7 @@ configMapGenerator:
       - tuning.js
       - index.html
       - manifest.webmanifest
+      - panel-sans.woff2
       - renovate-dashboard.js
       - server.js
       - update-policy.js

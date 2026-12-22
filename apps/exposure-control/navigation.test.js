@@ -40,6 +40,7 @@ function routing() {
     jobsListEl: element(), jobsSummaryEl: element(), jobsRefreshBtn: element(),
     siteDeployListEl: element(), siteDeploySummaryEl: element(), siteDeployRefreshBtn: element(),
     secretsListEl: element(), secretsSummaryEl: element(), secretsRefreshBtn: element(),
+    openOverviewClock: () => loads.push('clock'),
     loadVitals: () => loads.push('vitals'), loadPulse: () => loads.push('pulse'), loadActivity: () => loads.push('activity'), loadJobs: () => loads.push('jobs'), loadSecrets: () => loads.push('secrets'), loadSiteDeployments: () => loads.push('deploy'),
     hideSecretValues: () => loads.push('values closed'),
     fx: { replay(node, name) { node.classList.toggle(name, true); }, arrive(node) { node.arrivals = (node.arrivals || 0) + 1; }, tint() {} },
@@ -64,11 +65,13 @@ test('navigation shows one page in its own look, marks the current link and focu
 });
 
 test('a page plays its entrance when it comes on screen, not when it is chosen again', () => {
-  const { context, nodes } = routing();
+  const { context, nodes, loads } = routing();
   context.setActivePage('travel');
   context.setActivePage('travel');
   assert.equal(nodes.travel.arrivals, 1);
   context.setActivePage('overview');
+  context.setActivePage('overview');
+  assert.equal(loads.filter((load) => load === 'clock').length, 1);
   context.setActivePage('travel');
   assert.equal(nodes.travel.arrivals, 2);
 });
@@ -98,7 +101,7 @@ test('page navigation loads lazy inventories but reuses an existing snapshot', (
   context.setActivePage('jobs');
   context.setActivePage('deploy');
   context.setActivePage('secrets');
-  assert.deepEqual(loads, ['jobs', 'vitals', 'playback', 'deploy', 'secrets']);
+  assert.deepEqual(loads, ['jobs', 'vitals', 'clock', 'playback', 'deploy', 'secrets']);
 });
 
 test('leaving Secrets closes the values that were on show', () => {

@@ -15,7 +15,7 @@
   --red: light-dark(#bf3046, #ff8595);
   --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --font-nav: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-nav: "Panel Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 :root[data-theme="light"] { color-scheme: light; }
@@ -182,7 +182,7 @@ main { min-height: 100svh; padding: var(--top) env(safe-area-inset-right) var(--
 }
 @keyframes navFade { to { --nav-fade: 26px; } }
 /* Unfolded, all ten names fit on one line. */
-@media (min-width: 640px) and (max-width: 700px) { .nav { font-size: 13.5px; } .tab { padding: 0 8.5px; } .nav-indicator { padding-inline: 8.5px; } }
+@media (min-width: 640px) and (max-width: 700px) { .nav { padding-left: calc(var(--edge) - 6px + env(safe-area-inset-left)); font-size: 13px; } .tab { gap: 5px; padding: 0 6px; } .nav-indicator { padding-inline: 6px; } }
 @media (max-height: 520px) { :root { --bar: 42px; } }
 @media (pointer: coarse) and (max-width: 700px) { body:has(:is(input:not([type="checkbox"]), textarea):focus) .nav { display: none; } }
 .is-opening .nav-tabs > a, .is-opening .nav-tool { animation: fade 700ms ease backwards; animation-delay: calc(var(--i, 10) * 35ms); }
@@ -215,9 +215,11 @@ main { min-height: 100svh; padding: var(--top) env(safe-area-inset-right) var(--
 .is-popping { animation: numberIn 180ms var(--ease-out); }
 @keyframes numberIn { from { opacity: .3; transform: translateY(2px) scale(.88); } }
 
-/* Digit roll: one ten-row strip per digit, moved by --d. */
-.roll-digit { display: inline-block; height: 1em; overflow: visible clip; text-align: center; vertical-align: top; }
-.roll-strip { display: block; line-height: 1; transform: translateY(calc(var(--d) * -10%)); transition: transform 260ms var(--ease-out); user-select: none; }
+/* Digit roll: one ten-row strip per digit, moved by --d, over a hidden copy of the
+   digit that gives it its own width. */
+.roll-digit { position: relative; display: inline-block; height: 1em; overflow: visible clip; line-height: 1; vertical-align: top; }
+.roll-digit::before { content: attr(data-d); visibility: hidden; }
+.roll-strip { position: absolute; top: 0; left: 50%; text-align: center; transform: translate(-50%, calc(var(--d) * -10%)); transition: transform 260ms var(--ease-out); user-select: none; }
 .roll-char { display: inline-block; line-height: 1; vertical-align: top; white-space: pre; }
 
 pre { font: 11.5px/1.6 var(--font-mono); color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }

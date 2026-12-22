@@ -148,13 +148,24 @@
         window.Fx.toast(scope, text || '', { error: Boolean(isError) });
       }
 
-      function setLoadState(text, isError) {
-        loadStateEl.textContent = isError ? 'Retry' : text || '';
-        loadStateEl.classList.toggle('is-error', Boolean(isError));
-        refreshAllBtn.title = isError ? text : 'Refresh';
-        if (isError) {
+      function setLoadState(error) {
+        loadStateEl.classList.toggle('is-error', Boolean(error));
+        if (error) {
+          loadStateEl.textContent = 'Retry';
+          refreshAllBtn.title = error;
           setHeadline('Offline', 'warning');
+        } else {
+          paintAge();
         }
+      }
+
+      // The state stands beside a running clock, so it says how old it is once
+      // that is more than a moment.
+      let readAt = 0;
+      function paintAge() {
+        if (loadStateEl.classList.contains('is-error')) return;
+        loadStateEl.textContent = readAt && Date.now() - readAt > 120000 ? fmtAgo(readAt) : '';
+        refreshAllBtn.title = readAt ? 'Read ' + fmtTime(readAt).slice(0, 5) : 'Refresh';
       }
 
       function setMsg(text, isError) {
@@ -209,7 +220,10 @@
         const replace = Boolean(options && options.replace);
         const previousPage = activePage;
         activePage = nextPage;
-        if (nextPage === 'overview') loadVitals();
+        if (nextPage === 'overview') {
+          loadVitals();
+          if (previousPage !== nextPage || replace) openOverviewClock();
+        }
         syncPlayback();
         if (previousPage === 'secrets' && nextPage !== 'secrets') hideSecretValues();
         if (nextPage === 'pulse' && previousPage !== 'pulse') loadPulse({ silent: true });
@@ -767,8 +781,6 @@
       const headlineEl = document.getElementById('overviewHeadline');
       function setHeadline(text, tone) {
         fx.swapText(headlineEl, text);
-        // Sized to its own width, so a longer count steps down instead of wrapping.
-        headlineEl.style.setProperty('--breadth', text.replace(/[\s1.fijlrt]/g, '').length * .45 + text.length * .55);
         overviewEl.dataset.tone = tone;
       }
 
@@ -820,13 +832,10 @@
         // Cost covers every monitored host, so its wattage must too (Pulse's strip keeps Kubernetes only).
         const cells = vitalSeries(nodes).map((cell) => cell[0] === 'Power' ? ['Power', pulseMetric('homelab_watts')?.series?.[0], P.fmt.watts, Infinity] : cell);
         const vitals = document.getElementById('overviewVitals');
-        const { times, histories } = P.alignSeries(cells.map(([, series]) => series));
         // The figure is the control plane's; the Raspberry Pi reads beside it.
         const second = (series) => nodes.edge.ready === 0 ? 'Pi down' : nodes.edge.ready === 1 && P.numeric(P.last(series)) ? 'Pi ' + percent(P.last(series)) : '';
         const beside = { CPU: second(nodes.edge.cpu), Memory: second(nodes.edge.memory) };
         cells.forEach(([label, series, format, threshold], index) => {
-          const hours = looks.hours(histories[index]);
-          const peak = Math.max(0, ...hours);
           const current = P.last(series);
           const value = format === P.fmt.pct && P.numeric(current) ? percent(current) : format(current);
           let link = vitals.children[index];
@@ -841,40 +850,14 @@
           const power = label === 'Power' ? powerVital(series) : null;
           const caption = power ? power.caption : label;
           link.setAttribute('aria-label', power ? power.label : caption + ' ' + value + (beside[label] ? ', ' + beside[label] : '') + ' · Pulse');
-          link.title = power ? power.title : label === 'Restarts' ? 'Last hour' : 'Last 24 h';
-          // Utilization fills the column at 100%; the other two have no
-          // ceiling, so their peak stops short of the figure.
-          const full = threshold < 1 && threshold > 0 ? 1 : label === 'Restarts' ? Math.max(4, peak * 2.1) : peak * 2.1;
-          link.day = { times, hours, full, format: format === P.fmt.pct ? percent : format };
+          link.title = power ? power.title : label === 'Restarts' ? 'Last hour' : '';
           link.innerHTML = (power ? power.value : '<span class="vital-value" data-roll="' + attrText(value) + '">' + value + '</span>' +
               (beside[label] ? '<span class="vital-aux">' + beside[label] + '</span>' : '')) +
-            '<span class="vital-label">' + caption + '</span>' +
-            '<span class="vital-read" aria-hidden="true"></span><span class="vital-when" aria-hidden="true"></span>' +
-            looks.field(hours, { full });
+            '<span class="vital-label">' + caption + '</span>';
         });
         if (dashboardState.metrics['node_ready|24h']) enter(vitals);
       }
       const percent = (value) => window.Pulse.number(value * 100, 1) + '%';
-
-      // Under a pointer a field reads any hour of its day in the figure's place.
-      const hourStamp = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Singapore', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-      function peekVital(event) {
-        const vital = event.target.closest('.vital');
-        const box = vital?.getBoundingClientRect();
-        const day = vital?.day;
-        const column = day && event.type === 'pointermove' ? Math.min(day.hours.length - 1, Math.max(0, Math.floor((event.clientX - box.left) / box.width * day.hours.length))) : -1;
-        const value = column < 0 ? null : day.hours[column];
-        document.querySelectorAll('.vital.is-peeking').forEach((node) => { if (node !== vital || value === null) node.classList.remove('is-peeking'); });
-        if (value === null) return;
-        vital.classList.add('is-peeking');
-        vital.style.setProperty('--at', column);
-        vital.style.setProperty('--level', Math.min(1, Math.max(.006, value / (day.full || 1))));
-        vital.querySelector('.vital-read').textContent = day.format(value);
-        vital.querySelector('.vital-when').textContent = hourStamp.format(day.times[Math.floor(column * day.times.length / day.hours.length)] * 1000);
-      }
-      if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
-        for (const type of ['pointermove', 'pointerleave']) document.getElementById('overviewVitals').addEventListener(type, peekVital);
-      }
 
       // The first data in a region moves in; later repaints stay still. Regions
       // filled off screen enter with their page instead.
@@ -2624,7 +2607,6 @@
         dashboardState.services = payload.services || [];
         renderRows(dashboardState.services);
         renderOverview();
-        setLoadState('Updated ' + fmtTime(new Date()));
       }
 
       let pulseRequest = null;
@@ -2964,7 +2946,7 @@
         if (activePage === 'activity' || activePage === 'updates') void loadActivity();
         const silent = Boolean(options && options.silent);
         if (!silent) {
-          setLoadState('');
+          setLoadState();
           setBtnLoading(refreshAllBtn, true);
           if (!hasLoadedDashboard) {
             rowsEl.setAttribute('aria-busy', 'true');
@@ -3048,12 +3030,13 @@
           dashboardState.dns = dnsData.status === 'fulfilled' ? dnsData.value : { state: 'unavailable', detail: dnsData.reason.message };
           // Every other region has what it could get before this one fails the load.
           if (svcData.status !== 'fulfilled') throw svcData.reason;
-          setLoadState(fmtTime(new Date()).slice(0, 5));
+          readAt = Date.now();
+          setLoadState();
           renderOverview();
           hasLoadedDashboard = true;
           if (!silent) setMsg('');
         } catch (err) {
-          setLoadState(err.message, true);
+          setLoadState(err.message);
           if (!silent && activePage !== 'overview') setMsg(err.message, true);
         } finally {
           if (!silent) {
@@ -3353,6 +3336,7 @@
           clockEl.dateTime = hm;
           paintDial();
         }
+        tickOverview(now, part, animate && !document.hidden);
         // Pin the sweep to the wall clock on load, on return and once a minute.
         const sweep = (!moving || part.second === '00') && clockSweep.getAnimations?.()[0];
         if (sweep) sweep.currentTime = Number(part.second) * 1000 + now.getMilliseconds();
@@ -3361,6 +3345,32 @@
         clearTimeout(clockTimer);
         clockTimer = setTimeout(() => { tickClock(true); scheduleClock(); }, 1000 - (Date.now() % 1000) + 8);
       }
+
+      // Overview reads the same second in numerals that bend from one into the
+      // next, over the day and how old the readings under them are.
+      const overviewClockEl = document.getElementById('overviewClock');
+      overviewClockEl.innerHTML = '<span class="sr-only"></span><span></span>';
+      const [overviewClockLabel, overviewStrokes] = overviewClockEl.children;
+      const overviewClock = fx.strokes(overviewStrokes, looks);
+      const overviewDateEl = document.getElementById('overviewDate');
+      const dayFormat = new Intl.DateTimeFormat('en-GB', { timeZone: CLOCK_ZONE, weekday: 'long', day: 'numeric', month: 'long' });
+      let opened = 0;
+      function tickOverview(now, part, animate) {
+        const hm = part.hour + ':' + part.minute;
+        if (overviewClockLabel.textContent !== hm) {
+          overviewClockLabel.textContent = hm;
+          overviewClockEl.dateTime = hm;
+          overviewDateEl.textContent = dayFormat.format(now).replace(',', '');
+          paintAge();
+        }
+        // It opens on the second at which it has finished opening.
+        if (!overviewClockEl.getClientRects().length || (animate && now < opened)) return;
+        overviewClock[animate ? 'turn' : 'show'](part.hour + part.minute + part.second);
+      }
+      function openOverviewClock() {
+        opened = Date.now() + overviewClock.unfold((wait) => clockFormat.format(Date.now() + wait).replace(/:/g, ''));
+      }
+
       tickClock(false);
       scheduleClock();
       // Hidden tabs throttle timers; a returning tab snaps to the time without replaying motion.
