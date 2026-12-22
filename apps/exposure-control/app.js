@@ -843,7 +843,7 @@
           link.title = power ? power.title : label === 'Restarts' ? 'Last hour' : 'Last 24 h';
           // Utilization fills the column at 100%; the other two have no
           // ceiling, so their peak stops short of the figure.
-          const full = threshold < 1 && threshold > 0 ? 1 : label === 'Restarts' ? Math.max(4, peak * 1.7) : peak * 1.8;
+          const full = threshold < 1 && threshold > 0 ? 1 : label === 'Restarts' ? Math.max(4, peak * 2.1) : peak * 2.1;
           link.day = { times, hours, full, format: format === P.fmt.pct ? percent : format };
           link.innerHTML = (power ? power.value : '<span class="vital-value" data-roll="' + attrText(value) + '">' + value + '</span>' +
               (beside[label] ? '<span class="vital-aux">' + beside[label] + '</span>' : '')) +
