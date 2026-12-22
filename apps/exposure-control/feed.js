@@ -20,7 +20,7 @@
   const clock = (date) => clockFormat.format(date);
   function dayLabel(date) {
     const parts = Object.fromEntries(dayFormat.formatToParts(date).map((part) => [part.type, part.value]));
-    return parts.weekday + ' ' + parts.day + ' ' + parts.month;
+    return parts.weekday + ' ' + parts.day + ' ' + parts.month.slice(0, 3); // en-GB says "Sept"
   }
 
   // How long a current condition has held: 14m, 2h, 3d.

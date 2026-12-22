@@ -30,7 +30,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Instrument+Sans:wdth,wght@75..100,400..600&family=Inter+Tight:wght@500..700&family=Martian+Mono:wdth,wght@75..100,300..700&family=Barlow+Semi+Condensed:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Instrument+Sans:wdth,wght@75..100,400..600&family=Inter+Tight:wght@500..700&family=Martian+Mono:wdth,wght@75..100,300..700&family=DM+Mono:wght@400;500&family=Barlow+Semi+Condensed:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
     <!-- Kosugi is a Japanese face: only the characters the sign uses are fetched. -->
@@ -268,14 +268,12 @@
         </div>
       </section>
 
-      <section id="tuning" class="section" data-page-section hidden>
-        <div class="page-head tuning-heading">
-          <h1 class="page-title">Tuning</h1>
-          <span class="page-meta">Read only</span>
-        </div>
-        <div id="tuningSummary" class="tuning-summary"><p>Loading…</p></div>
-        <div class="tuning-ledger-tools">
-          <div class="tuning-views view-switch" role="group" aria-label="Tuning selection filters">
+      <section id="tuning" class="section look" data-page-section hidden>
+        <h1 class="sr-only">Tuning</h1>
+        <div class="tn-cross" aria-hidden="true"><i></i><i></i></div>
+        <div id="tuningSummary"></div>
+        <div class="tn-tools">
+          <div class="tuning-views" role="group" aria-label="Tuning selection filters">
             <button type="button" data-tuning-view="selected" aria-pressed="true">Proposed</button>
             <button type="button" data-tuning-view="deferred" aria-pressed="false">Deferred</button>
             <button type="button" data-tuning-view="unchanged" aria-pressed="false">No change</button>
@@ -293,31 +291,28 @@
               <option value="no-change">No change</option>
             </select>
             <select id="noteFilter" aria-label="Tuning note filter"><option value="all">All notes</option></select>
-            <span id="tuningCount" class="page-meta" role="status"></span>
+            <span id="tuningCount" role="status"></span>
           </div>
         </div>
-        <div class="tuning-ledger" role="region" aria-label="Resource change ledger">
-          <div class="tuning-ledger-head" aria-hidden="true"><span>Workload</span><span>Selection</span><span>CPU</span><span>Memory</span><span></span></div>
-          <div id="tuningRows"></div>
-          <p id="tuningEmpty" class="tuning-empty" hidden>No matches.</p>
-        </div>
-        <details class="tuning-disclosure disclosure">
-          <summary>Capacity and policy</summary>
-          <div id="tuningDiagnostics" class="tuning-disclosure-body"></div>
+        <div id="tuningRows"></div>
+        <p id="tuningEmpty" class="tuning-empty" hidden></p>
+        <details class="tn-fold">
+          <summary>Policy</summary>
+          <div id="tuningDiagnostics"></div>
         </details>
-        <details class="tuning-disclosure disclosure">
+        <details class="tn-fold">
           <summary>Reports</summary>
-          <div class="tuning-disclosure-body">
-            <p class="link-row">
+          <div>
+            <p class="tn-links">
               <a href="/api/tuning/latest.json" target="_blank" rel="noopener noreferrer">JSON</a>
               <a href="/api/tuning/latest.md" target="_blank" rel="noopener noreferrer">Markdown</a>
               <a href="/api/tuning/metrics" target="_blank" rel="noopener noreferrer">Metrics</a>
               <a href="/api/tuning" target="_blank" rel="noopener noreferrer">Snapshot</a>
             </p>
-            <h3>Report</h3>
-            <pre id="tuningRawReport">Unavailable.</pre>
-            <h3>Last run</h3>
-            <pre id="tuningRawExecution">Unavailable.</pre>
+            <h2>Report</h2>
+            <pre id="tuningRawReport"></pre>
+            <h2>Last run</h2>
+            <pre id="tuningRawExecution"></pre>
           </div>
         </details>
       </section>

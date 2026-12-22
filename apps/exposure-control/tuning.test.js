@@ -67,7 +67,7 @@ test('all discovered containers remain inspectable, with no-change and waiting c
   assert.deepEqual(JSON.parse(JSON.stringify(model.counts)), { selected: 1, deferred: 2, unchanged: 1, all: 4 });
   assert.equal(model.rows[1].status, 'No change');
   assert.equal(model.rows[2].status, 'Awaiting metrics');
-  assert.match(model.rows[3].reason, /manual review/i);
+  assert.equal(model.rows[3].reason, 'Manual only');
   assert.equal(tuning.filterRows(model, { view: 'all' }).length, 4);
   assert.equal(tuning.filterRows(model, { view: 'selected' }).length, 1);
   assert.equal(tuning.filterRows(model, { view: 'deferred' }).length, 2);
@@ -89,11 +89,11 @@ test('no-change explains the report threshold without claiming raw requests and 
   assert.equal(row.category, 'unchanged');
   assert.equal(row.status, 'No change');
   assert.equal(row.limitsChanged, true);
-  assert.equal(row.reason, 'Below threshold. Advice may differ.');
+  assert.equal(row.reason, 'Within threshold');
   const html = tuning.renderRow(row, model);
   assert.match(html, /192Mi[\s\S]*185Mi/);
   assert.match(html, /384Mi[\s\S]*370Mi/);
-  assert.doesNotMatch(html, /keeping current resources/);
+  assert.doesNotMatch(html, /limits (?:too|only)/, 'only a proposal says its limits move');
 });
 
 test('partial skip identities never spread reasons across workloads or namespaces', () => {
@@ -104,7 +104,7 @@ test('partial skip identities never spread reasons across workloads or namespace
   const model = tuning.buildModel(data);
   assert.equal(model.counts.selected, 1);
   assert.equal(model.rows[1].status, 'Deferred');
-  assert.equal(model.rows[1].reason, 'Reason unclear.');
+  assert.equal(model.rows[1].reason, 'Reason unclear');
   assert.equal(model.rows[2].reason, model.rows[1].reason);
   data.applyPreflight.skipped[0].namespace = 'other';
   const precise = tuning.buildModel(data);
@@ -152,7 +152,7 @@ test('the exporter failed-plan fallback is unavailable despite a healthy fetch a
   // Exact applyPreflight shape from exporter.build_ui_payload after build_apply_plan throws.
   data.applyPreflight = { builtAt: '2026-09-30T01:00:00Z', selectedCount: 0, selected: [], nextUp: [],
     skipped: [], skipSummary: [], selectedReasonCounts: {}, skippedReasonCounts: {},
-    advisoryPressure: { cpu: false, memory: false }, nodeFit: {}, hardFitOk: false,
+    advisoryPressure: { cpu: false, memory: false }, nodeFit: { assumptions: 'A new pod may land on any node.' }, hardFitOk: false,
     budgets: {}, currentRequests: {}, projectedRequestsAfterSelected: {} };
   const model = tuning.buildModel(data);
   assert.equal(model.previewAvailable, false);
@@ -164,11 +164,11 @@ test('the exporter failed-plan fallback is unavailable despite a healthy fetch a
   view.render(data);
   assert.equal(view.preview, null, 'Overview must not treat a failed plan as zero proposals');
   assert.match(h.ids.tuningSummary.innerHTML, /Preview unavailable/);
-  assert.match(h.ids.tuningSummary.innerHTML, /Hard node fit[\s\S]*Unknown/);
-  assert.match(h.ids.tuningSummary.innerHTML, /CPU unknown · memory unknown/);
-  assert.doesNotMatch(h.ids.tuningSummary.innerHTML, /would be proposed|Blocked|within ceiling|Passes/);
-  assert.match(h.ids.tuningEmpty.textContent, /Preview unavailable/);
-  assert.match(h.ids.tuningDiagnostics.innerHTML, /Live node-fit evidence unavailable/);
+  for (const cell of ['CPU', 'Memory', 'Node fit']) assert.ok(h.ids.tuningSummary.innerHTML.includes('<dt>' + cell + '</dt><dd>Unknown'), cell);
+  assert.doesNotMatch(h.ids.tuningSummary.innerHTML, /Fits|Blocked|No change|tn-now|tn-step|tn-dim|tn-advised/, 'the nodes stay undrawn');
+  assert.equal(h.ids.tuningEmpty.hidden, true, 'the head of the sheet has already said why the list is empty');
+  assert.match(h.buttons[0].innerHTML, /Proposed <span aria-hidden="true">—/, 'the count is unknown, not zero');
+  assert.doesNotMatch(h.ids.tuningDiagnostics.innerHTML, /may land on any node/, 'a failed plan vouches for nothing');
 });
 
 test('successful empty-selection plans still show a zero-change preview, including zero request totals', () => {
@@ -187,9 +187,9 @@ test('successful empty-selection plans still show a zero-change preview, includi
     assert.equal(model.cpuDelta, 0);
     assert.equal(model.memoryDelta, 0);
     const html = tuning.renderSummary(model);
-    assert.match(html, /0 changes proposed/);
-    assert.match(html, /Passes/);
-    assert.doesNotMatch(html, /Preview unavailable/);
+    for (const cell of ['CPU', 'Memory']) assert.ok(html.includes('<dt>' + cell + '</dt><dd>No change'), cell);
+    assert.match(html, /<dt>Node fit<\/dt><dd>Fits/);
+    assert.doesNotMatch(html, /Preview unavailable|tn-step|tn-dim/);
   }
 });
 
@@ -205,7 +205,9 @@ test('advice-only limits never read as queued changes and unmeasured proposals d
   const tuning = api();
   const data = snapshot(); data.applyPreflight.selected = []; data.applyPreflight.selectedCount = 0;
   let model = tuning.buildModel(data);
-  assert.match(tuning.renderRow(model.rows[0], model), /Limits differ in report advice/);
+  const advice = tuning.renderRow(model.rows[0], model);
+  assert.match(advice, /CPU limit<\/dt><dd>[\s\S]*?1 <i>→<\/i> <strong>750m/);
+  assert.doesNotMatch(advice, /limits (?:too|only)/);
   const missing = snapshot(); missing.applyPreflight.selected[0].current = {}; missing.applyPreflight.selected[0].recommended = {};
   model = tuning.buildModel(missing);
   assert.equal(model.rows[0].action, 'unknown');
@@ -230,23 +232,16 @@ test('the decision summary separates reservations, node fit, pressure, schedule,
   data.lastApply = { runAt: '2026-09-27T19:30:00Z', status: 'created_or_updated', prCount: 1,
     execution: { pull_requests: [{ release: 'reader', status: 'created', pr_url: 'https://github.com/example/cluster/pull/42' }] } };
   const html = tuning.renderSummary(tuning.buildModel(data));
-  assert.match(html, /1 change proposed/);
-  assert.match(html, /\+64 Mi/);
-  assert.match(html, /Projected requests\. Actual usage may differ/);
-  assert.match(html, /Hard node fit/);
-  assert.match(html, /Passes/);
-  assert.match(html, /Advisory pressure/);
-  assert.match(html, /Non-blocking/);
-  assert.match(html, /Asia\/Singapore/);
-  assert.match(html, /Oct 5, 2026/);
-  assert.match(html, /03:30/);
-  assert.match(html, /Sep 28, 2026, 03:30/);
-  assert.match(html, /Sep 30, 2026, 02:30/);
-  assert.doesNotMatch(html, /UTC/, 'use one schedule timezone for every timestamp');
-  assert.match(html, /PRs created or updated/);
-  assert.match(html, /href="https:\/\/github.com\/example\/cluster\/pull\/42"/);
-  assert.match(html, /not confirm deployment/);
-  assert.doesNotMatch(html, /75m|savings of/);
+  assert.match(html, /<dt>CPU<\/dt><dd>No change/);
+  assert.match(html, /<dt>Memory<\/dt><dd>\+64Mi<span>20000 → 20064Mi/);
+  assert.match(html, /<dt>Node fit<\/dt><dd>Fits/);
+  // One zone for every time; the year and the zone are in the title.
+  assert.match(html, /<dt>Next PRs<\/dt><dd><time datetime="2026-10-04T19:30:00\.000Z" title="5 Oct 2026, 03:30 Asia\/Singapore">Mon 5 Oct, 03:30</);
+  assert.match(html, /<dt>Last PRs<\/dt><dd><time [^>]*>Mon 28 Sep, 03:30</);
+  assert.match(html, /<dt>Report<\/dt><dd><time [^>]*>Wed 30 Sep, 02:30</);
+  assert.doesNotMatch(html, /UTC/);
+  assert.match(html, /<a href="https:\/\/github.com\/example\/cluster\/pull\/42"[^>]*>#42<\/a>/);
+  assert.doesNotMatch(html, /75m|merged|deployed|applied/i, 'an opened PR is not a rollout, and raw advice is not the plan');
 });
 
 test('rendered evidence distinguishes zero from absent metrics and history from current restarts', () => {
@@ -254,26 +249,100 @@ test('rendered evidence distinguishes zero from absent metrics and history from 
   assert.equal(typeof tuning.renderRow, 'function');
   const data = snapshot();
   const html = tuning.renderRow(tuning.buildModel(data).rows[0], tuning.buildModel(data));
-  assert.match(html, /Observed CPU p95/);
-  assert.match(html, /0 m/);
-  assert.match(html, /Historical restarts/);
-  assert.match(html, /8 · 14d/);
-  assert.match(html, /Current live restarts/);
-  assert.match(html, /0 · 1 matched pod/);
-  data.report.recommendations[0].restart_assessment = { status: 'node_reboot', reason: 'confirmed_node_reboot', excluded_restarts: 1 };
-  const reboot = tuning.renderRow(tuning.buildModel(data).rows[0], tuning.buildModel(data));
-  assert.match(reboot, /confirmed node reboot · 1 reboot restart\(s\) excluded/);
-  assert.match(reboot, /8 · 14d/, 'keep raw history visible alongside the exemption');
-  assert.match(html, /Apply preflight/);
+  assert.match(html, /p95 0m/, 'a measured zero is a number');
+  assert.match(html, /p95 100Mi/);
+  assert.match(html, /<dt>Restarts<\/dt><dd>8 in 14d, 0 now/);
+  assert.match(html, /<dt>Pods<\/dt><dd>1 of 1/);
+  assert.match(html, /<dt>Preflight<\/dt>/);
   assert.match(html, /100m/);
   assert.doesNotMatch(html, /750m|75m/);
+  data.report.recommendations[0].restart_assessment = { status: 'node_reboot', reason: 'confirmed_node_reboot', excluded_restarts: 1 };
+  const reboot = tuning.renderRow(tuning.buildModel(data).rows[0], tuning.buildModel(data));
+  assert.match(reboot, /confirmed node reboot, 1 excluded/);
+  assert.match(reboot, /8 in 14d/, 'keep raw history visible alongside the exemption');
   delete data.report.recommendations[0].cpu_p95_m;
   delete data.report.recommendations[0].current_restarts;
   const missing = tuning.renderRow(tuning.buildModel(data).rows[0], tuning.buildModel(data));
-  assert.match(missing, /Not reported/);
-  assert.doesNotMatch(missing, /0 · 1 matched pod/);
-  data.applyPreflight.selected[0].recommended.requests.memory = '256Mi';
-  assert.match(tuning.renderRow(tuning.buildModel(data).rows[0], tuning.buildModel(data)), /Limits only/);
+  assert.doesNotMatch(missing, /p95 0m|0 now/);
+  assert.match(missing, /8 in 14d, — now/);
+  data.applyPreflight.selected = [];
+  data.applyPreflight.selectedCount = 0;
+  const waiting = tuning.renderRow(tuning.buildModel(data).rows[0], tuning.buildModel(data));
+  assert.match(waiting, /<dt>CPU p95<\/dt><dd>—/);
+  const limits = snapshot();
+  limits.applyPreflight.selected[0].recommended.requests.memory = '256Mi';
+  assert.match(tuning.renderRow(tuning.buildModel(limits).rows[0], tuning.buildModel(limits)), /limits only/);
+});
+
+test('rows with one outcome share one heading: proposals first, then the commonest reason', () => {
+  const tuning = api();
+  const names = ['reader', 'a', 'b', 'c', 'd', 'quiet'];
+  const data = snapshot(names.map((name) => workload({ workload: name, release: name, action: name === 'quiet' ? 'no-change' : 'upsize' })));
+  data.applyPreflight.skipped = [['a', 'node_capacity_block'], ['b', 'not_allowlisted'], ['c', 'not_allowlisted'], ['d', 'a_reason_added_later']]
+    .map(([release, reason]) => ({ release, container: 'main', reason }));
+  const model = tuning.buildModel(data);
+  assert.deepEqual(JSON.parse(JSON.stringify(tuning.groupRows(model.rows).map((group) => [group.label, group.rows.length]))),
+    [['Proposed', 1], ['Manual only', 2], ['Exceeds node capacity', 1], ['a reason added later', 1], ['No change', 1]]);
+  const h = viewHarness();
+  tuning.createView(h.root).render(data);
+  assert.doesNotMatch(h.ids.tuningRows.innerHTML, /<h2>/, 'the pressed filter already names the proposals');
+  h.buttons[1].fire('click');
+  assert.deepEqual([...h.ids.tuningRows.innerHTML.matchAll(/<h2>(.*?) <span>(\d+)/g)].map((match) => match[1] + ' ' + match[2]),
+    ['Manual only 2', 'Exceeds node capacity 1', 'a reason added later 1']);
+  h.buttons[2].fire('click');
+  assert.doesNotMatch(h.ids.tuningRows.innerHTML, /<h2>/);
+});
+
+test('a request is drawn to scale: the step it takes, and a break where use runs off the sheet', () => {
+  const tuning = api();
+  const drawn = (from, to, used) => {
+    const data = snapshot([workload({ cpu_p95_m: used })]);
+    data.applyPreflight.selected[0].current = { requests: { cpu: from, memory: '256Mi' }, limits: {} };
+    data.applyPreflight.selected[0].recommended = { requests: { cpu: to, memory: '256Mi' }, limits: {} };
+    const model = tuning.buildModel(data);
+    return tuning.renderRow(model.rows[0], model).match(/<span class="tn-part"[\s\S]*?(?=<span class="tn-part"|<\/summary>)/)[0];
+  };
+  const grown = drawn('100m', '125m', 110);
+  assert.match(grown, /data-way="up" style="--a:71\.43%;--b:89\.29%;--used:78\.57%"/);
+  assert.match(grown, /tn-step/);
+  assert.match(grown, /<b>\+25m<\/b>/);
+  assert.doesNotMatch(grown, /tn-past/);
+  const cut = drawn('125m', '100m', 20);
+  assert.match(cut, /data-way="down" style="--a:71\.43%;--b:89\.29%/, 'the same two sizes, whichever comes first');
+  assert.match(cut, /<b>−25m<\/b>/);
+  const beyond = drawn('100m', '125m', 900);
+  assert.match(beyond, /tn-past/);
+  assert.match(beyond, /--used:100\.00%/);
+  const steady = drawn('1', '1000m', 500);
+  assert.match(steady, /data-way="same"/, 'one core is one thousand millicores');
+  assert.doesNotMatch(steady, /tn-step|tn-dim|→/);
+  const unread = drawn(undefined, '100m', 50);
+  assert.match(unread, /data-way="unknown"/);
+  assert.doesNotMatch(unread, /tn-step|tn-dim/, 'no size is claimed from half a comparison');
+});
+
+test('a node is drawn against what it can allocate, the CPU it must keep free, and the advised ceiling', () => {
+  const tuning = api();
+  const node = (now, next, reserve) => {
+    const data = snapshot();
+    const fit = data.applyPreflight.nodeFit;
+    fit.nodes[0].current_requests.cpu_m = now;
+    fit.nodes[0].projected_requests.cpu_m = next;
+    if (reserve !== undefined) fit.cpu_headroom = { nodes: { 'node-1': { required_cpu_headroom_m: reserve } } };
+    return tuning.renderSummary(tuning.buildModel(data)).match(/<div class="tn-part is-node"[\s\S]*?(?=<div class="tn-part is-node"|<dl)/)[0];
+  };
+  const roomy = node(4000, 4400, 1000);
+  assert.match(roomy, /--a:50\.00%;--b:55\.00%;--cap:100\.00%;--advised:60\.00%;--reserve:12\.50%/);
+  assert.match(roomy, /CPU requests 4000 of 8000m, then 4400m\. Advised ceiling 4800m\. Kept free 1000m\./, 'the drawing is also a sentence');
+  assert.match(roomy, /tn-reserve/);
+  assert.doesNotMatch(roomy, /data-short|data-crowded/);
+  const tight = node(6000, 7200, 1000);
+  assert.match(tight, /data-short data-crowded/, 'growing into the CPU that must stay free does not fit');
+  assert.match(tight, /Does not fit/);
+  assert.doesNotMatch(node(7200, 7200, 1000), /data-short/, 'a node already past the line is not blamed on a plan that adds nothing');
+  assert.match(node(7000, 8400), /data-short/);
+  const plain = node(4000, 4000);
+  assert.doesNotMatch(plain, /tn-reserve|tn-step|Kept free/, 'an unreported reserve is left out, not drawn as zero');
 });
 
 test('unavailable and unknown states never acquire a passing status', () => {
@@ -283,15 +352,15 @@ test('unavailable and unknown states never acquire a passing status', () => {
   delete data.applyPreflight.hardFitOk;
   data.lastApply = { runAt: '2026-09-27T19:30:00Z', status: 'new_backend_result' };
   let html = tuning.renderSummary(tuning.buildModel(data));
-  assert.match(html, /Hard node fit[\s\S]*Unknown/);
-  assert.match(html, /Recorded result: new backend result/);
-  assert.doesNotMatch(html, /Passes/);
+  assert.match(html, /<dt>Node fit<\/dt><dd>Unknown/);
+  assert.match(html, /data-tone="danger"><dt>Last PRs<\/dt>[\s\S]*?new backend result/);
+  assert.doesNotMatch(html, /Fits/);
   data.applyPreflight.builtAt = 'bad';
   data.lastApply.runAt = 'bad';
   html = tuning.renderSummary(tuning.buildModel(data));
   assert.match(html, /Preview unavailable/);
-  assert.match(html, /No recorded execution/);
-  assert.doesNotMatch(html, /would be proposed|Passes|new backend result/);
+  assert.match(html, /<dt>Last PRs<\/dt><dd>None/);
+  assert.doesNotMatch(html, /Fits|new backend result/);
 });
 
 test('API strings are escaped in every rendered surface and unsafe PR URLs are not links', () => {
@@ -319,7 +388,7 @@ function viewHarness() {
   const document = { activeElement: null };
   const decode = value => value.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
   function element(dataset = {}) {
-    return { dataset, value: 'all', textContent: '', hidden: false, innerHTML: '', listeners: {}, attrs: {},
+    return { dataset, value: 'all', textContent: '', hidden: false, innerHTML: '', listeners: {}, attrs: {}, classList: { toggle() {} },
       addEventListener(event, fn) { this.listeners[event] = fn; },
       setAttribute(key, value) { this.attrs[key] = value; },
       focus() { document.activeElement = this; },
@@ -389,14 +458,27 @@ test('filter and row-detail state survives refresh, empty/error responses, and r
   assert.match(h.ids.noteFilter.innerHTML, /restart_guard/);
 });
 
-test('an empty proposed view points to other workloads without resetting filters', () => {
+test('an empty view says whether nothing is proposed or nothing matches', () => {
   const tuning = api();
   assert.equal(typeof tuning.createView, 'function');
   const h = viewHarness();
   const data = snapshot(); data.applyPreflight.selected = []; data.applyPreflight.selectedCount = 0;
   tuning.createView(h.root).render(data);
   assert.equal(h.rows().length, 0);
-  assert.match(h.ids.tuningEmpty.textContent, /Deferred.*All/);
+  assert.equal(h.ids.tuningEmpty.hidden, false);
+  assert.equal(h.ids.tuningEmpty.textContent, 'Nothing proposed');
+  assert.equal(h.ids.tuningCount.textContent, '');
+  h.buttons[3].fire('click');
+  h.ids.searchInput.value = 'absent'; h.ids.searchInput.fire('input');
+  assert.equal(h.ids.tuningEmpty.textContent, 'No matches');
+  const two = snapshot([workload(), workload({ workload: 'quiet', release: 'quiet', action: 'no-change' })]);
+  const other = viewHarness();
+  const view = tuning.createView(other.root);
+  other.buttons[3].fire('click');
+  view.render(two);
+  assert.equal(other.ids.tuningCount.textContent, '', 'the buttons already carry the totals');
+  other.ids.searchInput.value = 'quiet'; other.ids.searchInput.fire('input');
+  assert.equal(other.ids.tuningCount.textContent, '1 of 2');
 });
 
 test('dashboard refresh clears failed tuning even when an unrelated service API fails', async () => {
@@ -420,7 +502,7 @@ test('the delivered page uses named pressed filters, progressive diagnostics, re
   assert.match(section, /data-tuning-view="selected"[^>]*aria-pressed="true"/);
   assert.doesNotMatch(section, /role="tablist"|plannerGrid|tuningFocusGrid|<table/);
   assert.match(section, /aria-label="Search tuning workloads"/);
-  assert.match(section, /<details[^>]*>[\s\S]*Capacity and policy/);
+  assert.match(section, /<details[^>]*>[\s\S]*<summary>Policy<\/summary>[\s\S]*id="tuningDiagnostics"/);
   assert.match(section, /api\/tuning\/latest.json/);
   assert.match(section, /api\/tuning\/latest.md/);
   assert.match(section, /api\/tuning\/metrics/);
@@ -430,7 +512,9 @@ test('the delivered page uses named pressed filters, progressive diagnostics, re
   assert.match(read('kustomization.yaml'), /- tuning.js/);
   assert.match(read('helmrelease.yaml'), /path: \/app-files\s+readOnly: true/);
   assert.match(fs.readFileSync(__dirname + '/../../package.json', 'utf8'), /node --check apps\/exposure-control\/tuning.js/);
-  assert.match(read('styles.css'), /@container tuning/);
-  assert.match(read('styles.css'), /\.tuning-row:not\(\[open\]\) > \.tuning-row-detail/);
-  assert.ok(/\.tuning-identity \{ grid-column: 1 \/ -1; grid-row: 1;/.test(read('styles.css')), 'mobile identity is explicitly in the first row, beside the disclosure control');
+  const looks = read('looks.css');
+  assert.match(looks, /@container tuning/);
+  assert.match(looks, /\.tuning-row:not\(\[open\]\) > \.tuning-row-detail/);
+  assert.match(looks, /\.tuning-identity \{ grid-column: 1 \/ -1;/, 'on a phone the name has the first line to itself');
+  assert.doesNotMatch(read('styles.css'), /\.tuning-/, 'the look lives in one place');
 });

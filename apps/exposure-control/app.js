@@ -838,7 +838,7 @@
         const live = cost?.state === 'live' && P.numeric(cost.costSgd);
         const [year, month] = (live ? cost.month : new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 7)).split('-').map(Number);
         const partial = live && P.numeric(cost.coveragePercent) && cost.coveragePercent < 95;
-        const caption = 'Power · ' + monthName.format(Date.UTC(year, month - 1, 1)) + (partial ? ' · partial' : '');
+        const caption = 'Power · ' + monthName.format(Date.UTC(year, month - 1, 1)).slice(0, 3) + (partial ? ' · partial' : '');
         const figure = live ? cost.costSgd.toFixed(2) : '—';
         const watts = P.last(series);
         const detail = live ? [
@@ -1570,9 +1570,22 @@
         }
       }
 
+      const tuningEl = document.getElementById('tuning');
+      let tuningDrawn = false;
       function renderPlanner(tuning) {
         tuningView.render(tuning);
+        if (tuning && !tuningDrawn && activePage === 'tuning') fx.arrive(tuningEl);
+        tuningDrawn ||= Boolean(tuning);
       }
+      const [sightX, sightY] = tuningEl.querySelectorAll('.tn-cross i');
+      tuningEl.addEventListener('pointermove', (event) => {
+        if (event.pointerType !== 'mouse') return;
+        const sheet = tuningEl.getBoundingClientRect();
+        sightX.style.translate = event.clientX - sheet.left + 'px 0';
+        sightY.style.translate = '0 ' + (event.clientY - sheet.top) + 'px';
+        sightX.parentElement.classList.add('is-on');
+      });
+      tuningEl.addEventListener('pointerleave', () => sightX.parentElement.classList.remove('is-on'));
 
       function shareMatches(query, view, service) {
         const text = [service.name, service.id, service.publicHost].join(' ').toLowerCase();

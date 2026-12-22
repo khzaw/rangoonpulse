@@ -3,7 +3,7 @@ title: Resource Advisor
 summary: Current reporting, recommendation, apply-PR, exporter, and control-panel contract.
 status: active
 owner: homelab
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-23
 ---
 
 # Resource Advisor
@@ -87,7 +87,13 @@ The Tuning page is a read-only preview. A valid `applyPreflight.selected` list c
 
 Deferred, No change, and All views retain every report container. Counts are container rows, not service/PR counts. Selected rows use adjusted current/proposed requests and limits from the preflight, including limit-only changes. Other rows are report advice. Namespace, workload, container, and release join identities together; ambiguous skip reasons must not be assigned to the wrong row. Missing measurements remain missing; zero remains zero.
 
-The Schedule & data disclosure keeps report time, metrics coverage, preflight time, next scheduled PR run, and last persisted execution as separate evidence. A PR link does not establish merge or deployment. Filters and disclosures survive refresh; unavailable responses clear old readings. Implementation and regressions live in `apps/exposure-control/tuning.js` and `apps/exposure-control/tuning.test.js`.
+The page is drawn as an engineering sheet, and every line in it is a measurement:
+
+- Each node is drawn against its allocatable CPU and memory. The solid outline is what is requested now, hatching is what the plan adds, and a dashed end is what it takes away. The dashed upright is the advised ceiling, which does not block a change. Cross-hatching is the CPU that must stay free. A part turns red when the change would not fit.
+- Each workload is drawn against its own request, so bars compare a request with its next size and its use, not one workload with another. The chain line is p95 use. When use is far past the request the line sits beyond a break; the printed figure is the true value.
+- The title block keeps the totals, node fit and preflight time, next PR run, last run, and report time as separate evidence. A PR link does not establish merge or deployment. Every time is in the schedule's zone, named in its tooltip.
+
+Deferred and All group rows by reason, commonest first. Policy and the raw reports are folded at the foot of the page. Filters and open rows survive refresh; unavailable responses clear old readings and leave the nodes undrawn. Implementation and regressions live in `apps/exposure-control/tuning.js` and `apps/exposure-control/tuning.test.js`; the look is block 7 of `looks.css`.
 
 Raw cockpit surfaces include `/api/tuning/latest.json`, `/api/tuning/latest.md`, and `/api/tuning/metrics`. The exporter also serves persisted `/apply-plan.json` and `/apply-plan.md`. Runtime ConfigMap keys include `latest.json`, `latest.md`, `lastRunAt`, `mode`, `apply-plan.json`, `apply-plan.md`, and `applyLastRunAt`.
 

@@ -256,10 +256,10 @@
     const unit = [.05, .1, .2, .5, 1, 2, 5, 10, 20, 50].find((sum) => max / sum <= 34) || 100;
     const collected = Math.max(...rows.map((row) => Date.parse(row.collectedUntil)).filter(Number.isFinite));
     const overdue = !Number.isFinite(collected) || now - collected > 8 * 86400000;
-    const until = Number.isFinite(collected) ? new Date(collected).toLocaleDateString('en-GB', { timeZone: 'Asia/Singapore', day: 'numeric', month: 'short' }) : 'unknown';
+    const until = Number.isFinite(collected) ? new Date(collected).toLocaleDateString('en-GB', { timeZone: 'Asia/Singapore', day: 'numeric', month: 'short' }).replace('Sept', 'Sep') : 'unknown';
     const money = (value) => 'S$\u00a0' + value.toFixed(value > 0 && value < .01 ? 4 : 2);
     return '<ol class="months" aria-label="Electricity cost by month">' + rows.map((row) => {
-      const name = new Date(row.month + '-15T00:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', month: 'short' });
+      const name = new Date(row.month + '-15T00:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', month: 'short' }).slice(0, 3); // en-GB says "Sept"
       const short = numeric(row.coveragePercent) && row.coveragePercent < 98;
       const reading = row.month + ': ' + money(row.costSgd) + (row.final ? '' : ' so far') + ', ' + (numeric(row.coveragePercent) ? number(row.coveragePercent, 1) + '% of samples' : 'coverage unknown') + (row.month <= '2026-10' ? ', Iris from 28 Oct' : '');
       return '<li tabindex="0" title="' + esc(reading) + '" aria-label="' + esc(reading) + '"' + (short || !row.final ? ' data-open' : '') + '><i style="--lines:' + Math.max(row.costSgd > 0 ? 1 : 0, Math.round(row.costSgd / unit)) + '"></i><b>' + money(row.costSgd) + '</b><span>' + name + (row.final ? '' : ' so far') + (short ? '<br>' + number(row.coveragePercent, 0) + '% recorded' : '') + '</span></li>';
