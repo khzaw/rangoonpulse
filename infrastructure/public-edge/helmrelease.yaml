@@ -89,8 +89,10 @@ spec:
               requests:
                 cpu: 10m
                 memory: 48Mi
+              # Encrypting a download is CPU work: 1.6 MB takes the Raspberry Pi 0.25s
+              # of CPU, so a low limit slows every public site on that replica.
               limits:
-                cpu: 100m
+                cpu: 1000m
                 memory: 128Mi
             securityContext:
               allowPrivilegeEscalation: false
