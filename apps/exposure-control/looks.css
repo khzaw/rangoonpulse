@@ -195,6 +195,7 @@
 .gauge-asked { grid-area: 2 / 2; width: var(--asked); min-width: fit-content; color: var(--text-3); font-size: 12.5px; line-height: 1.2; text-align: right; white-space: nowrap; }
 
 .spectrum { height: clamp(150px, 17vw, 240px); margin-top: 44px; }
+.spectrum-art > g { transform-origin: 0 100px; }
 .spectrum path { fill: none; stroke: var(--text-1); stroke-width: 1.3; vector-effect: non-scaling-stroke; transition: stroke 200ms ease; }
 .spectrum :is(.spectrum-mark, .spectrum-none) { stroke: var(--text-3); stroke-width: 1; }
 .spectrum :is(.spectrum-over, .spectrum-note), .spectrum [data-tone="high"] .spectrum-line { stroke: var(--red); }
@@ -248,10 +249,142 @@
 @keyframes lineRise { from { transform: scaleY(.01); } }
 #pulse.is-arriving :is(.figure, .plot-tag, .plot-hours) { animation: fade 800ms ease 600ms backwards; }
 @supports (animation-timeline: view()) {
-  .spectrum, .week { view-timeline: --plot; }
-  .week g, .spectrum-art > g { animation: lineRise linear both; animation-timeline: --plot; animation-range: entry calc(8% + var(--i, 0) * .5%) entry calc(72% + var(--i, 0) * .5%); }
-  .spectrum-art > g { transform-origin: 0 100px; }
+  #pulse .spectrum, .week { view-timeline: --plot; }
+  .week g, #pulse .spectrum-art > g { animation: lineRise linear both; animation-timeline: --plot; animation-range: entry calc(8% + var(--i, 0) * .5%) entry calc(72% + var(--i, 0) * .5%); }
 }
+
+/* ============================================================ 3 Activity */
+
+/* A dealing terminal: one condensed monospace, amber for time and blue for what
+   can be chosen. The state is a band of solid colour only while it needs eyes. */
+:root[data-page="activity"] {
+  --bg-base: light-dark(#fbfbfa, #000);
+  --text-1: light-dark(#131313, #f2ede4);
+  --text-2: light-dark(#45433f, #c2bbaf);
+  --text-3: light-dark(#6d6a65, #8a847a);
+  --rule: light-dark(#e6e4e0, #1b1814);
+  --key: light-dark(#ecebe8, #191713);
+  --quiet: light-dark(#d9d6d0, #3a352c);
+  --amber: light-dark(#ffa21a, #ff9d14);
+  --time: light-dark(#8a4b00, #ff9d14);
+  --bars: light-dark(#c77400, #ff9d14);
+  --blue: light-dark(#0050c8, #54b6ff);
+  --red: light-dark(#d3002c, #e0102c);
+  --font-sans: "Martian Mono", ui-monospace, monospace;
+  --font-mono: var(--font-sans);
+}
+#activity { display: grid; grid-template: "state state" auto "wire pane" 1fr / minmax(0, 1fr) clamp(210px, 21vw, 330px); column-gap: clamp(26px, 3vw, 52px); padding: 0 var(--edge) 56px; font: 400 12.5px/1.5 var(--font-sans); font-stretch: 75%; }
+
+.feed-state { grid-area: state; position: relative; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 40px; margin: 0 calc(var(--edge) * -1) 14px; padding-inline: var(--edge); transition: background-color 300ms ease, color 300ms ease; }
+.feed-state h1 { padding: .1em 0 .2em; outline: none; font: 700 clamp(56px, 9vw, 148px)/1 var(--font-sans); font-stretch: 75%; letter-spacing: -.05em; white-space: nowrap; }
+.feed-word::after { content: ""; display: inline-block; width: .46em; height: .7em; margin-left: .12em; background: var(--amber); animation: feedCursor 1.2s steps(1) infinite; }
+.feed-state[data-state="syncing"] { background: var(--amber); color: #140b00; }
+.feed-state[data-state="stalled"] { background: var(--red); color: #fff; }
+.feed-state:is([data-state="syncing"], [data-state="stalled"]) .feed-word::after { background: currentColor; }
+.feed-state[data-state="unknown"] { color: var(--text-3); }
+.feed-state[data-state="unknown"] .feed-word::after { background: currentColor; animation: none; }
+.feed-refresh { position: absolute; top: 8px; right: calc(var(--edge) - 13px); width: 44px; height: 44px; padding: 0; color: inherit; }
+.feed-refresh svg { width: 17px; height: 17px; }
+.feed-counters { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px clamp(18px, 2vw, 28px); padding-block: 10px; }
+.feed-counters div { display: flex; flex-direction: row-reverse; align-items: baseline; gap: .5em; }
+.feed-counters dd { font-size: clamp(20px, 2vw, 30px); font-weight: 600; line-height: 1; letter-spacing: -.03em; }
+.feed-state:not([data-state="stalled"]) [data-tone="danger"] { margin-block: -5px; padding: 5px 10px; background: var(--red); color: #fff; }
+
+.feed-key { min-height: 36px; padding: 0 14px; border-radius: 0; background: var(--key); color: var(--text-1); font: inherit; white-space: nowrap; transition: background-color 120ms ease, color 120ms ease; }
+.feed-key[aria-pressed="true"] { background: var(--text-1); color: var(--bg-base); }
+.feed-bar { position: sticky; top: var(--top); z-index: 4; display: flex; align-items: center; gap: 2px; padding-block: 2px; background: var(--bg-base); }
+.feed-filters { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.feed-filters::-webkit-scrollbar { display: none; }
+#feedStatus:empty, .feed-state[data-state="unknown"] ~ .feed-pane .tape:not([tabindex]) { display: none; }
+#feedStatus { margin-left: auto; padding-left: 12px; color: light-dark(var(--red), #ff5566); font-weight: 600; white-space: nowrap; }
+
+.feed-day h2 { position: sticky; top: calc(var(--top) + 40px); z-index: 3; padding: 20px 0 6px; border-bottom: 1px solid var(--quiet); background: var(--bg-base); color: var(--time); font: 600 1em/1.5 var(--font-sans); font-stretch: 75%; }
+.feed-day:has(> ol > :first-child[data-tone="danger"]) h2 { border-color: transparent; }
+.feed-list ol { list-style: none; }
+.feed-row { display: grid; grid-template-columns: 46px 76px minmax(0, 1fr) auto; column-gap: 16px; align-items: baseline; padding: 5.5px 0; border-bottom: 1px solid var(--rule); }
+.feed-row time { color: var(--time); }
+.feed-who { overflow: hidden; color: var(--text-3); text-overflow: ellipsis; white-space: nowrap; }
+.feed-text { display: flex; gap: 0 1.4em; min-width: 0; }
+.feed-text > span:first-child { overflow-wrap: anywhere; }
+.feed-text a { text-decoration: underline transparent; text-underline-offset: .3em; transition: text-decoration-color 120ms ease; }
+.feed-tag { flex: none; color: var(--text-3); }
+.feed-tag[data-tone="warning"] { color: var(--time); font-weight: 600; }
+.feed-note { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--text-3); text-overflow: ellipsis; white-space: nowrap; }
+.feed-area { min-height: 0; padding: 0; color: var(--blue); font: inherit; text-align: right; }
+.feed-meter { flex: 0 1 180px; align-self: center; height: 5px; background: linear-gradient(var(--amber) 0 0) 0 / var(--done, 0) 100% no-repeat var(--quiet); }
+.feed-meter.is-indeterminate { background: repeating-linear-gradient(90deg, var(--amber) 0 6px, var(--quiet) 6px 12px); animation: feedBelt 700ms linear infinite; }
+.feed-row[data-tone="danger"] { --time: #fff; --text-3: #fff; --blue: #fff; margin: 0 -14px 0 calc(var(--edge) * -1); padding: 8px 14px 9px var(--edge); border: 0; background: var(--red); color: #fff; }
+.feed-row[data-tone="danger"] .feed-text { flex-wrap: wrap; }
+.feed-row[data-tone="danger"] .feed-note { flex-basis: 100%; overflow-wrap: anywhere; white-space: normal; }
+.feed-row.is-waiting time { color: var(--quiet); }
+.feed-none { padding: 26px 0; color: var(--text-3); }
+.feed-more { width: 100%; margin-top: 14px; }
+@media (hover: hover) and (pointer: fine) {
+  .feed-row:not([data-tone="danger"], .is-waiting):hover { background: var(--key); box-shadow: 0 0 0 100vmax var(--key); clip-path: inset(0 -14px); }
+  .feed-text a:hover { text-decoration-color: currentColor; }
+  .feed-area:hover { background: none; color: var(--blue); text-decoration: underline; text-underline-offset: .3em; }
+  .feed-refresh:hover { background: none; color: inherit; opacity: .7; }
+  .feed-key:not([aria-pressed="true"]):hover { background: var(--quiet); }
+}
+
+.feed-pane { grid-area: pane; position: sticky; top: calc(var(--top) + 2px); align-self: start; }
+.tape { height: 132px; margin: 22px 0 44px; border-bottom: 1px solid var(--quiet); container-type: inline-size; }
+.tape .spectrum-line { stroke: var(--bars); stroke-width: calc(100cqi / 24 - 2px); }
+.tape [data-tone="high"] .spectrum-line { stroke: var(--red); }
+.tape .is-hot .spectrum-line { stroke: var(--text-1); stroke-width: calc(100cqi / 24 - 2px); }
+.tape .plot-tag { padding: 0 4px; transform: translate(-50%, -106%); }
+.tape:not(.is-read) > .plot-tag { background: none; }
+.tape .plot-tag[data-side="left"] { transform: translate(calc(-100% + 100cqi / 48), -106%); }
+.feed-areas { list-style: none; }
+.feed-areas button { position: relative; justify-content: space-between; width: 100%; min-height: 30px; padding: 0 0 2px; color: var(--text-1); font: inherit; }
+.feed-areas button::after { content: ""; position: absolute; bottom: 0; left: 0; width: var(--share); height: 2px; background: var(--blue); transform-origin: 0 0; }
+.feed-areas button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.feed-areas button[aria-pressed="true"] { background: var(--text-1); box-shadow: 0 0 0 8px var(--text-1); color: var(--bg-base); clip-path: inset(0 -8px); }
+@media (hover: hover) and (pointer: fine) { .feed-areas button:not([aria-pressed="true"]):hover { background: none; color: var(--blue); } }
+
+@media (pointer: coarse) {
+  .feed-row { padding-block: 10.5px; }
+  .feed-area { min-height: 0; margin-block: -10px; padding-block: 10px; }
+  .feed-key { min-height: 44px; }
+  .feed-day h2 { top: calc(var(--top) + 48px); }
+}
+@media (max-width: 760px) {
+  #activity { grid-template: "state" auto "pane" auto "wire" auto / minmax(0, 1fr); align-content: start; font-size: 13px; }
+  .feed-counters { padding: 0 0 14px; }
+  .feed-pane { position: static; }
+  .feed-areas { display: none; }
+  .feed-refresh { top: 6px; }
+  .feed-bar { flex-wrap: wrap; }
+  .feed-filters { flex: 1; }
+  #feedStatus { order: -1; width: 100%; padding: 0 0 6px; }
+  .feed-filters .feed-key { flex: 1 0 auto; padding-inline: 8px; }
+  .tape { height: 54px; margin: 22px 0 36px; }
+  .feed-row { grid-template-columns: 46px minmax(0, 1fr) auto; column-gap: 12px; }
+  .feed-text { grid-column: 2 / -1; flex-wrap: wrap; }
+  .feed-who { grid-area: 2 / 2; }
+  .feed-area { grid-area: 2 / 3; }
+  .feed-row:not([data-tone="danger"]) .feed-note { display: none; }
+  .feed-row[data-tone="danger"] { margin-right: calc(var(--edge) * -1); padding-right: var(--edge); }
+}
+@media (max-width: 760px) and (max-height: 420px) {
+  .feed-state h1 { font-size: 52px; }
+}
+
+/* The band wipes in, the word is typed, and rows print from the top. */
+#activity.is-arriving .feed-state { animation: feedWipe 560ms cubic-bezier(.7, 0, .1, 1) backwards; }
+#activity.is-arriving .feed-word { animation: feedWipe 420ms steps(var(--letters, 7)) 260ms backwards; display: inline-block; }
+#activity.is-arriving .feed-counters { animation: fade 400ms ease 560ms backwards; }
+#activity.is-arriving .tape g { animation: lineRise 640ms cubic-bezier(.16, .8, .2, 1) calc(300ms + var(--i) * 18ms) backwards; }
+#activity.is-arriving .feed-areas button::after { animation: feedShare 700ms cubic-bezier(.16, .8, .2, 1) calc(420ms + var(--i) * 40ms) backwards; }
+#activity.is-arriving .feed-row { animation: feedWipe 300ms steps(18) calc(300ms + min(var(--i, 0), 30) * 26ms) backwards; }
+.feed-list.is-swapping .feed-row { animation: feedWipe 180ms steps(12) calc(min(var(--i, 0), 24) * 9ms) backwards; }
+.feed-row.is-new { animation: feedTick 2.4s ease-out; }
+.is-backgrounded #activity :is(.feed-word::after, .feed-meter) { animation-play-state: paused; }
+@keyframes feedWipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes feedShare { from { transform: scaleX(0); } }
+@keyframes feedTick { from, 20% { background: var(--amber); color: #140b00; } }
+@keyframes feedCursor { 50% { opacity: 0; } }
+@keyframes feedBelt { to { background-position: 12px 0; } }
 
 /* ============================================================= 4 Updates */
 

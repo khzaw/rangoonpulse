@@ -3,7 +3,7 @@ title: Control Panel Activity
 summary: Read-only timeline joining Git commits, Flux rollouts, operator actions, and managed job runs in the operator cockpit.
 status: active
 owner: homelab
-last_reviewed: 2026-11-22
+last_reviewed: 2026-12-23
 ---
 
 # Control Panel Activity
@@ -34,8 +34,8 @@ covers 168 hours and at most 240 events.
 
 Each source fails on its own. `sources` reports `live`, `unavailable`, or
 `unconfigured` per source, and the page names any source it could not read
-beside the refresh control. A count that depends on an unread source is `null`
-and prints as `--`, never as zero.
+beside the filters. A count that depends on an unread source is `null` and
+prints as `—`, never as zero.
 
 ## Reading rules
 
@@ -63,30 +63,38 @@ and prints as `--`, never as zero.
 - **Jobs.** A running job shows a measured bar only when a previous successful
   run gives a duration to compare against; otherwise progress is indeterminate.
 
-The headline is derived, in this order: `NO SIGNAL` when Flux could not be
-read, `STALLED` when any object has failed, `SYNCING` when something is
-reconciling or a commit is pending, otherwise `IN SYNC`. Managed job results do
-not change it. The three counters cover the last 24 hours; `Failed` also counts
+The headline is derived, in this order: `No signal` when Flux could not be
+read, `Stalled` when any object has failed, `Syncing` when something is
+reconciling or a commit is pending, otherwise `In sync`. Managed job results do
+not change it. The three counters cover the last 24 hours; `failed` also counts
 every failure that is current.
 
 ## Presentation
 
-The headline, counters, and time gutter use a dot-matrix face drawn by
-`Feed.matrix` in `apps/exposure-control/feed.js`: five-by-seven glyphs rendered
-as SVG squares on a unit grid. Each use sets its height to a whole multiple of
-the dot pitch so every square lands on a device pixel; keep that property when
-changing a size. State is never the lamp alone: the headline word, tag text,
-and an accessible label carry it.
+The page is a dealing terminal: one condensed monospace, dense rows, amber for
+time and blue for what can be chosen. The headline sits on a solid band only
+while it needs attention, amber for `Syncing` and red for `Stalled`; the word
+carries the state without the colour. A failed row is solid red with its detail
+in full.
 
-Filters select everything, people, automation, rollouts, or failures, and the
-two busiest areas get a chip. Any row's area tag filters to that area, which
-puts a commit beside the rollout it caused. Rows page forty at a time.
+Beside the rows, a tape draws the events in each of the last 24 clock hours and
+marks an hour with a failure in red. It names the busiest hour at rest and any
+other hour under the pointer or the arrow keys. Below it are the busiest areas
+with the number of rows each one would show; narrow screens drop that list.
+
+A row states an outcome only when its subject does not. Tags are limited to a
+pending commit, an unprotected share, a failure reason without a detail, and
+facts such as a duration or a time limit. `Feed.subject` also drops a commit
+prefix that the area column repeats. A row's subject links to its commit.
+
+Filters select everything, people, bots, rollouts, or failures. Any area, in a
+row or in the list, filters to that area, which puts a commit beside the
+rollout it caused. Rows page forty at a time.
 
 The page refreshes every 60 seconds only while it is visible and selected, and
 on entry. A refresh repaints only regions whose markup changed and announces
-only events that were not in the previous snapshot. Reduced motion disables
-every animation. The page uses no boxes: rows are open type on hairlines, like
-the other list pages.
+only events that were not in the previous snapshot. Reduced motion disables every
+animation.
 
 ## Delivery and validation
 

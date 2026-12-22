@@ -1,4 +1,4 @@
-/* Activity page for the control panel: a dot-matrix display face and the markup for one timeline. Owns no data. */
+/* Activity page for the control panel: the words, counts and rows of one timeline. Owns no data. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.Feed = factory();
@@ -6,96 +6,13 @@
   'use strict';
 
   const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
-
-  /* -------------------------------------------------------------- matrix */
-
-  // Seven rows per glyph; a glyph is as wide as its rows. The lamp (▪) sits on
-  // the baseline so a status mark shares the grid of the word beside it.
-  const ROWS = 7;
-  const GLYPHS = Object.fromEntries(Object.entries({
-    A: '.###. #...# #...# ##### #...# #...# #...#',
-    B: '####. #...# #...# ####. #...# #...# ####.',
-    C: '.###. #...# #.... #.... #.... #...# .###.',
-    D: '####. #...# #...# #...# #...# #...# ####.',
-    E: '##### #.... #.... ####. #.... #.... #####',
-    F: '##### #.... #.... ####. #.... #.... #....',
-    G: '.###. #...# #.... #.### #...# #...# .###.',
-    H: '#...# #...# #...# ##### #...# #...# #...#',
-    I: '##### ..#.. ..#.. ..#.. ..#.. ..#.. #####',
-    J: '..### ...#. ...#. ...#. ...#. #..#. .##..',
-    K: '#...# #..#. #.#.. ##... #.#.. #..#. #...#',
-    L: '#.... #.... #.... #.... #.... #.... #####',
-    M: '#...# ##.## #.#.# #.#.# #...# #...# #...#',
-    N: '#...# ##..# #.#.# #..## #...# #...# #...#',
-    O: '.###. #...# #...# #...# #...# #...# .###.',
-    P: '####. #...# #...# ####. #.... #.... #....',
-    Q: '.###. #...# #...# #...# #.#.# #..#. .##.#',
-    R: '####. #...# #...# ####. #.#.. #..#. #...#',
-    S: '.#### #.... #.... .###. ....# ....# ####.',
-    T: '##### ..#.. ..#.. ..#.. ..#.. ..#.. ..#..',
-    U: '#...# #...# #...# #...# #...# #...# .###.',
-    V: '#...# #...# #...# #...# #...# .#.#. ..#..',
-    W: '#...# #...# #...# #.#.# #.#.# ##.## #...#',
-    X: '#...# #...# .#.#. ..#.. .#.#. #...# #...#',
-    Y: '#...# #...# .#.#. ..#.. ..#.. ..#.. ..#..',
-    Z: '##### ....# ...#. ..#.. .#... #.... #####',
-    0: '.###. #...# #...# #...# #...# #...# .###.',
-    1: '..#.. .##.. ..#.. ..#.. ..#.. ..#.. .###.',
-    2: '.###. #...# ....# ...#. ..#.. .#... #####',
-    3: '.###. #...# ....# ..##. ....# #...# .###.',
-    4: '...#. ..##. .#.#. #..#. ##### ...#. ...#.',
-    5: '##### #.... ####. ....# ....# #...# .###.',
-    6: '..##. .#... #.... ####. #...# #...# .###.',
-    7: '##### ....# ...#. ..#.. .#... .#... .#...',
-    8: '.###. #...# #...# .###. #...# #...# .###.',
-    9: '.###. #...# #...# .#### ....# ...#. .##..',
-    ':': '. . # . # . .',
-    '.': '. . . . . . #',
-    '-': '... ... ... ### ... ... ...',
-    '/': '....# ....# ...#. ..#.. .#... #.... #....',
-    '?': '.###. #...# ....# ...#. ..#.. ..... ..#..',
-    ' ': '.. .. .. .. .. .. ..',
-    '▪': '.. .. .. .. .. ## ##',
-  }).map(([char, rows]) => [char, rows.split(' ')]));
-
-  const round = (value) => String(+Number(value).toFixed(4));
-
-  // Text as lit squares on a unit grid; `fill` is the lit share of each cell.
-  // With `sweep`, columns are separate paths so CSS can print them in order.
-  function matrix(text, options) {
-    const o = options || {};
-    const fill = Number.isFinite(o.fill) ? o.fill : 0.8;
-    const side = round(fill);
-    const columns = [];
-    let x = 0;
-    for (const char of String(text ?? '').toUpperCase()) {
-      const glyph = GLYPHS[char] || GLYPHS['?'];
-      const width = glyph[0].length;
-      for (let column = 0; column < width; column += 1) {
-        let d = '';
-        for (let row = 0; row < ROWS; row += 1) {
-          if (glyph[row][column] === '#') d += 'M' + (x + column) + ' ' + row + 'h' + side + 'v' + side + 'h-' + side + 'z';
-        }
-        columns.push(d);
-      }
-      x += width + 1;
-    }
-    const width = Math.max(1, x - 1) - (1 - fill);
-    const body = o.sweep
-      ? columns.map((d, index) => (d ? '<path style="--i:' + index + '" d="' + d + '"/>' : '')).join('')
-      : '<path d="' + columns.join('') + '"/>';
-    return '<svg class="matrix' + (o.sweep ? ' matrix-sweep' : '') + '" viewBox="0 0 ' + round(width) + ' ' + round(ROWS - (1 - fill)) + '" aria-hidden="true" focusable="false">' + body + '</svg>';
-  }
-
-  // A drawing on the same grid: one string per row, # for a lit square.
-  function bitmap(rows) {
-    const d = rows.flatMap((row, y) => [...row].map((cell, x) => (cell === '#' ? 'M' + x + ' ' + y + 'h.8v.8h-.8z' : ''))).join('');
-    return '<svg class="matrix" viewBox="0 0 ' + round(rows[0].length - 0.2) + ' ' + round(rows.length - 0.2) + '" aria-hidden="true" focusable="false"><path d="' + d + '"/></svg>';
-  }
+  const listed = (events) => (Array.isArray(events) ? events : []);
+  const areasOf = (event) => (Array.isArray(event.areas) && event.areas.length ? event.areas : event.area ? [event.area] : []);
 
   /* ---------------------------------------------------------------- time */
 
   const TIME_ZONE = 'Asia/Singapore';
+  const HOUR = 3600000;
   const clockFormat = new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const dayFormat = new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, weekday: 'short', day: '2-digit', month: 'short' });
   const fullFormat = new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, weekday: 'short', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
@@ -106,149 +23,111 @@
     return parts.weekday + ' ' + parts.day + ' ' + parts.month;
   }
 
-  // How long a pinned condition has held: 14M, 2H, 3D.
+  // How long a current condition has held: 14m, 2h, 3d.
   function age(date, now) {
     const minutes = Math.max(0, Math.floor((now - date.getTime()) / 60000));
-    if (minutes < 60) return minutes + 'M';
-    if (minutes < 1440) return Math.floor(minutes / 60) + 'H';
-    return Math.min(999, Math.floor(minutes / 1440)) + 'D';
+    if (minutes < 60) return minutes + 'm';
+    if (minutes < 1440) return Math.floor(minutes / 60) + 'h';
+    return Math.min(999, Math.floor(minutes / 1440)) + 'd';
+  }
+
+  // Events in each of the last 24 clock hours, the current one last.
+  function hours(events, now) {
+    const current = Math.floor((now ?? Date.now()) / HOUR) * HOUR;
+    const slots = Array.from({ length: 24 }, (_, index) => ({ at: current - (23 - index) * HOUR, count: 0, failed: false }));
+    for (const event of listed(events)) {
+      const slot = slots[23 + Math.floor((Date.parse(event.at) - current) / HOUR)];
+      if (!slot) continue;
+      slot.count += 1;
+      if (event.failed) slot.failed = true;
+    }
+    return slots;
   }
 
   /* --------------------------------------------------------------- state */
 
-  const STATES = {
-    'in-sync': { word: 'IN SYNC', tone: 'status', label: 'in sync' },
-    syncing: { word: 'SYNCING', tone: 'warning', label: 'syncing' },
-    stalled: { word: 'STALLED', tone: 'danger', label: 'stalled' },
-    unknown: { word: 'NO SIGNAL', tone: 'neutral', label: 'no signal' },
-  };
+  const STATES = { 'in-sync': 'In sync', syncing: 'Syncing', stalled: 'Stalled', unknown: 'No signal' };
+  const stateOf = (state) => (Object.hasOwn(STATES, state) ? state : 'unknown');
 
   function headlineMarkup(state) {
-    const meaning = STATES[state] || STATES.unknown;
-    return '<span class="sr-only">Activity: ' + meaning.label + '</span>' +
-      '<span class="feed-headline-art" aria-hidden="true">' + matrix(meaning.word, { sweep: true }) +
-      '<span class="feed-lamp" data-tone="' + meaning.tone + '">' + matrix('▪') + '</span></span>';
+    const word = STATES[stateOf(state)];
+    return '<span class="sr-only">Activity: ' + word.toLowerCase() + '</span><span class="feed-word" style="--letters:' + word.length + '" aria-hidden="true">' + word + '</span>';
   }
 
   function countersMarkup(summary) {
     const s = summary || {};
-    const cells = [['Commits', s.commits], ['Rollouts', s.rollouts], ['Failed', s.failed]];
-    return cells.map(([label, value]) => {
+    return [['commits', s.commits], ['rollouts', s.rollouts], ['failed', s.failed]].map(([label, value]) => {
       const known = Number.isFinite(value);
-      const figure = known ? String(Math.max(0, Math.round(value))).padStart(2, '0') : '--';
-      const alarm = label === 'Failed' && known && value > 0;
-      return '<div class="feed-counter"' + (alarm ? ' data-tone="danger"' : '') + '><dt class="eyebrow">' + label + '</dt>' +
-        '<dd class="feed-figure">' + matrix(figure, { sweep: true }) + '<span class="sr-only">' + (known ? value : 'unavailable') + '</span></dd></div>';
-    }).join('');
+      return '<div' + (label === 'failed' && known && value > 0 ? ' data-tone="danger"' : '') + '><dt>' + label + '</dt>' +
+        '<dd>' + (known ? '<span data-roll="' + Math.round(value) + '">' + Math.round(value) + '</span>' : '<span aria-label="unavailable">—</span>') + '</dd></div>';
+    }).join('') + '<div><dt>' + (Number(s.hours) || 24) + ' h</dt></div>';
   }
 
-  // One line under the filters: what is live and when it was read.
-  function statusLine(payload, now) {
-    const sources = (payload && payload.sources) || {};
-    const missing = Object.entries(sources).filter(([, state]) => state !== 'live').map(([name]) => name);
-    const at = clock(new Date(now ?? Date.now()));
-    return { state: missing.length ? 'degraded' : 'live', text: (missing.length ? 'no ' + missing.join(', ') : 'Live') + ' · ' + at };
+  // Speaks only when a source could not be read.
+  function statusLine(payload) {
+    const missing = Object.entries((payload && payload.sources) || {}).filter(([, state]) => state !== 'live').map(([name]) => name);
+    return missing.length ? 'No ' + missing.join(', ') : '';
   }
 
   /* ------------------------------------------------------------- filters */
 
   const VIEWS = [
-    { id: 'all', label: 'Everything', test: () => true },
+    { id: 'all', label: 'All', test: () => true },
     { id: 'people', label: 'People', test: (event) => event.actor?.kind === 'person' },
     { id: 'bots', label: 'Bots', test: (event) => event.actor?.kind === 'bot' },
     { id: 'rollouts', label: 'Rollouts', test: (event) => event.kind === 'rollout' || event.kind === 'reconcile' },
     { id: 'failed', label: 'Failed', test: (event) => Boolean(event.failed) },
   ];
-
-  function areaOf(view) {
-    return String(view || '').startsWith('area:') ? String(view).slice(5) : '';
-  }
+  const areaOf = (view) => (String(view || '').startsWith('area:') ? String(view).slice(5) : '');
 
   function select(events, view) {
-    const list = Array.isArray(events) ? events : [];
     const area = areaOf(view);
-    if (area) return list.filter((event) => Array.isArray(event.areas) && event.areas.includes(area));
-    const chosen = VIEWS.find((candidate) => candidate.id === view) || VIEWS[0];
-    return list.filter(chosen.test);
+    if (area) return listed(events).filter((event) => areasOf(event).includes(area));
+    return listed(events).filter((VIEWS.find((candidate) => candidate.id === view) || VIEWS[0]).test);
   }
 
-  // The two busiest areas earn a chip of their own; any other area appears
-  // only while it is the chosen view.
-  function busiestAreas(events, limit) {
-    const counts = new Map();
-    for (const event of Array.isArray(events) ? events : []) {
-      if (event.area) counts.set(event.area, (counts.get(event.area) || 0) + 1);
-    }
-    return [...counts.entries()]
-      .filter(([, count]) => count >= 3)
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .slice(0, limit)
-      .map(([name]) => name);
-  }
-
+  // A chosen area joins the fixed views, and choosing it again lets it go.
   function filtersMarkup(events, view) {
-    const current = areaOf(view) || VIEWS.some((candidate) => candidate.id === view) ? view : 'all';
+    const area = areaOf(view);
+    const current = area || VIEWS.some((candidate) => candidate.id === view) ? view : 'all';
     const failed = select(events, 'failed').length;
-    const chip = (id, label, extra) => '<button type="button" class="feed-chip" data-feed-view="' + escape(id) + '" aria-pressed="' + (id === current) + '">' + label + (extra || '') + '</button>';
-    const areas = busiestAreas(events, 2);
-    const chosen = areaOf(current);
-    if (chosen && !areas.includes(chosen)) areas.push(chosen);
-    return VIEWS.map((candidate) => chip(candidate.id, candidate.label, candidate.id === 'failed' && failed ? '<span class="feed-chip-count" data-tone="danger">' + failed + '</span>' : '')).join('') +
-      areas.map((area) => chip('area:' + area, '#' + escape(area))).join('');
+    const key = (id, label) => '<button type="button" class="feed-key" data-feed-view="' + escape(id) + '" aria-pressed="' + (id === current) + '">' + label + '</button>';
+    return VIEWS.map(({ id, label }) => key(id, label + (id === 'failed' && failed ? '&nbsp;' + failed : ''))).join('') + (area ? key('area:' + area, escape(area)) : '');
+  }
+
+  // The busiest areas with as many rows as choosing one would show.
+  function areasMarkup(events, view, limit = 9) {
+    const counts = new Map();
+    for (const event of listed(events)) for (const area of areasOf(event)) counts.set(area, (counts.get(area) || 0) + 1);
+    const rows = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, limit);
+    return rows.map(([area, count], index) => '<li><button type="button" data-feed-view="area:' + escape(area) + '" aria-pressed="' + (view === 'area:' + area) + '" style="--i:' + index + ';--share:' + (count / rows[0][1] * 100).toFixed(1) + '%"><span>' + escape(area) + '</span>' + count + '</button></li>').join('');
   }
 
   /* ----------------------------------------------------------------- rows */
 
-  const ICONS = {
-    commit: '<circle cx="12" cy="12" r="3.5"/><path d="M2 12h6.5M15.5 12H22"/>',
-    cycle: '<path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 7a7 7 0 0 1 12-2l2 2M4 17l2 2a7 7 0 0 0 12-2"/>',
-    layers: '<path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/>',
-    job: '<rect x="3" y="5" width="18" height="16"/><path d="M16 3v4M8 3v4M3 11h18m-12 4 5 3-5 2v-5Z"/>',
-    panel: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
-    timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>',
-    arrow: '<path d="M7 17 17 7M9 7h8v8"/>',
-  };
-  const icon = (name) => '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + (ICONS[name] || ICONS.commit) + '</svg>';
-
-  function initials(name) {
-    const words = String(name || '').split(/[^A-Za-z0-9]+/).filter(Boolean);
-    if (!words.length) return '?';
-    return (words.length > 1 ? words[0][0] + words[1][0] : words[0].slice(0, 2)).toUpperCase();
+  // A subject without the prefix that the area column already gives.
+  function subject(text, areas) {
+    const [, prefix, rest] = /^([^:\s]+): (.+)$/s.exec(String(text ?? '')) || [];
+    return rest && (prefix === 'chore(deps)' || areas.includes(prefix)) ? rest[0].toUpperCase() + rest.slice(1) : String(text ?? '');
   }
 
-  function avatar(actor) {
-    const who = actor || {};
-    if (who.kind === 'person') return '<span class="feed-avatar" data-kind="person" aria-hidden="true">' + escape(initials(who.name)) + '</span>';
-    return '<span class="feed-avatar" data-kind="bot" aria-hidden="true">' + icon(who.icon) + '</span>';
-  }
-
-  // Lamps mark deviations only; a healthy value is plain text.
-  function tagTone(key, value, event) {
-    if (key === 'reason') return event.tone === 'danger' || event.tone === 'warning' ? event.tone : '';
-    if (value === 'failed') return 'danger';
-    if (value === 'pending' || value === 'running' || (key === 'auth' && value === 'none')) return 'warning';
-    return '';
-  }
-
-  function quoteMarkup(quote) {
-    if (!quote) return '';
-    const date = new Date(quote.at);
-    const when = Number.isNaN(date.getTime()) ? '' : ' · ' + clock(date);
-    const more = Number(quote.more) > 0 ? ' · +' + Number(quote.more) + ' more' : '';
-    return '<blockquote class="feed-quote"><div class="feed-quote-meta">' + icon(quote.actor?.icon) +
-      '<strong>' + escape(quote.actor?.name || 'unknown') + '</strong><span>via ' + escape(quote.via || 'git') + when + more + '</span></div>' +
-      '<p>' + escape(quote.text) + '</p></blockquote>';
+  // Only what the row does not already say: a healthy outcome, a failure its
+  // subject names and a reason its detail spells out all go without a tag.
+  const SAID = new Set(['applied', 'deployed', 'succeeded', 'failed', 'running']);
+  function tagsMarkup(event) {
+    return listed(event.tags).filter(([key, value]) => key !== 'rev' && !SAID.has(value) && !(key === 'reason' && (event.detail || !event.failed))).map(([key, value]) => {
+      const open = key === 'auth' && value === 'none';
+      const words = open ? 'no sign-in' : ['auth', 'state', 'status', 'reason', 'ttl'].includes(key) ? value : key + ' ' + value;
+      return '<span class="feed-tag"' + (open || value === 'pending' ? ' data-tone="warning"' : '') + '>' + escape(words) + '</span>';
+    }).join('');
   }
 
   function progressMarkup(progress) {
     if (!progress) return '';
-    const known = Number.isFinite(progress.ratio);
-    const percent = known ? Math.max(0, Math.min(100, progress.ratio * 100)) : 0;
-    return '<div class="feed-progress">' + icon('timer') + '<span>' + escape(progress.label || 'in progress') + '</span>' +
-      (known
-        ? '<span class="feed-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(percent) + '"><span style="width:' + percent.toFixed(1) + '%"></span></span>'
-        : '<span class="feed-meter is-indeterminate" role="progressbar" aria-label="' + escape(progress.label || 'in progress') + '"><span></span></span>') +
-      '</div>';
+    const label = escape(progress.label || 'in progress');
+    if (!Number.isFinite(progress.ratio)) return '<span class="feed-meter is-indeterminate" role="progressbar" aria-label="' + label + '"></span>';
+    const percent = Math.max(0, Math.min(100, progress.ratio * 100));
+    return '<span class="feed-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(percent) + '" aria-label="' + label + '" style="--done:' + percent.toFixed(1) + '%"></span><span class="feed-tag">' + label + '</span>';
   }
 
   function rowMarkup(event, options) {
@@ -256,49 +135,40 @@
     const date = new Date(event.at);
     const valid = !Number.isNaN(date.getTime());
     const stamp = !valid ? '--:--' : event.pinned ? age(date, o.now ?? Date.now()) : clock(date);
-    const tags = (Array.isArray(event.tags) ? event.tags : []).map(([key, value]) => {
-      const tone = tagTone(key, String(value), event);
-      return '<span class="feed-tag"' + (tone ? ' data-tone="' + tone + '"' : '') + '>' + escape(key) + '=' + escape(value) + '</span>';
-    }).join('');
-    // Only repository links the server built are followed.
-    const links = (Array.isArray(event.links) ? event.links : [])
-      .filter((link) => /^https:\/\/github\.com\//.test(String(link?.href || '')))
-      .map((link) => '<a class="feed-link" href="' + escape(link.href) + '" target="_blank" rel="noreferrer">' + escape(link.label) + icon('arrow') + '</a>').join('');
-    const detail = event.detail ? '<span class="feed-detail">' + escape(event.detail) + '</span>' : '';
-    const area = event.area
-      ? '<button type="button" class="feed-area" data-feed-view="area:' + escape(event.area) + '" title="Only ' + escape(event.area) + '">#' + escape(event.area) + '</button>'
-      : '';
+    const areas = areasOf(event);
+    // Only repository links the server built are followed. The first one is the subject.
+    const links = listed(event.links).filter((link) => /^https:\/\/github\.com\//.test(String(link?.href || '')));
+    const anchor = (link, label) => '<a href="' + escape(link.href) + '" target="_blank" rel="noreferrer">' + label + '</a>';
+    const text = escape(subject(event.text, areas));
+    const notes = (event.detail ? '<span class="feed-note">' + escape(event.detail) + '</span>' : '') +
+      (event.quote ? '<span class="feed-note" title="' + escape((event.quote.actor?.name || 'unknown') + ' ' + clock(new Date(event.quote.at)) + (Number(event.quote.more) > 0 ? ', ' + Number(event.quote.more) + ' more' : '')) + '">' + escape(subject(event.quote.text, areas)) + '</span>' : '');
     return '<li class="feed-row' + (o.fresh ? ' is-new' : '') + '" data-id="' + escape(event.id) + '" data-tone="' + escape(event.tone || 'neutral') + '" style="--i:' + (Number(o.index) || 0) + '">' +
-      '<time class="feed-time"' + (valid ? ' datetime="' + date.toISOString() + '" title="' + escape(fullFormat.format(date)) + ' SGT"' : '') + '>' +
-        matrix(stamp, { fill: 2 / 3 }) + '<span class="feed-time-text">' + (event.pinned && valid ? 'for ' + stamp.toLowerCase() : stamp) + '</span></time>' +
-      avatar(event.actor) +
-      '<div class="feed-body">' +
-        '<div class="feed-meta"><strong class="feed-actor">' + escape(event.actor?.name || 'unknown') + '</strong>' +
-          '<span class="feed-via">via ' + escape(event.via || '') + '</span>' + area + '</div>' +
-        '<p class="feed-text">' + escape(event.text) + '</p>' +
-        quoteMarkup(event.quote) + progressMarkup(event.progress) +
-        (detail || links || tags ? '<div class="feed-foot"><span class="feed-links">' + detail + links + '</span><span class="feed-tags">' + tags + '</span></div>' : '') +
-      '</div></li>';
+      '<time' + (valid ? ' datetime="' + date.toISOString() + '" title="' + escape(fullFormat.format(date)) + ' SGT"' : '') + '>' + (event.pinned && valid ? '<span class="sr-only">for </span>' : '') + stamp + '</time>' +
+      '<span class="feed-who">' + escape(event.actor?.name || 'unknown') + '</span>' +
+      '<p class="feed-text"><span>' + (links.length ? anchor(links[0], text) : text) + links.slice(1).map((link) => ' ' + anchor(link, escape(link.label))).join('') + '</span>' + tagsMarkup(event) + progressMarkup(event.progress) + notes + '</p>' +
+      (event.area ? '<button type="button" class="feed-area" data-feed-view="area:' + escape(event.area) + '">' + escape(event.area) + '</button>' : '') + '</li>';
   }
 
-  // Pinned conditions first under "Now", then one group per Singapore day.
+  // Current conditions first under "Now", then one group per Singapore day.
   function listMarkup(events, options) {
     const o = options || {};
-    const list = Array.isArray(events) ? events : [];
+    const list = listed(events);
     const limit = Math.max(1, Number(o.limit) || 40);
-    const shown = list.slice(0, limit);
-    if (!shown.length) return '<p class="empty-state">' + escape(o.empty || 'Nothing here.') + '</p>';
+    if (!list.length) return '<p class="feed-none">' + escape(o.empty || 'Nothing') + '</p>';
     const fresh = o.fresh instanceof Set ? o.fresh : new Set();
     const groups = [];
-    shown.forEach((event, index) => {
+    list.slice(0, limit).forEach((event, index) => {
       const date = new Date(event.at);
       const label = event.pinned ? 'Now' : Number.isNaN(date.getTime()) ? 'Undated' : dayLabel(date);
       if (!groups.length || groups[groups.length - 1].label !== label) groups.push({ label, rows: [] });
       groups[groups.length - 1].rows.push(rowMarkup(event, { fresh: fresh.has(event.id), index, now: o.now }));
     });
-    return groups.map((group) => '<section class="feed-day"><h2 class="feed-day-label">' + escape(group.label) + '</h2><ol class="feed-rows">' + group.rows.join('') + '</ol></section>').join('') +
-      (list.length > limit ? '<button type="button" class="feed-more" data-feed-more>Older<span>' + (list.length - limit) + '</span></button>' : '');
+    return groups.map((group) => '<section class="feed-day"><h2>' + escape(group.label) + '</h2><ol>' + group.rows.join('') + '</ol></section>').join('') +
+      (list.length > limit ? '<button type="button" class="feed-key feed-more" data-feed-more>Older ' + (list.length - limit) + '</button>' : '');
   }
 
-  return { GLYPHS, ROWS, STATES, VIEWS, escape, matrix, bitmap, clock, dayLabel, age, headlineMarkup, countersMarkup, statusLine, select, busiestAreas, filtersMarkup, initials, rowMarkup, listMarkup };
+  // Rows that are still to come.
+  const waitingMarkup = (rows) => '<ol aria-hidden="true">' + '<li class="feed-row is-waiting"><time>--:--</time></li>'.repeat(rows) + '</ol>';
+
+  return { STATES, VIEWS, escape, clock, dayLabel, age, hours, stateOf, headlineMarkup, countersMarkup, statusLine, select, filtersMarkup, areasMarkup, subject, rowMarkup, listMarkup, waitingMarkup };
 });

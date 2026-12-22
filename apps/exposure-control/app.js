@@ -66,7 +66,8 @@
       const secretDeleteBtn = document.getElementById('secretDeleteBtn');
       const secretKeyRowsEl = document.getElementById('secretKeyRows');
       const feedHeadlineEl = document.getElementById('feedHeadline');
-      const feedEyebrowEl = document.getElementById('feedEyebrow');
+      const feedStateEl = document.getElementById('feedState');
+      const feedAreasEl = document.getElementById('feedAreas');
       const feedCountersEl = document.getElementById('feedCounters');
       const feedFiltersEl = document.getElementById('feedFilters');
       const feedStatusEl = document.getElementById('feedStatus');
@@ -2906,11 +2907,18 @@
         element.innerHTML = markup;
       }
 
-      function feedSkeleton() {
-        return '<div class="feed-skeleton" aria-hidden="true">' + [72, 54, 63, 48].map((width) =>
-          '<div class="feed-skeleton-row">' + skeletonLine('46px', '20px') + skeletonLine('30px', '30px') +
-            '<div>' + skeletonLine('120px', '12px') + skeletonLine(width + '%', '16px') + '</div></div>'
-        ).join('') + '</div>';
+      // The busiest hour is named at rest; any other is read off the tape.
+      const feedHours = plot(document.getElementById('feedHours'), (spot, view) => {
+        const at = spot || view.peak;
+        const { count, at: hour } = view.items[at.column].slot;
+        const label = window.Feed.clock(new Date(hour));
+        return { x: (at.column + .5) / 24, y: 1 - view.items[at.column].level, tag: '<b>' + count + '</b>' + (spot ? ' ' + label : ''), text: label + ', ' + count + (count === 1 ? ' event' : ' events') };
+      });
+      function paintHours(events, now) {
+        const slots = window.Feed.hours(events, now);
+        const most = Math.max(1, ...slots.map((slot) => slot.count));
+        const view = window.Pulse.spectrum(slots.map((slot) => ({ slot, level: slot.count / most, tone: slot.failed ? 'high' : '' })));
+        feedHours.paint({ ...view, peak: { line: 0, column: slots.findLastIndex((slot) => slot.count === most) } }, ticks(window.Pulse.hourTicks(slots[0].at / 1000, slots[23].at / 1000 + 3599)));
       }
 
       // `swap` marks a change of view: rows enter together. Otherwise only
@@ -2922,21 +2930,22 @@
         const now = Date.now();
         const events = Array.isArray(payload.events) ? payload.events : [];
         const swap = Boolean(options && options.swap) || !feedState.seen;
+        feedStateEl.dataset.state = F.stateOf(payload.state);
         paintFeed(feedHeadlineEl, 'headline', F.headlineMarkup(payload.state));
         paintFeed(feedCountersEl, 'counters', F.countersMarkup(payload.summary));
-        feedEyebrowEl.textContent = 'Last ' + (Number(payload.summary && payload.summary.hours) || 24) + ' h · ' + F.dayLabel(new Date(now));
         paintFeed(feedFiltersEl, 'filters', F.filtersMarkup(events, feedState.view));
+        paintFeed(feedAreasEl, 'areas', F.areasMarkup(events, feedState.view));
+        paintHours(events, now);
         const visible = F.select(events, feedState.view);
         const fresh = swap ? new Set() : new Set(visible.filter((event) => !feedState.seen.has(event.id)).map((event) => event.id));
         feedListEl.classList.toggle('is-swapping', swap);
         paintFeed(feedListEl, 'list', F.listMarkup(visible, {
           limit: feedState.limit, fresh, now,
-          empty: feedState.view === 'failed' ? 'Nothing failed.' : 'Nothing here.',
+          empty: feedState.view === 'failed' ? 'Nothing failed' : 'Nothing',
         }));
+        feedStatusEl.textContent = F.statusLine(payload);
+        if (!feedState.seen && activePage === 'activity') fx.arrive(feedStateEl.parentElement);
         feedState.seen = new Set(events.map((event) => event.id));
-        const status = F.statusLine(payload, now);
-        feedStatusEl.dataset.state = status.state;
-        feedStatusEl.textContent = status.text;
       }
 
       async function loadActivity(options) {
@@ -2944,7 +2953,7 @@
         if (feedState.request) return feedState.request;
         // The server caches the feed for 30 seconds; sooner repeats add nothing.
         if (!force && feedState.payload && Date.now() - feedState.loadedAt < 20000) return undefined;
-        if (!feedState.payload) paintFeed(feedListEl, 'list', feedSkeleton());
+        if (!feedState.payload) paintFeed(feedListEl, 'list', window.Feed.waitingMarkup(24));
         if (force) setBtnLoading(feedRefreshBtn, true);
         feedState.request = (async () => {
           try {
@@ -2954,9 +2963,12 @@
             renderActivity();
             renderUpdatesPage();
           } catch (err) {
-            feedStatusEl.dataset.state = 'degraded';
-            feedStatusEl.textContent = 'unavailable';
-            if (!feedState.payload) paintFeed(feedListEl, 'list', '<p class="empty-state">' + escapeHtml(err.message) + '</p>');
+            feedStatusEl.textContent = feedState.payload ? 'Unavailable' : '';
+            if (!feedState.payload) {
+              feedStateEl.dataset.state = 'unknown';
+              paintFeed(feedHeadlineEl, 'headline', window.Feed.headlineMarkup('unknown'));
+              paintFeed(feedListEl, 'list', '<p class="feed-none">' + escapeHtml(err.message) + '</p>');
+            }
           } finally {
             feedState.request = null;
             if (force) setBtnLoading(feedRefreshBtn, false);
@@ -2970,8 +2982,11 @@
         const next = String(view || 'all');
         feedState.view = next.startsWith('area:') && feedState.view === next ? 'all' : next;
         feedState.limit = FEED_PAGE;
+        const pressed = feedAreasEl.contains(document.activeElement) ? feedAreasEl : feedFiltersEl;
         renderActivity({ swap: true });
-        feedFiltersEl.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+        (pressed.querySelector('[aria-pressed="true"]') || feedFiltersEl.firstElementChild)?.focus({ preventScroll: true });
+        // A chosen area is the last key, past the edge on a phone.
+        feedFiltersEl.scrollLeft = feedState.view.startsWith('area:') ? feedFiltersEl.scrollWidth : 0;
         // A shorter list must start under the filter bar: bring a bar that has
         // scrolled away back to where it pins, or the list up to a pinned one.
         const bar = feedFiltersEl.parentElement.getBoundingClientRect();
@@ -3108,7 +3123,7 @@
         inventory.button.onclick = () => loadInventory(page, true);
       }
       feedRefreshBtn.onclick = () => loadActivity({ force: true });
-      feedFiltersEl.onclick = (event) => {
+      feedFiltersEl.onclick = feedAreasEl.onclick = (event) => {
         const chip = event.target.closest('[data-feed-view]');
         if (chip) setFeedView(chip.dataset.feedView);
       };

@@ -30,7 +30,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Instrument+Sans:wdth,wght@75..100,400..600&family=Inter+Tight:wght@500..700&family=Barlow+Semi+Condensed:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Instrument+Sans:wdth,wght@75..100,400..600&family=Inter+Tight:wght@500..700&family=Martian+Mono:wdth,wght@75..100,300..700&family=Barlow+Semi+Condensed:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
     <!-- Kosugi is a Japanese face: only the characters the sign uses are fetched. -->
@@ -124,22 +124,23 @@
         </div>
       </section>
 
-      <section id="activity" class="section feed-page" data-page-section hidden>
-        <div class="feed-head">
-          <div class="feed-title">
-            <div id="feedEyebrow" class="eyebrow">Last 24 h</div>
-            <h1 id="feedHeadline" class="feed-headline">Activity</h1>
-          </div>
+      <section id="activity" class="section look" data-page-section hidden>
+        <div id="feedState" class="feed-state">
+          <h1 id="feedHeadline">Activity</h1>
+          <button id="feedRefreshBtn" class="feed-refresh" type="button" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh"/></svg></button>
           <dl id="feedCounters" class="feed-counters"></dl>
         </div>
-        <div class="feed-bar">
-          <div id="feedFilters" class="feed-filters" role="group" aria-label="Filter activity"></div>
-          <div class="feed-live">
-            <div id="feedStatus" class="pulse-status" role="status">Loading…</div>
-            <button id="feedRefreshBtn" class="icon-btn" type="button" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh"/></svg></button>
-          </div>
+        <div class="feed-pane">
+          <div id="feedHours" class="spectrum tape" role="slider" aria-label="Events by hour" aria-valuemin="0" aria-valuemax="23" aria-valuenow="23"></div>
+          <ol id="feedAreas" class="feed-areas" aria-label="Areas"></ol>
         </div>
-        <div id="feedList" class="feed-list"></div>
+        <div class="feed-wire">
+          <div class="feed-bar">
+            <div id="feedFilters" class="feed-filters" role="group" aria-label="Filter activity"></div>
+            <span id="feedStatus" role="status"></span>
+          </div>
+          <div id="feedList" class="feed-list"></div>
+        </div>
       </section>
 
       <section id="exposure" class="section" data-page-section hidden>

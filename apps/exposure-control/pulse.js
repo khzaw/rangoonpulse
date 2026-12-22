@@ -200,7 +200,7 @@
     let last = Infinity;
     const names = items.flatMap((item, index) => {
       const level = clamp(item.level || 0);
-      if (level < .05 || last - level < .1 || index > items.length * .6) return [];
+      if (!item.name || level < .05 || last - level < .1 || index > items.length * .6) return [];
       last = level;
       return ['<span style="left:' + round((index + .5) / items.length * 100) + '%;bottom:' + round(level * 100) + '%">' + esc(item.name) + '</span>'];
     }).join('');
