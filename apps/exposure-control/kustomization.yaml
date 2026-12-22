@@ -28,7 +28,6 @@ configMapGenerator:
       - manifest.webmanifest
       - renovate-dashboard.js
       - server.js
-      - thinking-orb.js
       - update-policy.js
       - updates-view.js
       - secret-commit-job.sh

@@ -5142,10 +5142,6 @@ const CONTROL_PANEL_ASSETS = new Map([
     filePath: path.join(APP_DIR, "looks.js"),
     contentType: "application/javascript; charset=utf-8",
   }],
-  ["/assets/thinking-orb.js", {
-    filePath: path.join(APP_DIR, "thinking-orb.js"),
-    contentType: "application/javascript; charset=utf-8",
-  }],
   ["/assets/update-policy.js", {
     filePath: path.join(APP_DIR, "update-policy.js"),
     contentType: "application/javascript; charset=utf-8",
@@ -5312,7 +5308,7 @@ function renderCombinedCockpitHtml(template) {
       escapeHtml(TRANSMISSION_VPN_WEBUI_URL),
     )
     .replace(
-      /(?:\/assets\/(?:styles\.css|looks\.css|looks\.js|thinking-orb\.js|update-policy\.js|updates-view\.js|pulse\.js|tuning\.js|fx\.js|feed\.js|exposure-client\.js|app\.js)|\/apple-touch-icon\.png|\/manifest\.webmanifest)/g,
+      /(?:\/assets\/(?:styles\.css|looks\.css|looks\.js|update-policy\.js|updates-view\.js|pulse\.js|tuning\.js|fx\.js|feed\.js|exposure-client\.js|app\.js)|\/apple-touch-icon\.png|\/manifest\.webmanifest)/g,
       (match) => {
         const asset = CONTROL_PANEL_ASSETS.get(match);
         if (!asset) return match;

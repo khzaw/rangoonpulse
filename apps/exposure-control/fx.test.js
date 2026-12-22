@@ -158,7 +158,7 @@ test('a plot is read by pointer, touch and keys, and keeps its reading through a
 
 test('browser scripts keep their JavaScript variables through Flux substitution', () => {
   const scripts = [...read('index.html').matchAll(/<script src="\/assets\/([^"]+\.js)"/g)];
-  assert.ok(scripts.some(([, file]) => file === 'thinking-orb.js'));
+  assert.ok(scripts.length > 8);
   for (const [, file] of scripts) {
     assert.doesNotMatch(read(file), /(?<!\$)\$\{[A-Za-z_]\w*\}/, file + ' contains a Flux placeholder');
   }

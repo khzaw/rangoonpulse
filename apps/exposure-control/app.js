@@ -40,7 +40,6 @@
       const refreshAllBtn = document.getElementById('refreshAllBtn');
       const emergencyBtn = document.getElementById('emergencyBtn');
       const controlActivityEl = document.getElementById('controlActivity');
-      const controlActivityOrbEl = document.getElementById('controlActivityOrb');
       const controlActivityLabelEl = document.getElementById('controlActivityLabel');
       const themeBtn = document.getElementById('themeBtn');
       const looks = window.Looks;
@@ -92,12 +91,6 @@
       let activitySequence = 0;
       const requestActivities = new Map();
       const siteDeployOperations = new Map();
-      const controlActivityOrb = window.ThinkingOrbs?.create(controlActivityOrbEl, {
-        state: 'searching',
-        size: 20,
-        paused: true,
-        'aria-label': 'Control panel activity',
-      });
       // Filter and disclosure state outlive a repaint of the Updates page.
       const updatesUi = { query: '', kind: 'image', painted: {} };
       let dashboardState = {
@@ -388,21 +381,21 @@
         const target = String(path || '');
         const readOnly = /^(GET|HEAD)$/.test(String(method || 'GET').toUpperCase());
         if (readOnly) {
-          if (/image-updates|helm-updates|renovate/.test(target)) return { state: 'searching', label: 'Loading update report' };
-          if (/site-deployments/.test(target)) return { state: 'searching', label: 'Checking deploy targets' };
-          if (/secrets/.test(target)) return { state: 'working', label: 'Loading secrets' };
-          if (/jobs/.test(target)) return { state: 'working', label: 'Loading jobs' };
-          if (/tuning/.test(target)) return { state: 'working', label: 'Reading resource advisor' };
-          if (/activity/.test(target)) return { state: 'searching', label: 'Reading activity' };
-          if (/travel/.test(target)) return { state: 'working', label: 'Checking travel readiness' };
-          return { state: 'working', label: 'Syncing control plane' };
+          if (/image-updates|helm-updates|renovate/.test(target)) return 'Loading update report';
+          if (/site-deployments/.test(target)) return 'Checking deploy targets';
+          if (/secrets/.test(target)) return 'Loading secrets';
+          if (/jobs/.test(target)) return 'Loading jobs';
+          if (/tuning/.test(target)) return 'Reading resource advisor';
+          if (/activity/.test(target)) return 'Reading activity';
+          if (/travel/.test(target)) return 'Checking travel readiness';
+          return 'Syncing control plane';
         }
-        if (/secrets/.test(target)) return { state: 'working', label: 'Updating secrets' };
-        if (/renovate/.test(target)) return { state: 'working', label: 'Requesting Renovate run' };
-        if (/site-deployments/.test(target)) return { state: 'working', label: 'Reconciling deployment' };
-        if (/tuning/.test(target)) return { state: 'working', label: 'Applying recommendation' };
-        if (/jobs/.test(target)) return { state: 'working', label: 'Starting managed job' };
-        return { state: 'working', label: 'Applying control-plane change' };
+        if (/secrets/.test(target)) return 'Updating secrets';
+        if (/renovate/.test(target)) return 'Requesting Renovate run';
+        if (/site-deployments/.test(target)) return 'Reconciling deployment';
+        if (/tuning/.test(target)) return 'Applying recommendation';
+        if (/jobs/.test(target)) return 'Starting managed job';
+        return 'Applying control-plane change';
       }
 
       function syncControlActivity() {
@@ -413,17 +406,13 @@
         const candidates = (mutations.length ? mutations : activities).filter((activity) => activity.visible);
         const active = candidates[candidates.length - 1];
         controlActivityEl.hidden = !active;
-        controlActivityOrb?.setPaused(!active);
-        if (active) {
-          controlActivityLabelEl.textContent = active.label;
-          controlActivityOrb?.setState(active.state);
-        }
+        if (active) controlActivityLabelEl.textContent = active.label;
       }
 
       async function request(path, method, body) {
         const activityId = ++activitySequence;
         const activity = {
-          ...describeRequestActivity(path, method),
+          label: describeRequestActivity(path, method),
           mutation: !/^(GET|HEAD)$/.test(String(method || 'GET').toUpperCase()),
           visible: false,
         };

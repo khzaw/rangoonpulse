@@ -85,7 +85,6 @@ function harness(fetch) {
     requestActivities: new Map(),
     siteDeployOperations: new Map(),
     controlActivityEl: node(), controlActivityLabelEl: node(),
-    controlActivityOrb: { paused: true, setPaused(paused) { this.paused = paused; }, setState(state) { this.state = state; } },
     siteDeployAllBtn: { ...node(), lastElementChild: node() }, siteDeployRefreshBtn: node(), siteDeployMsgEl: node(),
     siteDeploySummaryEl: node(), siteDeployListEl: list,
     siteDeploySignEl: Object.assign(sign, { style: { setProperty() {} }, querySelectorAll: () => sign.cells || [] }),
@@ -174,7 +173,7 @@ test('a ready card says nothing about its state; anything else is written out', 
   assert.match(context.siteDeploySummaryEl.innerHTML, /1 error</);
 });
 
-test('quick requests never reveal the orb and clear their delayed callbacks', async () => {
+test('quick requests never show as busy and clear their delayed callbacks', async () => {
   const pending = deferred();
   const { context, clock } = harness(() => pending.promise);
   const response = context.request('/api/services', 'GET');
@@ -184,12 +183,11 @@ test('quick requests never reveal the orb and clear their delayed callbacks', as
   await response;
   clock.advance(5000);
   assert.equal(context.controlActivityEl.hidden, true);
-  assert.equal(context.controlActivityOrb.paused, true);
   assert.equal(context.requestActivities.size, 0);
   assert.equal(clock.pending, 0);
 });
 
-test('each request waits two seconds, mutations take priority, and errors release the orb', async () => {
+test('each request waits two seconds, mutations take priority, and errors end the wait', async () => {
   const reads = [deferred(), deferred()];
   const mutation = deferred();
   const { context, clock } = harness((path) => path.endsWith('/run') ? mutation.promise : reads.shift().promise);
@@ -198,13 +196,12 @@ test('each request waits two seconds, mutations take priority, and errors releas
   const background = context.request('/api/services', 'GET');
   clock.advance(2000);
   assert.equal(context.controlActivityEl.hidden, false);
-  assert.equal(context.controlActivityOrb.state, 'working');
+  assert.equal(context.controlActivityLabelEl.textContent, 'Syncing control plane');
 
   const deployment = context.request('/api/site-deployments/blog/run', 'POST', {});
   assert.equal(context.controlActivityEl.hidden, true, 'a young mutation suppresses background activity until its own delay');
   clock.advance(2000);
   assert.equal(context.controlActivityLabelEl.textContent, 'Reconciling deployment');
-  assert.equal(context.controlActivityOrb.state, 'working');
   const moreBackground = context.request('/api/image-updates', 'GET');
   clock.advance(2000);
   assert.equal(context.controlActivityLabelEl.textContent, 'Reconciling deployment');
@@ -215,7 +212,6 @@ test('each request waits two seconds, mutations take priority, and errors releas
   secondRead.resolve(ok());
   await Promise.all([background, moreBackground]);
   assert.equal(context.controlActivityEl.hidden, true);
-  assert.equal(context.controlActivityOrb.paused, true);
   assert.equal(clock.pending, 0);
 });
 

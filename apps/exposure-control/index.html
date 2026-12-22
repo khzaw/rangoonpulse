@@ -74,9 +74,8 @@
         <button id="themeBtn" class="nav-tool" type="button">Auto</button>
       </div>
     </nav>
-    <div id="controlActivity" class="control-activity" role="status" aria-live="polite" hidden>
-      <canvas id="controlActivityOrb" class="control-activity-orb" aria-hidden="true"></canvas>
-      <span id="controlActivityLabel">Syncing…</span>
+    <div id="controlActivity" class="nav-busy" role="status" hidden>
+      <span id="controlActivityLabel" class="sr-only"></span>
     </div>
     <main id="mainContent" tabindex="-1">
       <section id="overview" class="section look" data-page-section data-tone="neutral">
@@ -343,7 +342,6 @@
       </section>
 
     </main>
-    <script src="/assets/thinking-orb.js" defer></script>
     <script src="/assets/update-policy.js" defer></script>
     <script src="/assets/updates-view.js" defer></script>
     <script src="/assets/pulse.js" defer></script>
