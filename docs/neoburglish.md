@@ -31,13 +31,21 @@ state.
 
 ## Delivery constraints
 
-- The page's Content Security Policy allows scripts and connections from its own origin
-  only. A script that Cloudflare adds to the page is blocked by the browser.
+- `sws.toml` in the source repository sends every file with
+  `Cache-Control: private, no-cache, no-transform`. File names stay the same between
+  versions, so browsers check for a newer one on each visit. Keep all three parts:
+  - `private`: Cloudflare replaces a plain `no-cache` with a four-hour browser lifetime on
+    the file types it stores, which can pair a new engine with an old model.
+  - `no-transform`: Cloudflare otherwise adds its Web Analytics script to the page. The
+    page's Content Security Policy allows scripts from its own origin only, so the browser
+    blocks it and logs an error.
+- Cloudflare stores none of the files, so a new version needs no purge and every first
+  visit loads about 1.9 MB from the cluster through the Tunnel. `model.bin.gz` is 1.6 MB
+  of that. The CPU limit of the
+  [cloudflared replicas](../infrastructure/public-edge/helmrelease.yaml) sets how fast it
+  arrives.
 - `model.bin.gz` is served as `application/gzip` without `Content-Encoding`. The page
   accepts it packed or unpacked.
-- File names stay the same between versions, so every file is sent with
-  `Cache-Control: no-cache` and browsers check for a newer one. A new version needs no
-  Cloudflare purge.
 
 ## Runtime and GitOps
 
@@ -65,9 +73,11 @@ downtime, as with the other public static sites.
 | Request | `5m` | `24Mi` |
 | Limit | `100m` | `96Mi` |
 
-A first visit loads about 1.9 MB, of which `model.bin.gz` is 1.6 MB. The server idles at
-about 12 MiB RSS and compresses text and `engine.wasm` on each request, which is where
-its memory goes. With these limits, 30 simultaneous first visits peaked at 65 MiB.
+The image holds a Brotli and a gzip copy of each text file and of `engine.wasm`, made
+when it is built, and the server only picks one. Keep `SERVER_COMPRESSION=false`:
+compressing `engine.wasm` for each visitor takes over 96Mi with eight simultaneous first
+visits and gets the container killed. With the prepared copies, 30 simultaneous first
+visits peak at 32 MiB.
 
 Resource Advisor reports `default/Deployment/neoburglish`, container `main`, and its
 `APP_TEMPLATE_RELEASE_FILE_MAP` entry puts the release in the default apply allowlist.
@@ -117,7 +127,7 @@ kubectl rollout status deployment/neoburglish -n default --timeout=180s
 kubectl get deployment neoburglish -n default -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
 dig @1.1.1.1 +short neoburglish.khzaw.dev
 curl -I --max-time 20 https://neoburglish.khzaw.dev/
-curl -sI --max-time 20 https://neoburglish.khzaw.dev/model.bin.gz | grep -i '^content-'
+curl -sI --max-time 20 https://neoburglish.khzaw.dev/model.bin.gz | grep -iE '^(content-|cache-control)'
 ```
 
 Open the page and type `nay kaung lar`; the result is `နေကောင်းလား`. A 200 response does
