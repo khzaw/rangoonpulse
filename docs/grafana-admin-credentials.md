@@ -3,7 +3,7 @@ title: Grafana Admin Credentials
 summary: SOPS-managed Grafana credentials, operator retrieval, and rotation of the password stored in the persistent database.
 status: active
 owner: homelab
-last_reviewed: 2026-10-25
+last_reviewed: 2026-12-23
 ---
 
 # Grafana Admin Credentials
@@ -17,8 +17,8 @@ the credential to exist.
 
 ## Retrieve the password
 
-Open the Secrets section of [Control Panel](https://controlpanel.khzaw.dev),
-select namespace `monitoring`, and reveal `grafana-admin` only when needed.
+Open `grafana-admin` on the Secrets page of [Control Panel](https://controlpanel.khzaw.dev)
+and show `admin-password` only when needed.
 The username is `admin`. Do not paste the password into logs, commits, or chat.
 The normal SOPS and Kubernetes administrator recovery paths also remain available.
 

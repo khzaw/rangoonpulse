@@ -41,6 +41,7 @@ function routing() {
     siteDeployListEl: element(), siteDeploySummaryEl: element(), siteDeployRefreshBtn: element(),
     secretsListEl: element(), secretsSummaryEl: element(), secretsRefreshBtn: element(),
     loadVitals: () => loads.push('vitals'), loadPulse: () => loads.push('pulse'), loadActivity: () => loads.push('activity'), loadJobs: () => loads.push('jobs'), loadSecrets: () => loads.push('secrets'), loadSiteDeployments: () => loads.push('deploy'),
+    hideSecretValues: () => loads.push('values closed'),
     fx: { replay(node, name) { node.classList.toggle(name, true); }, arrive(node) { node.arrivals = (node.arrivals || 0) + 1; }, tint() {} },
   };
   vm.createContext(context);
@@ -93,6 +94,16 @@ test('page navigation loads lazy inventories but reuses an existing snapshot', (
   context.setActivePage('deploy');
   context.setActivePage('secrets');
   assert.deepEqual(loads, ['jobs', 'vitals', 'playback', 'deploy', 'secrets']);
+});
+
+test('leaving Secrets closes the values that were on show', () => {
+  const { context, loads } = routing();
+  context.dashboardState.secrets = { items: [] };
+  context.setActivePage('secrets');
+  context.setActivePage('secrets');
+  assert.deepEqual(loads, []);
+  context.setActivePage('travel');
+  assert.deepEqual(loads, ['values closed']);
 });
 
 test('telemetry pages load on entry and not again while they stay on screen', () => {
@@ -228,7 +239,9 @@ for (const page of ['jobs', 'deploy', 'secrets']) {
     context.setActivePage(page);
     assert.equal(list.getAttribute('aria-busy'), 'true');
     assert.equal(button.disabled, true);
-    assert.match(list.innerHTML, /aria-hidden="true".*skeleton-line/);
+    // Secrets needs no placeholder: its page is already a wall of cipher.
+    if (page === 'secrets') assert.equal(list.innerHTML, '');
+    else assert.match(list.innerHTML, /aria-hidden="true".*skeleton-line/);
     assert.doesNotMatch(list.innerHTML, /<tr|<button/);
     context.setActivePage('overview');
     context.setActivePage(page);

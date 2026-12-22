@@ -3,7 +3,7 @@ title: Secrets Management
 summary: Current SOPS, Flux, Kubernetes Secret, and control-panel editing model.
 status: active
 owner: homelab
-last_reviewed: 2026-10-25
+last_reviewed: 2026-12-23
 ---
 
 # Secrets Management
@@ -33,7 +33,9 @@ The control panel provides an allowlisted editor for Git-managed secrets. The fl
 5. request Flux reconciliation
 6. remove transient payload resources
 
-Each value has an eye icon to reveal or hide it and a copy icon to copy the current field value without revealing it. Copy requires browser clipboard access, confirms success with a checkmark, and leaves the value on the system clipboard until it is replaced.
+The Secrets page writes a value into the page only while Show is on, and leaving the page hides every value again. The pale text around the names is filler generated from those names. It says nothing about a value or its length. Copy takes the exact value without showing it, requires browser clipboard access, and leaves the value on the system clipboard until it is replaced.
+
+A value that is not typed over is committed exactly as it was read, line endings and trailing newlines included, and the server writes every value as a double-quoted YAML scalar for the same reason. Commit is enabled once something changed. A nameless, invalid or repeated key is marked before the prompt appears. New refuses a name that already exists, because `POST /api/secrets` would replace that secret. After a commit the panel keeps the committed values, since the live Secret follows only when Flux has reconciled.
 
 The helper path must never log secret values. Read-back verification should compare metadata and key names only.
 

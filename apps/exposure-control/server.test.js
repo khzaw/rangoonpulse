@@ -723,6 +723,20 @@ function loadServerHelpers() {
   }
 }
 
+test("a committed secret keeps every character of its values", () => {
+  const { renderPlainSecretYaml } = loadServerHelpers();
+  const stringData = {
+    CERT: "-----BEGIN-----\nabc\n-----END-----\n",
+    CRLF: "one\r\ntwo\r\n",
+    INDENTED: "  first\n\tsecond\n\n",
+    PLAIN: ' "quoted" \\ #: ',
+    EMPTY: "",
+  };
+  const lines = renderPlainSecretYaml("default", "demo", "Opaque", stringData).trimEnd().split("\n");
+  const entries = lines.slice(lines.indexOf("stringData:") + 1).map((line) => line.match(/^  ([^:]+): (.*)$/).slice(1));
+  assert.deepEqual(Object.fromEntries(entries.map(([key, scalar]) => [key, JSON.parse(scalar)])), stringData);
+});
+
 test("comparable tag tracking preserves leading v version numbers across distroless and ls suffixes", () => {
   const { parseComparableTag, resolveLatestComparableTag } = loadServerHelpers();
   assert.ok(parseComparableTag("v1.13.1-distroless"));

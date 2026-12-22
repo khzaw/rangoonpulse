@@ -30,7 +30,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Instrument+Sans:wdth,wght@75..100,400..600&family=Inter+Tight:wght@500..700&family=Martian+Mono:wdth,wght@75..100,300..700&family=DM+Mono:wght@400;500&family=Hanken+Grotesk:wght@400..600&family=Public+Sans:wght@500..700&family=Barlow+Semi+Condensed:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Geist+Mono:wght@400..600&family=Instrument+Sans:wdth,wght@75..100,400..600&family=Inter+Tight:wght@500..700&family=Martian+Mono:wdth,wght@75..100,300..700&family=DM+Mono:wght@400;500&family=Hanken+Grotesk:wght@400..600&family=Public+Sans:wght@500..700&family=Barlow+Semi+Condensed:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
     <!-- Kosugi is a Japanese face: only the characters the sign uses are fetched. -->
@@ -277,43 +277,35 @@
         </div>
       </section>
 
-      <section id="secrets" class="section" data-page-section hidden>
-        <div class="page-head">
-          <h1 class="page-title">Secrets</h1>
-          <div id="secretsSummary" class="page-meta"></div>
+      <section id="secrets" class="section look" data-page-section hidden>
+        <h1 class="sr-only">Secrets</h1>
+        <div class="cf-bar">
+          <div id="secretsSummary" role="status"></div>
+          <div class="search-shell"><input id="secretsSearchInput" type="search" aria-label="Find a secret or key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Find" /></div>
+          <button id="newSecretBtn" type="button" disabled>New</button>
+          <button id="secretsRefreshBtn" type="button">Refresh</button>
         </div>
-        <div class="secrets-layout">
-          <aside class="secrets-list-panel">
-            <div class="secrets-toolbar">
-              <div class="search-shell">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
-                <input id="secretsSearchInput" type="search" aria-label="Search secrets" placeholder="Search" autocomplete="off" />
+        <div id="secretsList"></div>
+        <div id="secretsRest" class="cf-rest" aria-hidden="true"></div>
+        <section id="secretPanel" class="cf-panel" aria-labelledby="secretEditorTitle" hidden>
+          <div class="cf-sheet">
+            <div class="cf-head">
+              <h2 id="secretEditorTitle"></h2>
+              <div class="cf-new" hidden>
+                <input id="newSecretName" type="text" aria-label="Name" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name" />
+                <select id="newSecretNamespace" aria-label="Namespace"></select>
               </div>
-              <select id="secretsNamespaceFilter" class="control-select" aria-label="Filter secrets by namespace"></select>
-              <button id="secretsRefreshBtn" class="icon-btn" type="button" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+              <div id="secretEditorMeta"></div>
+              <button id="secretCloseBtn" type="button" aria-label="Close">×</button>
             </div>
-            <div class="new-secret-row">
-              <input id="newSecretName" class="text-input" type="text" aria-label="New secret name" placeholder="new-secret-name" />
-              <button id="newSecretBtn" type="button">New</button>
+            <div id="secretKeyRows"></div>
+            <div class="cf-acts">
+              <button id="secretAddKeyBtn" type="button">Add key</button>
+              <button id="secretSaveBtn" type="button" disabled>Commit</button>
+              <button id="secretDeleteBtn" class="danger" type="button">Delete</button>
             </div>
-            <div id="secretsList" class="secrets-list"></div>
-          </aside>
-          <section class="secret-editor-panel" aria-label="Secret editor">
-            <svg class="empty-lock" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock"/></svg>
-            <div class="secret-editor-head">
-              <div>
-                <div id="secretEditorTitle" class="secret-editor-title" tabindex="-1">Select a secret</div>
-                <div id="secretEditorMeta" class="meta-line"></div>
-              </div>
-              <div class="secret-editor-actions" hidden>
-                <button id="secretAddKeyBtn" type="button" disabled>Add key</button>
-                <button id="secretSaveBtn" class="primary" type="button" disabled>Commit</button>
-                <button id="secretDeleteBtn" class="danger" type="button" disabled>Delete</button>
-              </div>
-            </div>
-            <div id="secretKeyRows" class="secret-key-rows"></div>
-          </section>
-        </div>
+          </div>
+        </section>
       </section>
 
     </main>

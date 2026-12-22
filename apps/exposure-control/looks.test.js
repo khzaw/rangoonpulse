@@ -119,3 +119,24 @@ test('gates are numbered in one run and a closed one says why', () => {
   assert.equal((unlit.match(/<li aria-hidden="true"><a><b>\d<\/b>/g) || []).length, 9);
   assert.doesNotMatch(unlit + Looks.gates([]), /href|undefined|Infinity/);
 });
+
+test('the filler is the same for the same name and only looks like cipher', () => {
+  assert.equal(Looks.cipher('TOKEN', 240), Looks.cipher('TOKEN', 240));
+  assert.equal(Looks.cipher('TOKEN', 240).slice(0, 30), Looks.cipher('TOKEN', 30));
+  assert.notEqual(Looks.cipher('TOKEN', 30), Looks.cipher('TOKEN_2', 30));
+  for (const seed of ['', null, 'a', '\u{1f511}']) assert.match(Looks.cipher(seed, 500), /^[A-Za-z0-9+/]{500}$/);
+});
+
+test('the wall lists every secret once under its namespace, in words a screen reader can use', () => {
+  const secret = (namespace, name, keys, more) => ({ namespace, name, keys, keyCount: keys.length, existsLive: true, ...more });
+  const wall = Looks.vault([secret('default', 'books', ['A', 'B"<i>']), secret('network', 'tunnel', ['TOKEN']), secret('default', 'films', [], { existsLive: false })]);
+  assert.deepEqual([...wall.matchAll(/<h2[^>]*>([^<]+)</g)].map(([, name]) => name), ['default', 'network']);
+  assert.deepEqual([...wall.matchAll(/aria-label="([^"]*)" data-secret-namespace="([^"]*)" data-secret-name="([^"]*)"/g)].map((match) => match.slice(1)), [
+    ['books, 2 keys', 'default', 'books'], ['films, 0 keys, not live', 'default', 'films'], ['tunnel, 1 key', 'network', 'tunnel'],
+  ]);
+  assert.deepEqual([...wall.matchAll(/--i:(\d+)/g)].map(([, row]) => Number(row)), [1, 2, 3, 4, 5], 'names clear from the top down');
+  assert.match(wall, /<span class="cf-keys">A B&quot;&lt;i&gt; <\/span>/);
+  assert.equal((wall.match(/<em>Not live<\/em>/g) || []).length, 1);
+  assert.doesNotMatch(wall, /<i>[^\d]|undefined/);
+  assert.equal(Looks.vault([]) + Looks.vault(null), '');
+});

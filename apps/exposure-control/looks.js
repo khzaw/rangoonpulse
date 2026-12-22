@@ -226,5 +226,42 @@
     return groups.map((group) => '<section class="wf-band"><h2>' + escape(group.name || group.id) + '</h2><ul style="--across:' + across + '">' + (group.targets || []).map(gate).join('') + '</ul></section>').join('');
   }
 
-  return { escape, hours, field, cron, cronRuns, cronNext, cronWords, turnOf, dial, light, gates };
+  /* ------------------------------------------------------------- secrets */
+
+  // Filler that only looks encrypted, and says nothing about what it stands for.
+  // A seed always gives the same text, so a line keeps its texture.
+  const GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  function cipher(seed, length) {
+    let state = 2166136261;
+    for (const char of String(seed)) state = Math.imul(state ^ char.codePointAt(0), 16777619);
+    state = state || 1;
+    let text = '';
+    while (text.length < length) {
+      state ^= state << 13; state ^= state >>> 17; state ^= state << 5;
+      text += GLYPHS[state >>> 26];
+    }
+    return text;
+  }
+
+  // One line per secret under its namespace: the name in clear, then cipher to
+  // the edge of the window. The names of its keys lie under the cipher.
+  function vault(items) {
+    const groups = new Map();
+    for (const item of items || []) groups.set(item.namespace, [...(groups.get(item.namespace) || []), item]);
+    let row = 0;
+    const code = (seed) => '<span class="cf-code">' + cipher(seed, 440) + '</span>';
+    const line = (item) => {
+      const count = Number(item.keyCount || 0);
+      row += 1;
+      return '<button class="cf-line" type="button" style="--i:' + row + '" aria-expanded="false" aria-controls="secretPanel" aria-label="' + escape(item.name) + ', ' + count + (count === 1 ? ' key' : ' keys') + (item.existsLive ? '' : ', not live') + '" data-secret-namespace="' + escape(item.namespace) + '" data-secret-name="' + escape(item.name) + '">' +
+        '<b data-code="' + cipher(item.name, item.name.length) + '">' + escape(item.name) + '</b> <i>' + count + '</i> ' + (item.existsLive ? '' : '<em>Not live</em> ') +
+        '<span class="cf-tail"><span class="cf-keys">' + escape((item.keys || []).join(' ')) + ' </span>' + code(item.namespace + '/' + item.name) + '</span></button>';
+    };
+    return [...groups].map(([namespace, secrets]) => {
+      row += 1;
+      return '<div class="cf-group"><h2 style="--i:' + row + '">' + escape(namespace) + '<span aria-hidden="true"> ' + code(namespace) + '</span></h2><div>' + secrets.map(line).join('') + '</div></div>';
+    }).join('');
+  }
+
+  return { escape, hours, field, cron, cronRuns, cronNext, cronWords, turnOf, dial, light, gates, cipher, vault };
 });

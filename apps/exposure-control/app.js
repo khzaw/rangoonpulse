@@ -46,16 +46,18 @@
       const updatesRefreshBtn = document.getElementById('updatesRefreshBtn');
       const secretsSummaryEl = document.getElementById('secretsSummary');
       const secretsSearchInputEl = document.getElementById('secretsSearchInput');
-      const secretsNamespaceFilterEl = document.getElementById('secretsNamespaceFilter');
       const secretsRefreshBtn = document.getElementById('secretsRefreshBtn');
       const secretsListEl = document.getElementById('secretsList');
+      const secretPanelEl = document.getElementById('secretPanel');
       const newSecretNameEl = document.getElementById('newSecretName');
+      const newSecretNamespaceEl = document.getElementById('newSecretNamespace');
       const newSecretBtn = document.getElementById('newSecretBtn');
       const secretEditorTitleEl = document.getElementById('secretEditorTitle');
       const secretEditorMetaEl = document.getElementById('secretEditorMeta');
       const secretAddKeyBtn = document.getElementById('secretAddKeyBtn');
       const secretSaveBtn = document.getElementById('secretSaveBtn');
       const secretDeleteBtn = document.getElementById('secretDeleteBtn');
+      const secretCloseBtn = document.getElementById('secretCloseBtn');
       const secretKeyRowsEl = document.getElementById('secretKeyRows');
       const feedHeadlineEl = document.getElementById('feedHeadline');
       const feedStateEl = document.getElementById('feedState');
@@ -209,6 +211,7 @@
         activePage = nextPage;
         if (nextPage === 'overview') loadVitals();
         syncPlayback();
+        if (previousPage === 'secrets' && nextPage !== 'secrets') hideSecretValues();
         if (nextPage === 'pulse' && previousPage !== 'pulse') loadPulse({ silent: true });
         if ((nextPage === 'activity' || nextPage === 'updates') && previousPage !== nextPage) loadActivity();
         document.documentElement.dataset.page = nextPage;
@@ -469,10 +472,9 @@
       };
 
       function inventorySkeleton(page) {
+        // The wall of cipher is there before any name is.
+        if (page === 'secrets') return '';
         return [57, 73, 46, 62].map((width) => {
-          const title = skeletonLine(width + '%');
-          const detail = skeletonLine('82%', '10px');
-          if (page === 'secrets') return '<div class="secret-list-item" aria-hidden="true">' + title + detail + '</div>';
           if (page === 'jobs') return '<div class="job-card" aria-hidden="true">' + skeletonLine(width / 2 + '%', '18px') + skeletonLine('24%') + '</div>';
           return '<div class="deploy-row" aria-hidden="true">' + skeletonLine(width + '%') + skeletonLine('44px') + '</div>';
         }).join('');
@@ -2182,24 +2184,14 @@
         }
       }
 
-      function secretId(namespace, name) {
-        return String(namespace || '') + '/' + String(name || '');
-      }
+      /* --------------------------------------------------------- secrets */
 
-      function selectedSecretId() {
-        const selected = dashboardState.selectedSecret;
-        return selected ? secretId(selected.namespace, selected.name) : '';
-      }
-
-      function secretFilterText(item) {
-        return [
-          item.namespace,
-          item.name,
-          item.repoPath,
-          secretAppName(item),
-          Array.isArray(item.keys) ? item.keys.join(' ') : '',
-        ].join(' ').toLowerCase();
-      }
+      const secretPath = (secret) => secret.namespace + '/' + secret.name;
+      const secretUrl = (secret) => '/api/secrets/' + encodeURIComponent(secret.namespace) + '/' + encodeURIComponent(secret.name);
+      const secretLines = () => [...secretsListEl.querySelectorAll('.cf-line')];
+      const secretRows = () => [...secretKeyRowsEl.children].filter((row) => !row.classList.contains('is-removing'));
+      const secretLineOf = (secret) => secretLines().find((line) => line.dataset.secretNamespace === secret?.namespace && line.dataset.secretName === secret?.name);
+      let secretsMarkup = null;
 
       function secretAppName(item) {
         const name = String(item && item.name || '');
@@ -2212,288 +2204,350 @@
           'cloudflared-tunnel-token': 'public-edge',
           'operator-oauth': 'tailscale',
         };
-        if (platformNames[name]) return platformNames[name];
-        return name
-          .replace(/-(secret|app-secret|db-secret|github|credentials|token)$/i, '')
-          .replace(/-postgres$/i, '')
-          .replace(/-tracker$/i, '')
-          .replace(/-gluetun-control$/i, '')
-          .replace(/-vpn$/i, '');
+        return platformNames[name] || name;
       }
 
-      function groupSecretsByApp(items) {
-        const groups = (items || []).reduce((acc, item) => {
-          const appName = secretAppName(item);
-          const current = acc[appName] || [];
-          return { ...acc, [appName]: current.concat(item) };
-        }, {});
-        return Object.entries(groups)
-          .map(([appName, secrets]) => ({
-            appName,
-            secrets: secrets.slice().sort((left, right) => left.name.localeCompare(right.name)),
-          }))
-          .sort((left, right) => left.appName.localeCompare(right.appName));
-      }
-
-      function renderSecretNamespaceOptions(namespaces) {
-        const current = secretsNamespaceFilterEl.value || 'all';
-        const options = ['all'].concat(namespaces || []);
-        secretsNamespaceFilterEl.innerHTML = options
-          .map((namespace) => '<option value="' + escapeHtml(namespace) + '">' + escapeHtml(namespace === 'all' ? 'all namespaces' : namespace) + '</option>')
-          .join('');
-        secretsNamespaceFilterEl.value = options.includes(current) ? current : 'all';
-      }
-
+      // The wall is rebuilt only when the inventory changed. The panel is moved,
+      // never rebuilt, so what is being typed survives.
       function renderSecretsList(payload) {
         const data = payload || { configured: false, items: [], namespaces: [] };
         dashboardState.secrets = data;
-        renderSecretNamespaceOptions(data.namespaces || []);
-        const items = Array.isArray(data.items) ? data.items : [];
-        const query = String(secretsSearchInputEl.value || '').trim().toLowerCase();
-        const namespaceFilter = secretsNamespaceFilterEl.value || 'all';
-        const visible = items.filter((item) =>
-          (namespaceFilter === 'all' || item.namespace === namespaceFilter) &&
-          (!query || secretFilterText(item).includes(query))
-        );
-        secretsSummaryEl.textContent = data.configured
-          ? String(items.length) + (items.length === 1 ? ' secret' : ' secrets') + ' · ' + (data.branch || 'master')
-          : (data.reason || 'Not configured.');
-        if (!visible.length) {
-          secretsListEl.innerHTML = '<div class="empty-state">No match.</div>';
-          secretsListEl.classList.remove('is-filtering');
-          return;
+        newSecretBtn.disabled = !data.configured;
+        const markup = window.Looks.vault(data.items);
+        if (markup !== secretsMarkup) {
+          const focused = document.activeElement;
+          const held = secretPanelEl.contains(focused);
+          secretsMarkup = markup;
+          secretsListEl.innerHTML = markup;
+          placeSecretPanel();
+          if (held) focused.focus({ preventScroll: true });
         }
-        const current = selectedSecretId();
-        secretsListEl.innerHTML = groupSecretsByApp(visible).map((group) => {
-          const count = group.secrets.length;
-          const totalKeys = group.secrets.reduce((sum, item) => sum + Number(item.keyCount || 0), 0);
-          const children = group.secrets.map((item) => {
-            const id = secretId(item.namespace, item.name);
-            return (
-              '<button class="secret-list-item ' + (id === current ? 'active' : '') + '" type="button" data-secret-namespace="' + escapeHtml(item.namespace) + '" data-secret-name="' + escapeHtml(item.name) + '">' +
-                '<span class="secret-list-name">' + escapeHtml(item.name) + '</span>' +
-                '<span class="secret-list-meta">' + escapeHtml(item.namespace) + ' · ' + String(item.keyCount || 0) + (Number(item.keyCount) === 1 ? ' key' : ' keys') + (item.existsLive ? '' : ' · not live') + '</span>' +
-              '</button>'
-            );
-          }).join('');
-          if (count === 1 && group.appName === group.secrets[0].name) return children;
-          return (
-            '<section class="secret-app-group">' +
-              '<div class="secret-app-head">' +
-                '<span class="secret-app-name">' + escapeHtml(group.appName) + '</span>' +
-                (count > 1 ? '<span class="secret-app-meta">' + count + ' · ' + totalKeys + (totalKeys === 1 ? ' key' : ' keys') + '</span>' : '') +
-              '</div>' +
-              '<div class="secret-app-children">' + children + '</div>' +
-            '</section>'
-          );
-        }).join('');
-        window.setTimeout(() => secretsListEl.classList.remove('is-filtering'), 180);
+        findSecrets();
       }
 
-      function renderSecretEditor(secret) {
-        dashboardState.selectedSecret = secret || null;
-        const hasSecret = Boolean(secret);
-        document.querySelector('.secret-editor-actions').hidden = !hasSecret;
-        document.querySelector('.secret-editor-panel').classList.toggle('has-selection', hasSecret);
-        secretAddKeyBtn.disabled = !hasSecret;
-        secretSaveBtn.disabled = !hasSecret;
-        secretDeleteBtn.disabled = !hasSecret;
-        if (!hasSecret) {
-          secretEditorTitleEl.textContent = 'Select a secret';
-          secretEditorMetaEl.textContent = '';
-          secretKeyRowsEl.innerHTML = '';
-          renderSecretsList(dashboardState.secrets);
-          return;
+      // Every word has to appear in a secret's path, app or key names. A matching
+      // key is written into its line; the open secret always keeps its place.
+      function findSecrets() {
+        const data = dashboardState.secrets;
+        if (!data) return;
+        const items = data.items || [];
+        const words = secretsSearchInputEl.value.toLowerCase().split(/\s+/).filter(Boolean);
+        const lines = new Map(secretLines().map((line) => [line.dataset.secretNamespace + '/' + line.dataset.secretName, line]));
+        let found = 0;
+        for (const item of items) {
+          const line = lines.get(secretPath(item));
+          const keys = item.keys || [];
+          const text = [secretPath(item), secretAppName(item), ...keys].join(' ').toLowerCase();
+          const match = words.every((word) => text.includes(word));
+          const hits = match ? keys.filter((key) => words.some((word) => key.toLowerCase().includes(word))) : [];
+          if (match) found += 1;
+          line.hidden = !match && line.getAttribute('aria-expanded') !== 'true';
+          line.classList.toggle('is-hit', hits.length > 0);
+          line.querySelector('.cf-keys').textContent = (hits.length ? hits : keys).join(' ') + ' ';
         }
-        const entries = Object.entries(secret.stringData || {}).sort((left, right) => left[0].localeCompare(right[0]));
-        secretEditorTitleEl.textContent = secret.namespace + '/' + secret.name;
-        secretEditorMetaEl.textContent = [secret.repoPath, secret.type || 'Opaque'].filter(Boolean).join(' · ');
-        secretKeyRowsEl.innerHTML = entries.length
-          ? entries.map(([key, value]) => secretKeyRowHtml(key, value)).join('')
-          : '<div class="empty-state">No keys.</div>';
-        renderSecretsList(dashboardState.secrets);
+        secretsListEl.querySelectorAll('.cf-group').forEach((group) => { group.hidden = !group.querySelector('.cf-line:not([hidden])'); });
+        secretsSummaryEl.title = data.configured ? '' : data.reason || '';
+        secretsSummaryEl.textContent = data.configured ? (words.length ? found + ' of ' + items.length : items.length + (items.length === 1 ? ' secret' : ' secrets')) : 'Not configured';
       }
 
-      function secretActionIcon(name) {
-        const paths = {
-          reveal: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
-          hide: '<path d="m3 3 18 18M10.6 5.1 12 5c6.5 0 10 7 10 7a19 19 0 0 1-3 3.8M6.3 6.3A21 21 0 0 0 2 12s3.5 7 10 7a11 11 0 0 0 5.7-1.7M10 10a3 3 0 0 0 4 4"/>',
-          copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
-          check: '<path class="success-check" pathLength="1" d="m5 12 4 4L19 6"/>',
-        };
-        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + paths[name] + '</svg>';
+      // The panel follows the line it belongs to; a new secret starts at the top.
+      function placeSecretPanel() {
+        const secret = dashboardState.selectedSecret;
+        const line = secretLineOf(secret);
+        secretLines().forEach((entry) => entry.setAttribute('aria-expanded', String(entry === line)));
+        if (line) line.after(secretPanelEl);
+        else if (secret) secretsListEl.prepend(secretPanelEl);
+      }
+
+      // What each row stands for: the saved key, and what has been typed over its
+      // value. A value that is not on show is never in the page.
+      const secretRowState = new WeakMap();
+      function secretValue(row) {
+        const { key, typed } = secretRowState.get(row);
+        const saved = dashboardState.selectedSecret?.stringData;
+        return typed ?? (key !== null && saved && Object.hasOwn(saved, key) ? saved[key] : '');
+      }
+
+      function secretRowHtml(key) {
+        const field = ' rows="1" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"';
+        const name = escapeHtml(key || 'new key');
+        return '<div class="cf-field cf-name"><span class="cf-size" aria-hidden="true">' + escapeHtml(key) + '\u200b</span><textarea class="secret-key-name" aria-label="Key" placeholder="KEY"' + field + '>' + escapeHtml(key) + '</textarea></div>' +
+          '<div class="cf-does">' +
+          '<button class="secret-remove-key-btn danger" type="button" aria-label="Remove ' + name + '">Remove</button>' +
+          '<button class="secret-copy-btn" type="button" aria-label="Copy ' + name + '">Copy</button>' +
+          '<button class="secret-reveal-btn" type="button" aria-label="Show ' + name + '">Show</button></div>' +
+          '<div class="cf-field cf-value"><span class="cf-cover" aria-hidden="true">' + window.Looks.cipher(key, 240) + '</span><textarea class="secret-key-value" aria-label="Value of ' + name + '" placeholder="value" hidden' + field + '></textarea></div>';
+      }
+
+      function secretRow(key, index) {
+        const row = document.createElement('div');
+        row.className = 'cf-row';
+        row.style.setProperty('--n', index || 0);
+        row.dataset.value = 'hidden';
+        row.innerHTML = secretRowHtml(key);
+        secretRowState.set(row, { key, typed: undefined });
+        return row;
+      }
+
+      // A value is decrypted where it stands. The passing characters are drawn on
+      // the cover; the field under it only ever holds the real text.
+      async function showSecretValue(row, on) {
+        const [cover, field] = row.querySelector('.cf-value').children;
+        const button = row.querySelector('.secret-reveal-btn');
+        try { await dashboardState.selectedSecret?.ready; } catch { return; }
+        if (!row.isConnected || (row.dataset.value === 'shown' || row.dataset.value === 'showing') === on) return;
+        const value = secretValue(row);
+        const code = window.Looks.cipher(secretRowState.get(row).key, 240);
+        const line = code.slice(0, Math.floor(cover.parentElement.clientWidth / (parseFloat(getComputedStyle(cover).fontSize) * .6)));
+        button.textContent = on ? 'Hide' : 'Show';
+        button.setAttribute('aria-label', button.getAttribute('aria-label').replace(/^\S+/, button.textContent));
+        row.dataset.value = on ? 'showing' : 'hiding';
+        field.value = on ? value : '';
+        field.hidden = !on;
+        if (!await fx.decrypt(cover, on ? line : value, on ? value : line, on ? 440 : 260)) return;
+        cover.textContent = on ? value + '\u200b' : code;
+        row.dataset.value = on ? 'shown' : 'hidden';
+      }
+
+      // Values close again when the page is left; what was typed is kept.
+      function hideSecretValues() {
+        secretRows().forEach((row) => { if (!('new' in row.dataset)) showSecretValue(row, false); });
+      }
+
+      function secretRowChanged(row) {
+        const { key, typed } = secretRowState.get(row);
+        const name = row.querySelector('.secret-key-name').value.trim();
+        if (key === null) return Boolean(name || typed);
+        return name !== key || (typed !== undefined && typed !== dashboardState.selectedSecret.stringData?.[key]);
+      }
+
+      function secretChanged() {
+        const secret = dashboardState.selectedSecret;
+        const rows = secretRows();
+        return Boolean(secret) && (Boolean(secret.draft && newSecretNameEl.value.trim()) || rows.filter((row) => secretRowState.get(row).key !== null).length !== secret.keys.length || rows.some(secretRowChanged));
+      }
+
+      // Commit is there to press only once there is something to commit.
+      function syncSecret() {
+        secretRows().forEach((row) => row.classList.toggle('is-changed', secretRowChanged(row)));
+        secretSaveBtn.disabled = !secretChanged();
+      }
+
+      function leaveSecret() {
+        const secret = dashboardState.selectedSecret;
+        return !secretChanged() || confirm('Discard changes to ' + (secret.draft ? 'the new secret' : secretPath(secret)) + '?');
+      }
+
+      function showSecret(secret) {
+        const line = secretLineOf(secret);
+        const from = line?.getBoundingClientRect().top;
+        const first = secretPanelEl.hidden || secretPanelEl.classList.contains('is-closing');
+        dashboardState.selectedSecret = secret;
+        secretPanelEl.classList.remove('is-closing');
+        secretPanelEl.classList.toggle('is-moving', !first);
+        secretPanelEl.dataset.draft = secret.draft ? '1' : '';
+        secretPanelEl.inert = false;
+        secretEditorTitleEl.textContent = secret.draft ? 'New secret' : secret.name;
+        secretEditorMetaEl.innerHTML = secret.draft ? '' : '<b>' + escapeHtml(secret.namespace) + '</b>' + (secret.type && secret.type !== 'Opaque' ? '<span>' + escapeHtml(secret.type) + '</span>' : '');
+        secretEditorMetaEl.title = secret.repoPath || '';
+        newSecretNameEl.closest('.cf-new').hidden = !secret.draft;
+        secretDeleteBtn.hidden = Boolean(secret.draft);
+        secretKeyRowsEl.replaceChildren(...secret.keys.map(secretRow));
+        placeSecretPanel();
+        secretPanelEl.hidden = false;
+        secretPanelEl.scrollTop = 0;
+        syncSecret();
+        findSecrets();
+        fx.arrive(secretPanelEl);
+        // Closing a panel further up must not carry this line away from the finger.
+        if (line) window.scrollBy(0, line.getBoundingClientRect().top - from);
+        settled(secretPanelEl).then(() => {
+          if (dashboardState.selectedSecret === secret && getComputedStyle(secretPanelEl).position !== 'fixed') secretPanelEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        });
+      }
+
+      function closeSecret(options) {
+        const line = secretLineOf(dashboardState.selectedSecret);
+        dashboardState.selectedSecret = null;
+        placeSecretPanel();
+        findSecrets();
+        secretPanelEl.classList.add('is-closing');
+        secretPanelEl.inert = true;
+        settled(secretPanelEl).then(() => {
+          if (dashboardState.selectedSecret) return;
+          secretPanelEl.hidden = true;
+          secretKeyRowsEl.replaceChildren();
+        });
+        if (options?.focus) (line || newSecretBtn).focus({ preventScroll: true });
+      }
+
+      function addSecretKey() {
+        const row = secretRow(null);
+        secretRowState.get(row).typed = '';
+        row.dataset.value = 'shown';
+        row.querySelector('.cf-cover').textContent = '\u200b';
+        row.dataset.new = '';
+        row.querySelector('.secret-key-value').hidden = false;
+        secretKeyRowsEl.append(row);
+        return row;
+      }
+
+      function newSecret() {
+        const namespaces = dashboardState.secrets?.namespaces || [];
+        if (!leaveSecret()) return;
+        newSecretNamespaceEl.innerHTML = namespaces.map((namespace) => '<option>' + escapeHtml(namespace) + '</option>').join('');
+        newSecretNameEl.value = '';
+        showSecret({ draft: true, namespace: '', name: '', type: 'Opaque', keys: [], stringData: {} });
+        addSecretKey();
+        newSecretNameEl.focus({ preventScroll: true });
       }
 
       async function copySecretValue(button) {
-        const input = button.closest('.secret-key-row').querySelector('.secret-key-value');
+        const row = button.closest('.cf-row');
         button.disabled = true;
         try {
-          await navigator.clipboard.writeText(input.value);
-          button.innerHTML = secretActionIcon('check');
+          await dashboardState.selectedSecret?.ready;
+          await navigator.clipboard.writeText(secretValue(row));
+          button.textContent = 'Copied';
           button.classList.add('is-copied');
-          button.title = 'Copied';
-          button.setAttribute('aria-label', 'Copied');
-          setSecretsMsg('Copied.');
+          secretsSummaryEl.textContent = 'Copied';
           window.setTimeout(() => {
-            button.innerHTML = secretActionIcon('copy');
+            button.textContent = 'Copy';
             button.classList.remove('is-copied');
-            button.title = 'Copy value';
-            button.setAttribute('aria-label', 'Copy value');
             button.disabled = false;
+            findSecrets();
           }, 1800);
         } catch {
           button.disabled = false;
-          setSecretsMsg('Clipboard blocked. Allow clipboard access, or reveal and copy.', true);
+          setSecretsMsg('Clipboard blocked. Allow clipboard access, or show the value and copy it.', true);
         }
       }
 
-      function secretKeyRowHtml(key, value) {
-        return (
-          '<div class="secret-key-row">' +
-            '<input class="secret-key-name" aria-label="Key name" type="text" value="' + escapeHtml(key) + '" placeholder="KEY_NAME" autocomplete="off" />' +
-            '<div class="secret-value-control">' +
-              '<input class="secret-key-value" type="password" value="' + escapeHtml(value) + '" placeholder="value" aria-label="Secret value" autocomplete="off" />' +
-              '<div class="secret-value-actions">' +
-                '<button class="secret-icon-btn secret-reveal-btn" type="button" title="Reveal value" aria-label="Reveal value">' + secretActionIcon('reveal') + '</button>' +
-                '<button class="secret-icon-btn secret-copy-btn" type="button" title="Copy value" aria-label="Copy value">' + secretActionIcon('copy') + '</button>' +
-              '</div>' +
-            '</div>' +
-            '<button class="secret-remove-key-btn danger" type="button" title="Remove key" aria-label="Remove key">×</button>' +
-          '</div>'
-        );
-      }
-
-      function readSecretEditorForm() {
-        const entries = [];
-        for (const row of secretKeyRowsEl.querySelectorAll('.secret-key-row:not(.is-removing)')) {
-          const input = row.querySelector('.secret-key-name');
-          const key = input.value.trim();
-          if (!key) continue;
-          if (!/^[A-Za-z0-9._-]+$/.test(key)) {
-            fx.fieldError(input, 'Use only letters, numbers, dots, hyphens and underscores.');
+      // The keys as they would be committed, or null once a field is marked.
+      function readSecretForm() {
+        const entries = new Map();
+        for (const row of secretRows()) {
+          const field = row.querySelector('.secret-key-name');
+          const key = field.value.trim();
+          const value = secretValue(row);
+          const wrong = key ? (!/^[A-Za-z0-9._-]+$/.test(key) ? 'Use only letters, numbers, dots, hyphens and underscores.' : entries.has(key) ? 'Used twice.' : '') : value ? 'Name this value.' : '';
+          if (wrong) {
+            fx.fieldError(field, wrong);
             return null;
           }
-          entries.push([key, row.querySelector('.secret-key-value').value]);
+          if (key) entries.set(key, value);
         }
         return Object.fromEntries(entries);
       }
 
+      function newSecretTarget() {
+        const target = { namespace: newSecretNamespaceEl.value, name: newSecretNameEl.value.trim() };
+        const wrong = !target.name ? 'Enter a name.' : !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(target.name) ? 'Use only lowercase letters, numbers and hyphens.' :
+          secretLineOf(target) ? 'Already exists.' : '';
+        if (wrong) fx.fieldError(newSecretNameEl, wrong);
+        return wrong ? null : target;
+      }
+
+      // Every write holds the panel still and leaves the edits in place if it fails.
+      async function writeSecret(button, messages, work) {
+        mutationInFlight += 1;
+        setBtnLoading(button, true);
+        secretPanelEl.classList.add('is-writing');
+        secretKeyRowsEl.inert = true;
+        setSecretsMsg(messages[0]);
+        try {
+          await work();
+          setSecretsMsg(messages[1]);
+        } catch (err) {
+          setSecretsMsg(err.message, true);
+        } finally {
+          mutationInFlight = Math.max(0, mutationInFlight - 1);
+          setBtnLoading(button, false);
+          secretPanelEl.classList.remove('is-writing');
+          secretKeyRowsEl.inert = false;
+          syncSecret();
+        }
+      }
+
+      async function commitSecret() {
+        const secret = dashboardState.selectedSecret;
+        if (!secret) return;
+        const target = secret.draft ? newSecretTarget() : secret;
+        const stringData = target && readSecretForm();
+        if (!stringData) return;
+        const type = secret.type || 'Opaque';
+        if (!confirm(secret.draft ? 'Create ' + secretPath(target) + ' in Git?' : 'Commit encrypted changes for ' + secretPath(target) + '?')) return;
+        await writeSecret(secretSaveBtn, secret.draft ? ['Creating…', 'Created.'] : ['Committing…', 'Committed.'], async () => {
+          if (secret.draft) await request('/api/secrets', 'POST', { namespace: target.namespace, name: target.name, type, stringData });
+          else await request(secretUrl(target), 'PUT', { type, stringData });
+          await loadSecrets({ force: true });
+          // The cluster follows Git a little later, so what was committed stands here.
+          const keys = Object.keys(stringData).sort();
+          const item = dashboardState.secrets.items.find((entry) => secretPath(entry) === secretPath(target));
+          if (item) Object.assign(item, { keys, keyCount: keys.length });
+          if (dashboardState.selectedSecret !== secret) return;
+          const focused = secretPanelEl.contains(document.activeElement);
+          showSecret({ ...item, namespace: target.namespace, name: target.name, type, keys, stringData });
+          renderSecretsList(dashboardState.secrets);
+          if (focused) secretLineOf(target)?.focus({ preventScroll: true });
+        });
+      }
+
       async function loadSecrets(options) {
         const force = Boolean(options && options.force);
-        if (force) {
-          setBtnLoading(secretsRefreshBtn, true);
-          setSecretsMsg('Refreshing…');
-        }
+        if (force) setBtnLoading(secretsRefreshBtn, true);
         try {
-          const payload = await request(force ? '/api/secrets?force=1' : '/api/secrets', 'GET');
-          renderSecretsList(payload);
-          if (force) setSecretsMsg('');
+          renderSecretsList(await request(force ? '/api/secrets?force=1' : '/api/secrets', 'GET'));
         } catch (err) {
-          if (!dashboardState.secrets) {
-            secretsSummaryEl.textContent = 'unavailable';
-            secretsListEl.innerHTML = '<div class="empty-state">' + escapeHtml(err.message) + '</div>';
-          }
+          if (!dashboardState.secrets) secretsSummaryEl.textContent = 'Unavailable';
           setSecretsMsg(err.message, true);
         } finally {
           if (force) setBtnLoading(secretsRefreshBtn, false);
         }
       }
 
+      // The inventory knows the names of the keys, so the panel opens at once and
+      // the values follow.
       async function openSecret(namespace, name) {
-        setSecretsMsg('Loading ' + namespace + '/' + name + '…');
+        const item = (dashboardState.secrets?.items || []).find((entry) => entry.namespace === namespace && entry.name === name);
+        if (!item || !leaveSecret()) return;
+        const secret = { ...item, keys: item.keys || [] };
+        secret.ready = request(secretUrl(secret), 'GET').then((loaded) => {
+          Object.assign(secret, loaded, { stringData: loaded.stringData || {} });
+        });
+        showSecret(secret);
         try {
-          const secret = await request('/api/secrets/' + encodeURIComponent(namespace) + '/' + encodeURIComponent(name), 'GET');
-          renderSecretEditor(secret);
-          if (activePage === 'secrets' && window.matchMedia('(max-width: 760px)').matches) {
-            secretEditorTitleEl.focus({ preventScroll: true });
-            secretEditorTitleEl.closest('.secret-editor-panel').scrollIntoView({ block: 'start' });
-          }
-          setSecretsMsg('');
+          await secret.ready;
+          const keys = Object.keys(secret.stringData).sort();
+          if (dashboardState.selectedSecret !== secret || keys.join() === secret.keys.join()) return;
+          secret.keys = keys;
+          secretKeyRowsEl.replaceChildren(...keys.map(secretRow));
+          syncSecret();
         } catch (err) {
+          if (dashboardState.selectedSecret === secret) closeSecret();
           setSecretsMsg(err.message, true);
         }
       }
 
-      async function saveSelectedSecret() {
+      async function deleteSecret() {
         const secret = dashboardState.selectedSecret;
-        if (!secret) return;
-        const stringData = readSecretEditorForm();
-        if (!stringData) return;
-        if (!confirm('Commit encrypted changes for ' + secret.namespace + '/' + secret.name + '?')) return;
-        try {
-          mutationInFlight += 1;
-          setBtnLoading(secretSaveBtn, true);
-          setSecretsMsg('Committing…');
-          await request('/api/secrets/' + encodeURIComponent(secret.namespace) + '/' + encodeURIComponent(secret.name), 'PUT', {
-            type: secret.type || 'Opaque',
-            stringData,
-          });
+        if (!secret || secret.draft) return;
+        if (!confirm('Delete ' + secretPath(secret) + ' from Git and let Flux prune it?')) return;
+        await writeSecret(secretDeleteBtn, ['Deleting…', 'Deleted.'], async () => {
+          await request(secretUrl(secret), 'DELETE');
+          if (dashboardState.selectedSecret === secret) closeSecret();
           await loadSecrets({ force: true });
-          await openSecret(secret.namespace, secret.name);
-          setSecretsMsg('Committed.');
-        } catch (err) {
-          setSecretsMsg(err.message, true);
-        } finally {
-          mutationInFlight = Math.max(0, mutationInFlight - 1);
-          setBtnLoading(secretSaveBtn, false);
-        }
+        });
       }
 
-      async function createSecret() {
-        const selectedNamespace = secretsNamespaceFilterEl.value || 'all';
-        const namespace = selectedNamespace === 'all' ? 'default' : selectedNamespace;
-        const name = String(newSecretNameEl.value || '').trim();
-        if (!namespace || !name) {
-          fx.fieldError(newSecretNameEl, 'Enter a secret name.');
-          return;
-        }
-        if (!confirm('Create ' + namespace + '/' + name + ' in Git?')) return;
-        try {
-          mutationInFlight += 1;
-          setBtnLoading(newSecretBtn, true);
-          setSecretsMsg('Creating…');
-          await request('/api/secrets', 'POST', {
-            namespace,
-            name,
-            type: 'Opaque',
-            stringData: {},
-          });
-          newSecretNameEl.value = '';
-          await loadSecrets({ force: true });
-          renderSecretEditor({
-            namespace,
-            name,
-            repoPath: 'infrastructure/secrets/' + namespace + '/' + name + '.yaml',
-            type: 'Opaque',
-            stringData: {},
-          });
-          setSecretsMsg('Created.');
-        } catch (err) {
-          setSecretsMsg(err.message, true);
-        } finally {
-          mutationInFlight = Math.max(0, mutationInFlight - 1);
-          setBtnLoading(newSecretBtn, false);
-        }
-      }
-
-      async function deleteSelectedSecret() {
-        const secret = dashboardState.selectedSecret;
-        if (!secret) return;
-        if (!confirm('Delete ' + secret.namespace + '/' + secret.name + ' from Git and let Flux prune it?')) return;
-        try {
-          mutationInFlight += 1;
-          setBtnLoading(secretDeleteBtn, true);
-          setSecretsMsg('Deleting…');
-          await request('/api/secrets/' + encodeURIComponent(secret.namespace) + '/' + encodeURIComponent(secret.name), 'DELETE');
-          renderSecretEditor(null);
-          await loadSecrets({ force: true });
-          setSecretsMsg('Deleted.');
-        } catch (err) {
-          setSecretsMsg(err.message, true);
-        } finally {
-          mutationInFlight = Math.max(0, mutationInFlight - 1);
-          setBtnLoading(secretDeleteBtn, false);
-        }
+      async function removeSecretKey(row) {
+        const next = row.nextElementSibling || row.previousElementSibling;
+        row.classList.add('is-removing');
+        syncSecret();
+        await settled(row);
+        const held = row.contains(document.activeElement);
+        row.remove();
+        if (held) (next?.querySelector('.secret-reveal-btn') || secretAddKeyBtn).focus({ preventScroll: true });
       }
 
       async function refreshServicesOnly() {
@@ -2973,14 +3027,15 @@
         }
       };
       siteDeployAllBtn.onclick = () => runAllSiteDeployments(siteDeployAllBtn);
-      newSecretBtn.onclick = () => createSecret();
-      secretSaveBtn.onclick = () => saveSelectedSecret();
-      secretDeleteBtn.onclick = () => deleteSelectedSecret();
+      newSecretBtn.onclick = newSecret;
+      secretSaveBtn.onclick = commitSecret;
+      secretDeleteBtn.onclick = deleteSecret;
+      secretCloseBtn.onclick = () => { if (leaveSecret()) closeSecret({ focus: true }); };
       secretAddKeyBtn.onclick = () => {
-        if (!dashboardState.selectedSecret) return;
-        const empty = secretKeyRowsEl.querySelector('.empty-state');
-        if (empty) secretKeyRowsEl.innerHTML = '';
-        secretKeyRowsEl.insertAdjacentHTML('beforeend', secretKeyRowHtml('', ''));
+        const row = addSecretKey();
+        row.querySelector('.secret-key-name').focus({ preventScroll: true });
+        row.scrollIntoView({ block: 'nearest' });
+        syncSecret();
       };
       // From auto, the first press goes to the other theme, then around.
       themeBtn.onclick = (event) => {
@@ -2992,50 +3047,46 @@
           if (storedThemeMode() === 'system') applyThemeMode('system');
         });
       }
-      secretsSearchInputEl.addEventListener('input', () => {
-        if (!dashboardState.secrets) return;
-        secretsListEl.classList.add('is-filtering');
-        renderSecretsList(dashboardState.secrets);
-      });
-      secretsNamespaceFilterEl.addEventListener('change', () => {
-        if (!dashboardState.secrets) return;
-        secretsListEl.classList.add('is-filtering');
-        renderSecretsList(dashboardState.secrets);
-      });
+      secretsSearchInputEl.addEventListener('input', findSecrets);
       secretsListEl.addEventListener('click', (event) => {
-        const item = event.target.closest('[data-secret-namespace][data-secret-name]');
-        if (!item) return;
-        openSecret(item.dataset.secretNamespace, item.dataset.secretName);
+        const line = event.target.closest('.cf-line');
+        if (!line) return;
+        if (line.getAttribute('aria-expanded') !== 'true') openSecret(line.dataset.secretNamespace, line.dataset.secretName);
+        else if (leaveSecret()) closeSecret();
+      });
+      document.getElementById('secrets').addEventListener('keydown', (event) => {
+        if (event.isComposing) return;
+        const line = event.target.closest('.cf-line');
+        const finding = event.target === secretsSearchInputEl;
+        const lines = secretLines().filter((entry) => !entry.hidden && !entry.closest('[hidden]'));
+        if (event.key === 'Escape' && dashboardState.selectedSecret && (line || secretPanelEl.contains(event.target))) {
+          if (leaveSecret()) closeSecret({ focus: true });
+        } else if ((line || finding) && /^Arrow(Up|Down)$/.test(event.key)) {
+          (lines[lines.indexOf(line) + (event.key === 'ArrowDown' ? 1 : -1)] || (line && event.key === 'ArrowUp' ? secretsSearchInputEl : null))?.focus();
+        } else if (finding && event.key === 'Enter' && secretsSearchInputEl.value.trim()) {
+          lines[0]?.click();
+        } else if (event.key === 'Enter' && event.target.matches('.secret-key-name')) {
+          const row = event.target.closest('.cf-row');
+          showSecretValue(row, true).then(() => row.querySelector('.secret-key-value').focus());
+        } else return;
+        event.preventDefault();
+      });
+      secretPanelEl.addEventListener('input', (event) => {
+        const row = event.target.closest('.cf-row');
+        if (row) {
+          if (event.target.matches('.secret-key-value')) secretRowState.get(row).typed = event.target.value;
+          else if (/\s/.test(event.target.value)) event.target.value = event.target.value.replace(/\s+/g, '');
+          event.target.previousElementSibling.textContent = event.target.value + '\u200b';
+        }
+        syncSecret();
       });
       secretKeyRowsEl.addEventListener('click', (event) => {
-        const reveal = event.target.closest('.secret-reveal-btn');
-        const remove = event.target.closest('.secret-remove-key-btn');
-        const copy = event.target.closest('.secret-copy-btn');
-        if (copy && !copy.disabled) copySecretValue(copy);
-        if (reveal) {
-          const input = reveal.closest('.secret-key-row').querySelector('.secret-key-value');
-          const visible = input.type === 'text';
-          input.type = visible ? 'password' : 'text';
-          reveal.innerHTML = secretActionIcon(visible ? 'reveal' : 'hide');
-          fx.replay(reveal, 'is-morphing');
-          reveal.title = visible ? 'Reveal value' : 'Hide value';
-          reveal.setAttribute('aria-label', reveal.title);
-        }
-        if (remove) {
-          const row = remove.closest('.secret-key-row');
-          if (!row || row.classList.contains('is-removing')) return;
-          row.classList.add('is-removing');
-
-          const finishRemoval = () => {
-            if (!row.isConnected) return;
-            row.remove();
-            if (!secretKeyRowsEl.querySelector('.secret-key-row')) {
-              secretKeyRowsEl.innerHTML = '<div class="empty-state">No keys.</div>';
-            }
-          };
-          row.addEventListener('transitionend', finishRemoval, { once: true });
-          window.setTimeout(finishRemoval, 220);
-        }
+        const row = event.target.closest('.cf-row');
+        if (!row || row.classList.contains('is-removing')) return;
+        if (event.target.closest('.secret-copy-btn')) copySecretValue(event.target);
+        else if (event.target.closest('.secret-remove-key-btn')) removeSecretKey(row);
+        else if (event.target.closest('.secret-reveal-btn')) showSecretValue(row, event.target.textContent === 'Show');
+        else if (event.target.closest('.cf-cover')) showSecretValue(row, true);
       });
       // Each count jumps to its list.
       updatesCountsEl.onclick = (event) => {
@@ -3323,6 +3374,7 @@
 
       renderVitals();
       renderSign([]);
+      document.getElementById('secretsRest').textContent = window.Looks.cipher('', 16000);
       paintLinks(travelBundlesEl, window.Looks.gates(null));
       renderUpdatesPage();
       applyThemeMode(storedThemeMode());

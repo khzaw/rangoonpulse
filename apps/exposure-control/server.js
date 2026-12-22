@@ -1220,12 +1220,10 @@ function yamlKey(value) {
   return /^[A-Za-z0-9._-]+$/.test(text) ? text : JSON.stringify(text);
 }
 
+// A JSON string is also a double-quoted YAML scalar, and the only form that keeps
+// every line ending, indent and trailing newline of a value as it was typed.
 function yamlScalar(value) {
-  const text = String(value ?? "");
-  if (text.includes("\n")) {
-    return "|-\n" + text.split("\n").map((line) => "    " + line).join("\n");
-  }
-  return JSON.stringify(text);
+  return JSON.stringify(String(value ?? ""));
 }
 
 function renderPlainSecretYaml(namespace, name, type, stringData) {
@@ -5473,5 +5471,6 @@ module.exports = {
   parseComparableTag,
   parseHelmRepoIndex,
   pickPrimaryContainer,
+  renderPlainSecretYaml,
   resolveLatestComparableTag,
 };

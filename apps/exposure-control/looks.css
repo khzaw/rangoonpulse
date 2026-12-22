@@ -1074,7 +1074,6 @@
 :is(#exposure, .access-list).is-arriving :is(.access-name, .access-who, .access-line .expiry) { animation: fade 700ms ease calc(200ms + var(--i) * 40ms) backwards; }
 :is(#exposure, .access-list).is-arriving [data-light="on"] { animation: apRise 2000ms cubic-bezier(.16, .75, .3, 1) calc(360ms + var(--i, 10) * 40ms) backwards; }
 @keyframes apRise { from { --level: 0; --lit: 0; } }
-.keyboard :is(.access-panel, .access-panel-body) { animation: none; }
 
 /* ============================================================== 9 Travel */
 
@@ -1158,3 +1157,173 @@
 @keyframes wfRise { from { clip-path: inset(-4% -10% 105%); translate: 0 100%; } to { clip-path: inset(-4% -10%); translate: 0 0; } }
 .wf-plate:nth-child(2), .wf-band:nth-child(2) { --i: 1; } .wf-plate:nth-child(3), .wf-band:nth-child(3) { --i: 2; } .wf-plate:nth-child(4), .wf-band:nth-child(4) { --i: 3; }
 .wf-band li:nth-child(2) { --n: 1; } .wf-band li:nth-child(3) { --n: 2; } .wf-band li:nth-child(4) { --n: 3; }
+
+/* ============================================================= 10 Secrets */
+
+/* One face at one size on one grid of characters. The page is a wall of
+   ciphertext, and the only words in it are the ones you may read. */
+:root[data-page="secrets"] {
+  --bg-base: light-dark(#e6e4ee, #000);
+  --text-1: light-dark(#17102e, #efecfb);
+  --text-2: light-dark(#4b4369, #b5aecb);
+  --text-3: light-dark(#625a7d, #8b83a5);
+  --cipher: light-dark(#bdb7d2, #2f2847);
+  --cells: light-dark(#837aa3, #5d5383);
+  --signal: light-dark(#5423ff, #a184ff);
+  --red: light-dark(#b80f33, #ff6079);
+  --yellow: var(--signal);
+  --font-sans: "Geist Mono", ui-monospace, monospace;
+  --font-mono: var(--font-sans);
+}
+#secrets { --line: 30px; --gutter: 0ch; --field: repeating-linear-gradient(90deg, var(--cells) 0 calc(1ch - 2px), transparent 0 1ch) 0 100% / 100% 1px no-repeat; display: flex; flex-direction: column; padding-left: calc(var(--edge) + var(--gutter)); font: 400 15px/var(--line) var(--font-sans); font-variant-ligatures: none; letter-spacing: 0; overflow-x: clip; }
+#secrets[hidden] { display: none; }
+#secrets > .sr-only { position: absolute; }
+#secrets :is(button, input, textarea, select) { min-width: 0; min-height: 0; padding: 0; border: 0; font: inherit; letter-spacing: 0; }
+#secrets :is(input, textarea) { background: none; color: var(--text-1); caret-color: var(--signal); outline: none; }
+#secrets :is(input, textarea)::placeholder { color: var(--text-3); }
+
+.cf-bar, #secretsList { margin-left: calc(-1 * var(--gutter)); }
+.cf-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 3ch; align-items: center; padding: 8px var(--edge) 8px 0; }
+.cf-bar button { height: 44px; }
+#secretsSummary { color: var(--text-3); white-space: nowrap; }
+.cf-bar .search-shell { grid-area: 2 / 1 / 3 / -1; min-height: 0; border: 0; }
+#secrets .cf-bar input { height: 44px; padding-right: 44px; background: var(--field); background-position-y: calc(50% + 13px); }
+#secrets :is(input, textarea):focus { --cells: var(--signal); }
+
+/* The wall runs off the right edge of the window. */
+#secretsList { overflow-anchor: none; }
+#secretsList.is-revealing { animation: none; }
+.cf-group > h2, .cf-line { display: block; width: 100%; height: var(--line); overflow: hidden; font: inherit; text-align: left; white-space: nowrap; }
+.cf-group > h2 { color: var(--text-3); }
+#secrets .cf-line:active { transform: none; }
+.cf-line:focus-visible { outline-offset: -2px; }
+.cf-line b { position: relative; font-weight: 500; transition: color 160ms ease; }
+.cf-line i { color: var(--text-3); font-style: normal; }
+.cf-line em { color: var(--red); font-style: normal; }
+.cf-line[aria-expanded="true"] b { color: var(--signal); font-weight: 600; }
+.cf-code, .cf-rest, .cf-cover { color: var(--cipher); -webkit-user-select: none; user-select: none; }
+.cf-rest { flex: 1 1 0; min-height: calc(3 * var(--line)); margin-right: -10px; overflow: hidden; word-break: break-all; }
+/* Its keys are written under the cipher, and pointing at the line reads them. */
+.cf-tail { position: relative; display: inline-block; height: var(--line); vertical-align: top; }
+.cf-keys { position: absolute; inset: 2px auto auto 0; background: var(--bg-base); color: var(--text-2); line-height: calc(var(--line) - 4px); clip-path: inset(0 100% 0 0); transition: clip-path 420ms cubic-bezier(.2, .7, .2, 1); }
+.cf-line:is(:focus-visible, .is-hit):not([aria-expanded="true"]) .cf-keys { clip-path: inset(0); }
+@media (hover: hover) and (pointer: fine) { .cf-line:hover:not([aria-expanded="true"]) .cf-keys { clip-path: inset(0); } }
+
+/* A clearing in the wall. */
+.cf-panel { display: grid; grid-template-rows: minmax(0, 1fr); padding-right: var(--edge); scroll-margin-block: calc(var(--top) + 52px) calc(var(--foot) + 8px); }
+.cf-sheet { min-height: 0; padding-top: 10px; }
+.cf-head { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 2ch; }
+.cf-head h2, .cf-new input { font-size: 30px; font-weight: 500; line-height: 40px; letter-spacing: -.045em; overflow-wrap: anywhere; }
+#secrets .cf-new input { grid-column: 1; width: 100%; height: 44px; font-size: 30px; font-weight: 500; letter-spacing: -.045em; background: var(--field); }
+.cf-new { grid-area: 1 / 1; display: grid; grid-template-columns: minmax(0, 1fr); }
+#secrets .cf-new select { justify-self: start; height: 44px; padding-right: 20px; background-position-y: 50%; color: var(--text-2); }
+#secretEditorMeta { grid-column: 1; display: flex; flex-wrap: wrap; gap: 0 3ch; color: var(--text-3); overflow-wrap: anywhere; }
+#secretEditorMeta b { font-weight: 400; }
+#secrets #secretCloseBtn { grid-area: 1 / 2; width: 40px; height: 40px; margin-right: -11px; color: var(--text-3); font-size: 30px; font-weight: 400; }
+
+.cf-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 3ch; align-items: start; padding-bottom: 18px; scroll-margin-bottom: calc(var(--foot) + 56px); line-height: 24px; }
+.cf-field { display: grid; min-width: 0; }
+.cf-field > * { grid-area: 1 / 1; min-width: 0; white-space: pre-wrap; word-break: break-all; }
+.cf-size { visibility: hidden; }
+#secrets .cf-field textarea { display: block; width: 100%; height: 100%; overflow: hidden; resize: none; line-height: 24px; }
+#secrets .cf-field textarea[hidden] { display: none; }
+#secrets .cf-field textarea:is(:placeholder-shown, :focus) { background: var(--field); }
+.cf-does { display: flex; gap: 3ch; }
+#secrets .cf-does button { height: 24px; color: var(--text-3); }
+#secrets .cf-does .danger { display: none; }
+#secrets .cf-does .is-copied { color: var(--signal); opacity: 1; }
+#secrets .cf-row .secret-key-name { color: var(--text-2); }
+#secrets .cf-row.is-changed .secret-key-name { color: var(--signal); }
+.cf-value { grid-column: 1 / -1; }
+.cf-cover { min-height: 24px; overflow: hidden; }
+.cf-row[data-value="hidden"] .cf-cover { white-space: nowrap; cursor: pointer; transition: color 200ms ease; }
+.cf-row[data-value="shown"] .cf-cover { visibility: hidden; }
+.cf-row:is([data-value="showing"], [data-value="hiding"]) textarea { visibility: hidden; }
+.cf-cover b { font-weight: inherit; }
+.cf-cover i { color: var(--signal); font-style: normal; }
+.cf-row[data-value="showing"] .cf-cover b, .cf-row[data-value="hiding"] .cf-cover span { color: var(--text-1); }
+#secrets .cf-row:is([data-value="shown"], [data-value="showing"]) .danger { display: inline-flex; }
+.cf-row[data-new] :is(.secret-copy-btn, .secret-reveal-btn) { display: none; }
+.cf-row[data-new] { animation: cfRule 320ms cubic-bezier(.2, .7, .2, 1); }
+.cf-row.is-removing { overflow: hidden; animation: cfGone 200ms ease forwards; }
+@media (hover: hover) and (pointer: fine) {
+  #secrets .cf-does button:not(.danger):hover { color: var(--signal); }
+  .cf-row[data-value="hidden"] .cf-cover:hover { color: var(--cells); }
+}
+
+.cf-acts { position: sticky; bottom: var(--foot); display: flex; gap: 3ch; background: var(--bg-base); }
+.cf-acts::before { content: ""; position: absolute; inset: -16px 0 100%; background: linear-gradient(transparent, var(--bg-base)); pointer-events: none; }
+#secrets .cf-acts button { height: 48px; }
+#secrets #secretSaveBtn:not(:disabled) { color: var(--signal); font-weight: 600; }
+#secrets #secretDeleteBtn { margin-left: auto; color: var(--text-3); }
+#secrets .danger:is(:hover, :focus-visible, .is-loading) { color: var(--red); text-decoration: none; }
+.cf-panel.is-writing .cf-cover { animation: cfWork 900ms ease-in-out infinite alternate; }
+@keyframes cfWork { to { color: var(--signal); } }
+@keyframes cfRule { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes cfGone { to { opacity: 0; } }
+
+/* Room for the namespaces in the margin. */
+@media (min-width: 640px) {
+  #secrets { --gutter: 16ch; }
+  .cf-bar { grid-template-columns: calc(var(--gutter) - 3ch) minmax(0, 1fr) auto auto; padding-block: 10px; }
+  .cf-bar .search-shell { grid-area: 1 / 2; }
+  .cf-group { display: grid; grid-template-columns: var(--gutter) minmax(0, 1fr); }
+  .cf-group > h2 { position: sticky; top: var(--top); }
+  .cf-group > h2 span { display: none; }
+  .cf-group > div { min-width: 0; }
+  #secretsList > .cf-panel { margin-left: var(--gutter); }
+}
+
+/* With room to spare the clearing opens beside the names and stays put. */
+@media (min-width: 900px) {
+  #secrets { --names: clamp(38ch, 33vw, 66ch); }
+  .cf-bar { width: calc(var(--gutter) + var(--names)); padding-right: 3ch; }
+  #secretsList .cf-panel { position: fixed; z-index: 3; inset: var(--top) 0 var(--foot) calc(env(safe-area-inset-left) + var(--edge) + var(--gutter) + var(--names)); display: block; margin: 0; padding: 0 calc(var(--edge) + env(safe-area-inset-right)) 0 4ch; overflow: auto; background: var(--bg-base); }
+  .cf-sheet { padding-top: 12px; }
+  .cf-head { padding-bottom: 26px; }
+  .cf-acts { bottom: 0; }
+}
+/* Under its own line the panel need not repeat the name or the namespace. */
+.cf-panel[data-draft="1"] .cf-head h2 { display: none; }
+@media (max-width: 899px) {
+  .cf-panel:not([data-draft="1"]) .cf-head :is(h2, button, #secretEditorMeta b) { display: none; }
+  .cf-head { padding-bottom: 6px; }
+}
+
+/* Under a thumb each secret gets two lines of cipher. */
+@media (pointer: coarse) {
+  #secrets { --line: 22px; }
+  /* A field and the text that sizes it have to wrap alike. */
+  #secrets :is(input, select), .cf-field { font-size: 16px; }
+  .cf-line { height: 44px; white-space: normal; word-break: break-all; }
+  .cf-tail { display: inline; }
+  .cf-line .cf-keys { display: none; }
+  #secrets .cf-line.is-hit .cf-keys { position: static; display: inline; clip-path: none; line-height: inherit; }
+  .cf-does { gap: 0; margin-inline: -1.5ch; }
+  #secrets :is(.cf-bar > button, .cf-does button, .cf-acts button) { height: 44px; padding-inline: 1.5ch; margin-inline: -1.5ch; }
+  #secrets .cf-does button { margin: 0; }
+  #secrets .search-clear { width: 44px; height: 44px; }
+  .cf-name { padding-block: 10px; }
+}
+
+/* The wall is there first; names and values settle out of it. */
+#secretsList[aria-busy="true"] ~ .cf-rest { background: linear-gradient(var(--cipher) 40%, var(--text-3) 50%, var(--cipher) 60%) 0 0 / 100% 300%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: cfScan 2.4s linear infinite; }
+@keyframes cfScan { from { background-position-y: 100%; } to { background-position-y: 0%; } }
+/* An element in motion keeps the character width it began with, so the parts of
+   the bar move and the bar, which measures in characters, stands still. */
+#secrets.is-arriving :is(.cf-bar > *, .cf-rest) { animation: fade 500ms ease backwards; }
+:is(#secrets, #secretsList).is-arriving .cf-line b::after { content: attr(data-code); position: absolute; inset: 0; background: var(--bg-base); color: var(--cipher); font-weight: 400; line-height: normal; animation: cfClear 460ms linear calc(var(--i) * 24ms + 120ms) both; }
+:is(#secrets, #secretsList).is-arriving :is(.cf-group > h2, .cf-line i, .cf-line em) { animation: cfInk 400ms ease calc(var(--i) * 24ms + 320ms) backwards; }
+@keyframes cfInk { from { color: transparent; } }
+@keyframes cfClear { from { clip-path: inset(0); } to { clip-path: inset(0 0 0 100%); } }
+.cf-panel { animation: apPanel 380ms cubic-bezier(.2, .8, .2, 1); }
+.cf-panel.is-closing { animation: apPanelShut 240ms ease forwards; }
+.cf-panel.is-closing > .cf-sheet { overflow: hidden; }
+@media (min-width: 900px) {
+  #secretsList .cf-panel { animation: cfOpen 420ms cubic-bezier(.2, .8, .2, 1); }
+  #secretsList .cf-panel.is-moving { animation: none; }
+  #secretsList .cf-panel.is-closing { animation: cfShut 260ms cubic-bezier(.4, 0, .8, .2) forwards; }
+}
+@keyframes cfOpen { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0); } }
+@keyframes cfShut { from { clip-path: inset(0); } to { clip-path: inset(0 0 0 100%); } }
+.cf-panel.is-arriving .cf-row { animation: fade 360ms ease calc(var(--n, 0) * 30ms + 100ms) backwards; }

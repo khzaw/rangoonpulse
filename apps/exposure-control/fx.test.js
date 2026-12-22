@@ -156,6 +156,38 @@ test('a plot is read by pointer, touch and keys, and keeps its reading through a
   assert.deepEqual(seen, []);
 });
 
+test('a value settles from the left, and a newer run on the same node ends the older one', async () => {
+  const frames = [];
+  const window = {
+    matchMedia: () => ({ matches: false }), document: { documentElement: { classList: { contains: () => false } } },
+    performance: { now: () => 1 }, requestAnimationFrame: (fn) => frames.push(fn),
+  };
+  vm.runInNewContext(read('fx.js'), { window });
+  const node = { set innerHTML(_html) { this.children = [{}, {}, {}]; } };
+  const drawn = () => node.children.map((part) => part.textContent);
+  const done = window.Fx.decrypt(node, '########', 'open it!', 100);
+  assert.deepEqual(drawn(), ['', '', '########']);
+  frames.shift()(51);
+  const [settled, edge, rest] = drawn();
+  assert.equal(settled, 'op');
+  assert.match(edge, /^[A-Za-z0-9+/]{2} [A-Za-z0-9+/]$/, 'a space stays a space');
+  assert.equal(rest, '##');
+  frames.shift()(101);
+  assert.equal(await done, true);
+  assert.equal(node.textContent, 'open it!');
+
+  const older = window.Fx.decrypt(node, 'a', 'b');
+  const newer = window.Fx.decrypt(node, 'b', 'a');
+  frames.shift()(1);
+  assert.equal(await older, false);
+  frames.shift()(1000);
+  assert.equal(await newer, true);
+  window.matchMedia = () => ({ matches: true });
+  assert.equal(await window.Fx.decrypt(node, 'a', 'calm'), true);
+  assert.equal(node.textContent, 'calm');
+  assert.equal(frames.length, 0);
+});
+
 test('browser scripts keep their JavaScript variables through Flux substitution', () => {
   const scripts = [...read('index.html').matchAll(/<script src="\/assets\/([^"]+\.js)"/g)];
   assert.ok(scripts.length > 8);
@@ -215,7 +247,7 @@ test('every page has a look of its own, on true black in dark mode', () => {
   const canvases = new Map();
   const faces = new Map();
   for (const [, id, classes] of pages) {
-    if (!classes.split(' ').includes('look')) continue;
+    assert.ok(classes.split(' ').includes('look'), id + ' is not a look');
     const block = css.match(new RegExp(':root\\[data-page="' + id + '"\\] \\{([^}]*)\\}'))?.[1];
     assert.ok(block, id + ' has no look');
     const canvas = block.match(/--bg-base: light-dark\((#[0-9a-f]{3,6}), (#[0-9a-f]{3,6})\)/);
@@ -229,7 +261,7 @@ test('every page has a look of its own, on true black in dark mode', () => {
     faces.set(face, id);
     assert.ok(html.includes('family=' + face.replaceAll(' ', '+')), face + ' is not loaded');
   }
-  assert.ok(canvases.size);
+  assert.equal(canvases.size, 10);
 });
 
 test('no class or id looks like a social or ad widget to content blockers', () => {

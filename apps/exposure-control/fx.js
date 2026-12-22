@@ -78,6 +78,37 @@
     input.after(button);
   }
 
+  // One text gives way to another from the left, with a few passing characters
+  // at the edge between them. A newer run on the same node ends this one, which
+  // then resolves false.
+  const decryptions = new WeakMap();
+  function decrypt(node, from, to, duration = 440) {
+    const run = {};
+    decryptions.set(node, run);
+    node.textContent = to;
+    if (!window?.requestAnimationFrame || reducedMotion() || window.document.documentElement.classList.contains('keyboard')) return Promise.resolve(true);
+    node.innerHTML = '<b></b><i></i><span></span>';
+    const [settled, edge, rest] = node.children;
+    const glyphs = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    const length = Math.max(from.length, to.length);
+    const width = Math.max(4, Math.ceil(length / 24));
+    let began = 0;
+    return new Promise((resolve) => {
+      function frame(now) {
+        if (decryptions.get(node) !== run) { resolve(false); return; }
+        began ||= now;
+        const at = Math.floor(Math.min(1, (now - began) / duration) * (length + width)) - width;
+        if (at >= length) { node.textContent = to; resolve(true); return; }
+        const start = Math.max(0, at);
+        settled.textContent = to.slice(0, start);
+        edge.textContent = to.slice(start, at + width).replace(/\S/g, () => glyphs[Math.floor(Math.random() * glyphs.length)]);
+        rest.textContent = from.slice(at + width);
+        window.requestAnimationFrame(frame);
+      }
+      frame(window.performance.now());
+    });
+  }
+
   let errorId = 0;
   function fieldError(input, message) {
     const row = input.parentElement;
@@ -232,9 +263,11 @@
     }
     new window.MutationObserver(sync).observe(container, { subtree: true, attributes: true, attributeFilter: ['aria-current', 'aria-selected', 'aria-pressed', 'open'] });
     if (window.ResizeObserver) {
-      // A new width can also change the window's scrollbar. Measure after the
-      // current layout settles, outside the observer callback.
-      new window.ResizeObserver(() => window.requestAnimationFrame(sync)).observe(container);
+      // A new width can also change the window's scrollbar, and a count that
+      // appears in one child moves the others along. Measure after the current
+      // layout settles, outside the observer callback.
+      const sizes = new window.ResizeObserver(() => window.requestAnimationFrame(sync));
+      [container, ...container.children].forEach((node) => { if (node !== indicator) sizes.observe(node); });
     }
     window.document.fonts?.ready.then(sync);
     sync();
@@ -584,5 +617,5 @@
     transition.finished.finally(() => document.documentElement.classList.remove('is-theming'));
   }
 
-  return { escape, score, rank, replay, swapText, clearable, fieldError, rollMarkup, roll, tickPlan, tick, arrive, turn, tint, glide, toast, dismiss, palette, survey, reveal };
+  return { escape, score, rank, replay, swapText, clearable, decrypt, fieldError, rollMarkup, roll, tickPlan, tick, arrive, turn, tint, glide, toast, dismiss, palette, survey, reveal };
 });
