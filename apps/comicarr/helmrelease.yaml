@@ -42,7 +42,7 @@ spec:
           configure-hook:
             image:
               repository: ghcr.io/frankieramirez/comicarr
-              tag: "0.66.1"
+              tag: "0.66.3"
             command:
               - /opt/comicarr/.venv/bin/python3
               - /scripts/optimize-comic.py
@@ -68,7 +68,7 @@ spec:
           main:
             image:
               repository: ghcr.io/frankieramirez/comicarr
-              tag: "0.66.1"
+              tag: "0.66.3"
             env:
               TZ: "${TIMEZONE}"
               PUID: "1000"
