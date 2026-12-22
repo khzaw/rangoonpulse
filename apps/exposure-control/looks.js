@@ -463,11 +463,13 @@
   const ink = (text) => measured(text).width.map((width) => width / 1000);
 
   // A word as one path, `size` px to the em, about the middle of its height and from
-  // the left of its ink, or with `ends` up to the right of it.
-  function word(text, setting, size, ends) {
+  // the left of its ink. With `out` it is at the right end of a line: at 0 it ends there,
+  // at 1 it has left the screen, past a margin of `edge` px.
+  function word(text, setting, size, out, edge = 0) {
     const { characters, starts, width } = measured(text);
     const scale = size / 1000;
-    const shift = ends ? -at(width, setting) : 0;
+    const wide = at(width, setting);
+    const shift = out === undefined ? 0 : out * (wide + edge / scale) - wide;
     const px = (value) => Math.round(value * scale * 100) / 100;
     let path = '';
     characters.forEach((character, index) => {

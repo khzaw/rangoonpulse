@@ -159,19 +159,21 @@ function stage({ still = false } = {}) {
   const window = {
     now: 0, scrollY: 0, matchMedia: () => ({ matches: still }), performance: { now: () => window.now }, requestAnimationFrame: (step) => queue.push(step),
     document: { documentElement: { classList: { contains: () => false } } },
-    getComputedStyle: ({ shift }) => ({ transform: shift }), DOMMatrixReadOnly: class { constructor(shift) { this.m42 = shift; } },
+    getComputedStyle: ({ shift, cut }) => ({ transform: shift, clipPath: cut ? 'inset(0px 0px ' + cut + 'px)' : 'inset(0px)' }),
+    DOMMatrixReadOnly: class { constructor(shift) { this.m42 = shift; } },
   };
   vm.runInNewContext(read('fx.js'), { window });
   const run = (ms) => { window.now += ms; queue.splice(0).forEach((step) => step(window.now)); };
   const line = (top) => ({
-    top, shift: 0, moves: [],
-    getBoundingClientRect() { return { top: this.top + this.shift - window.scrollY }; },
-    animate([{ transform }], timing) {
+    top, height: 50, shift: 0, cut: 0, moves: [], covers: [],
+    getBoundingClientRect() { return { top: this.top + this.shift - window.scrollY, height: this.height }; },
+    animate([{ transform, clipPath }], timing) {
       const { promise: finished, resolve, reject } = Promise.withResolvers();
       finished.catch(() => {});
-      const move = { from: parseFloat(transform.slice('translateY('.length)), timing, finished, end: () => { this.shift = 0; resolve(); }, cancel() { this.cancelled = true; reject(new Error('cancelled')); } };
-      this.shift = move.from;
-      this.moves.push(move);
+      const [kind, list, from] = transform ? ['shift', this.moves, transform.slice('translateY('.length)] : ['cut', this.covers, clipPath.split(' ')[2]];
+      const move = { from: parseFloat(from), timing, finished, end: () => { this[kind] = 0; resolve(); }, cancel() { this.cancelled = true; reject(new Error('cancelled')); } };
+      this[kind] = move.from;
+      list.push(move);
       return move;
     },
   });
@@ -206,6 +208,12 @@ test('a width that follows the pointer closes in without overshoot, and turns ba
   assert.equal(seen.at(-1), 150);
   type.redraw(name);
   assert.equal(seen.at(-1), 150);
+
+  const places = [];
+  const place = window.Fx.follow((node, [out]) => places.push(out));
+  place.set(name, [0], { from: [1] });
+  for (let frame = 0; queue.length && frame < 200; frame += 1) run(16);
+  assert.ok(places.length < 200 && places.at(-1) === 0, 'it comes to rest at nought as well');
 
   const calm = stage({ still: true });
   const drawn = [];
@@ -243,6 +251,25 @@ test('lines slide from where they stand on the screen, and one that need not mov
   const node = calm.line(0);
   await calm.window.Fx.slide([node], () => { node.top = 90; });
   assert.deepEqual([node.top, node.moves.length], [90, 0]);
+});
+
+test('a line that opens is uncovered by as much as the next one moves, and covered again', () => {
+  const { window, line } = stage();
+  const [first, second] = [line(0), line(50)];
+  const grow = (by) => () => { first.height += by; second.top += by; };
+  const slide = (change) => void window.Fx.slide([first, second], change, (node) => node === first);
+  slide(grow(120));
+  assert.deepEqual([first.covers.map((move) => move.from), first.moves.length, second.moves.map((move) => move.from), second.covers.length], [[120], 0, [-120], 0]);
+  assert.deepEqual(first.covers[0].timing, window.Fx.SLIDE);
+
+  // Halfway there it goes on if nothing changes, and turns back from what it shows.
+  first.cut = 40;
+  second.shift = -40;
+  slide(() => {});
+  assert.equal(first.covers.length, 1);
+  slide(grow(-120));
+  assert.ok(first.covers[0].cancelled);
+  assert.deepEqual([first.covers[1].from, second.moves[1].from], [-80, 80]);
 });
 
 test('a plot is read by pointer, touch and keys, and keeps its reading through a repaint', () => {

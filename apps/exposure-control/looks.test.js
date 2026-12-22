@@ -145,7 +145,8 @@ test('a word opens evenly from half its width to double, from the left of its in
       last = right;
       // The same strokes at any width: only their points move.
       assert.equal(path.replace(/-?[\d.]+/g, ''), Looks.word(text, 50, 100).replace(/-?[\d.]+/g, ''));
-      near(frame(Looks.word(text, setting, 100, true))[2], 0, text + ' ends at the margin');
+      near(frame(Looks.word(text, setting, 100, 0))[2], 0, text + ' ends at the margin');
+      near(frame(Looks.word(text, setting, 100, 1, 17))[0], 17, text + ' has left past the margin');
     }
   }
   assert.match(Looks.word('Kroki', 120, 80), /^(M[-\d. ]+([LQ][-\d. ]+)+Z)+$/);

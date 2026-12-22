@@ -947,9 +947,9 @@
 .wl-bar h1 { font: inherit; outline: none; }
 #emergencyBtn { color: var(--text-2); }
 
-/* The stage is one screen less the lines around it. Every line covers what the one
-   above it has left standing, so a strip opens and closes under the lines that slide.
-   The shadow closes the seam between two of them between two pixels. */
+/* The stage is one screen less the lines around it. A strip opens and closes in step
+   with the lines that slide off it and over it, and what it has left standing is cut
+   off at its end. The shadow closes the seam between two lines between two pixels. */
 .access-list { --blank: light-dark(#e2e2df, #121212); --least: 44; --facts: 424; --under: 44; min-height: calc(100svh - var(--top) - var(--foot) - var(--line) - var(--slots, var(--line))); list-style: none; }
 .access-list.is-unset { visibility: hidden; }
 .access-row { --lit: var(--text-1); --on-lit: var(--bg-base); --field: light-dark(#cdcdca, #2b2b2b); --on-field: var(--text-1); position: relative; height: var(--pitch); background: var(--bg-base); box-shadow: 0 1px var(--bg-base); color: var(--text-1); transition: background-color 420ms ease, color 240ms ease; }
@@ -959,6 +959,7 @@
 .access-row.is-strip { background: var(--field); box-shadow: none; color: var(--on-field); transition-duration: 160ms, 240ms; }
 .access-list:not(.is-beside) .access-row.is-live { height: calc(var(--pitch) + 44px); }
 .access-list .access-row.is-strip.is-open { height: auto; }
+.access-row:is(.is-strip, .is-shutting):not(.is-open) { clip-path: inset(0); }
 
 #exposure .access-toggle { display: block; width: 100%; height: var(--pitch); min-height: 0; color: inherit; outline-offset: -4px; font-size: 0; }
 .wl-word { position: absolute; top: calc(var(--pitch) / 2); left: var(--left); pointer-events: none; transition: opacity 260ms ease; }
@@ -992,7 +993,9 @@
 .wl-link svg { flex: none; width: 13px; height: 13px; stroke-width: 2.4; }
 .wl-lit { position: absolute; inset: 0 0 auto; background: var(--lit); color: var(--on-lit); clip-path: inset(0 calc(100% - var(--till)) 0 0); pointer-events: none; transition: clip-path 520ms var(--ease-out), background-color 400ms ease, color 240ms ease; }
 .wl-lit > i { display: block; height: var(--pitch); }
-.is-strip > .wl-head { animation: fade 320ms ease 160ms backwards; }
+.is-fresh .wl-head { animation: fade 320ms ease 160ms backwards; }
+/* Beside a name they wait until it has made room for them. */
+.is-beside .is-fresh .wl-head { animation-delay: 360ms; }
 .is-strip > .wl-lit { animation: wlSweep 620ms var(--ease-out) 60ms backwards; }
 .is-shutting > :is(.wl-head, .wl-lit, .wl-time) { opacity: 0; transition: opacity 180ms ease; }
 @keyframes wlSweep { from { clip-path: inset(0 100% 0 0); } }

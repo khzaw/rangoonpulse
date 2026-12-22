@@ -235,7 +235,7 @@
         const push = item.speed.map((speed, k) => speed + item.pull * off[k]);
         item.speed = item.speed.map((speed, k) => (speed - item.pull * push[k] * time) * kept);
         item.at = item.to.map((to, k) => to + (off[k] + push[k] * time) * kept);
-        if (item.to.every((to, k) => Math.abs(item.at[k] - to) + Math.abs(item.speed[k]) / item.pull < Math.abs(to) * 2e-4)) land(node, item);
+        if (item.to.every((to, k) => Math.abs(item.at[k] - to) + Math.abs(item.speed[k]) / item.pull < (Math.abs(to) || 1) * 2e-4)) land(node, item);
         else draw(node, item.at);
       }
       if (moving.size) frame ||= window.requestAnimationFrame(step);
@@ -259,30 +259,42 @@
   }
 
   // Nodes slide from where they stand on the screen to where `change` leaves them, on
-  // one curve and off the main thread, even if `change` scrolls the page. One that is on
-  // its way already sets off from there, or goes on undisturbed if its place is the same.
+  // one curve and off the main thread, even if `change` scrolls the page. Those that
+  // `opens` picks also show as much more or less of themselves as the nodes below them
+  // uncover or cover, so that nothing of them sticks out past the last one. Nodes that
+  // are on their way all set off again from there, unless nothing changes for any.
   const SLIDE = { duration: 520, easing: 'cubic-bezier(.3, .7, 0, 1)' };
   const slides = new WeakMap();
-  function slide(nodes, change) {
+  const covers = new WeakMap();
+  function send(moves, node, by, frames) {
+    moves.get(node)?.cancel();
+    if (Math.abs(by) < .5) return null;
+    const move = node.animate(frames, SLIDE);
+    moves.set(node, move);
+    return move.finished.finally(() => { if (moves.get(node) === move) moves.delete(node); });
+  }
+  function slide(nodes, change, opens = () => false) {
     if (holdsStill()) { change(); return Promise.resolve(); }
     const place = (node) => {
-      const { top } = node.getBoundingClientRect();
-      return { seen: top, rest: top - (slides.has(node) ? new window.DOMMatrixReadOnly(window.getComputedStyle(node).transform).m42 : 0) };
+      const { top, height } = node.getBoundingClientRect();
+      const { transform, clipPath } = window.getComputedStyle(node);
+      const shift = slides.has(node) ? new window.DOMMatrixReadOnly(transform).m42 : 0;
+      const cut = covers.has(node) ? parseFloat(clipPath.split(' ')[2]) || 0 : 0;
+      return { seen: top, rest: top - shift, height, shown: height - cut };
     };
     const before = nodes.map(place);
     const scrolled = window.scrollY;
     change();
     const after = nodes.map(place);
-    return Promise.allSettled(nodes.map((node, index) => {
-      const going = slides.get(node);
-      const { seen, rest } = before[index];
-      if (going && window.scrollY === scrolled && Math.abs(after[index].rest - rest) < .5) return going.finished;
-      going?.cancel();
-      const by = seen - after[index].rest;
-      if (Math.abs(by) < .5) return null;
-      const move = node.animate([{ transform: 'translateY(' + by.toFixed(2) + 'px)' }, { transform: 'none' }], SLIDE);
-      slides.set(node, move);
-      return move.finished.finally(() => { if (slides.get(node) === move) slides.delete(node); });
+    const same = window.scrollY === scrolled && after.every(({ rest, height }, index) => Math.abs(rest - before[index].rest) + Math.abs(height - before[index].height) < .5);
+    return Promise.allSettled(nodes.flatMap((node, index) => {
+      if (same) return [slides, covers].map((moves) => moves.get(node)?.finished);
+      const by = before[index].seen - after[index].rest;
+      const more = opens(node) ? after[index].height - before[index].shown : 0;
+      return [
+        send(slides, node, by, [{ transform: 'translateY(' + by.toFixed(2) + 'px)' }, { transform: 'none' }]),
+        send(covers, node, more, [{ clipPath: 'inset(0 0 ' + more.toFixed(2) + 'px)' }, { clipPath: 'inset(0)' }]),
+      ];
     }));
   }
 

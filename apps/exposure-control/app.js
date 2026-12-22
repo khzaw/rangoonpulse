@@ -1793,6 +1793,7 @@
         const word = '<i></i>' + drawnWord('name') + drawnWord('time');
         row.dataset.who = stripTerms(svc).who; // before there is anything to colour
         row.classList.remove('is-shutting');
+        row.classList.toggle('is-fresh', morph || !row.classList.contains('is-strip'));
         row.classList.toggle('is-draft', !live);
         row.classList.toggle('is-live', live);
         row.classList.toggle('is-open', open);
@@ -1839,13 +1840,13 @@
         if (target) row.querySelector(':scope > .wl-part [data-focus-key="' + target + '"]')?.focus({ preventScroll: true });
       }
 
-      // Back to a plain line. What the strip had stays until the lines below cover it.
+      // Back to a plain line. What the strip had stays until it is covered.
       function undressStrip(row) {
         if (!row.classList.contains('is-strip')) return;
         const toggle = row.querySelector('.access-toggle');
         toggle.setAttribute('aria-expanded', 'false');
         if (holdsFocus(row)) toggle.focus({ preventScroll: true });
-        row.classList.remove('is-strip', 'is-open', 'is-live');
+        row.classList.remove('is-strip', 'is-open', 'is-live', 'is-fresh');
         row.classList.add('is-shutting');
         row.querySelectorAll('.wl-part').forEach((part) => { part.inert = true; part.removeAttribute('id'); });
       }
@@ -1863,7 +1864,7 @@
           // A page that has become too short for where it stood scrolls back in the same movement.
           const end = document.documentElement.scrollHeight - window.innerHeight;
           if (window.scrollY > end) window.scrollTo(0, Math.max(0, end));
-        });
+        }, (row) => row.matches('.is-strip, .is-shutting'));
         await Promise.all(rows.filter((row) => row.classList.contains('is-shutting')).map(settled));
         if (move !== wallMove) return;
         for (const row of rowsEl.children) {
@@ -2000,17 +2001,22 @@
       function drawnWord(kind) {
         return '<span class="wl-word wl-' + kind + '" aria-hidden="true"><svg><path/></svg></span>';
       }
-      const wallType = window.Fx.follow((word, [setting, size]) => {
+      const wallType = window.Fx.follow((word, [setting, size, out]) => {
         const kind = word.classList.contains('wl-time') ? 'time' : 'name';
-        const path = window.Looks.word(word.dataset.word || '', setting, size, kind === 'time');
+        const path = window.Looks.word(word.dataset.drawn || '', setting, size, out, wallPlan?.edge);
         word.parentNode?.querySelectorAll('.wl-' + kind + ' path').forEach((node) => node.setAttribute('d', path));
       });
       function spellWord(row, kind, text) {
         const word = row.querySelector('.wl-' + kind);
-        if ((word.dataset.word || '') === text) return;
-        // Another time comes up from closed. A minute less is only a change of figures.
-        word.toggleAttribute('data-new', !word.dataset.word || word.dataset.word.length !== text.length);
+        const last = word.dataset.word || '';
+        if (last === text) return;
         word.dataset.word = text;
+        // A time comes in from the edge of the screen. Another in its place comes up from
+        // closed, and a minute less is only a change of figures.
+        word.dataset.from = text && (!last ? 'edge' : last.length === text.length ? '' : 'closed');
+        // One that is no more stays drawn while it leaves.
+        if (!text) return;
+        word.dataset.drawn = text;
         wallType.redraw(word);
       }
 
@@ -2042,6 +2048,7 @@
           width: rowsEl.clientWidth - parseFloat(bar.paddingLeft) - parseFloat(bar.paddingRight), height: parseFloat(style.minHeight),
           least, facts, under, room: same && openShareId && wallPlan ? wallPlan.room : 0,
         });
+        wallPlan.edge = parseFloat(bar.paddingRight);
         rowsEl.style.setProperty('--pitch', wallPlan.pitch.toFixed(2) + 'px');
         rowsEl.style.setProperty('--slot', wallPlan.slot.toFixed(2) + 'px');
         rowsEl.classList.toggle('is-long', wallPlan.long);
@@ -2067,14 +2074,22 @@
           const last = Number(name.dataset.setting || 0);
           name.dataset.setting = to;
           row.style.setProperty('--i', index);
+          const pull = strip ? 11 : to > last ? 15 : 7;
+          // What a strip said is gone before its name opens over the place.
+          const wait = row.classList.contains('is-shutting') ? 100 : 0;
           if (how === 'fresh') wallType.set(name, [to, size], { from: [50, size], wait: 40 + index * 45, pull: 6 });
           else if (how === 'still') wallType.set(name, [to, size], { from: [to, size] });
-          else wallType.set(name, [to, size], { pull: strip ? 11 : to > last ? 15 : 7 });
+          else wallType.set(name, [to, size], { pull, wait });
+          // Its time keeps in step with it, so neither ever stands on the other.
           const clock = row.querySelector('.wl-time');
-          if (!strip || !clock.dataset.word) return;
-          wallType.set(clock, [time, size], how ? { from: [how === 'fresh' ? 50 : time, size], wait: how === 'fresh' ? 240 + index * 45 : 0, pull: 6 }
-            : clock.hasAttribute('data-new') ? { from: [50, size], pull: 11 } : { pull: 11 });
-          clock.removeAttribute('data-new');
+          const out = strip && clock.dataset.word ? 0 : 1;
+          if (!out) clock.dataset.setting = time;
+          else if (!clock.dataset.setting) return;
+          const there = [Number(clock.dataset.setting), size, out];
+          if (how === 'fresh') wallType.set(clock, there, { from: [50, size, out], wait: 240 + index * 45, pull: 6 });
+          else if (how === 'still') wallType.set(clock, there, { from: there });
+          else wallType.set(clock, there, { from: { edge: [time, size, 1], closed: [50, size, .05] }[clock.dataset.from], pull, wait });
+          clock.dataset.from = '';
         });
       }
       function pointAt(row) {
