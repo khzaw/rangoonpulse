@@ -2,7 +2,6 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { test } = require('node:test');
 const vm = require('node:vm');
-const Feed = require('./feed.js');
 
 const appSource = readFileSync(require.resolve('./app.js'), 'utf8');
 function functionsBetween(start, end) {
@@ -52,7 +51,6 @@ function node(dataset = {}) {
 
 function harness(fetch) {
   const clock = fakeClock();
-  clock.Feed = Feed;
   const document = { body: node(), activeElement: null };
   document.activeElement = document.body;
   let cards = [];
@@ -78,6 +76,7 @@ function harness(fetch) {
       return button && (!selector.includes(':not(:disabled)') || !button.disabled) ? button : null;
     },
   };
+  const sign = node();
   const context = {
     window: clock, document, fetch, URL,
     CSS: { escape: (value) => value },
@@ -88,7 +87,9 @@ function harness(fetch) {
     controlActivityEl: node(), controlActivityLabelEl: node(),
     controlActivityOrb: { paused: true, setPaused(paused) { this.paused = paused; }, setState(state) { this.state = state; } },
     siteDeployAllBtn: { ...node(), lastElementChild: node() }, siteDeployRefreshBtn: node(), siteDeployMsgEl: node(),
-    siteDeploySummaryEl: node(), siteDeployOverviewStripEl: node(), siteDeployListEl: list,
+    siteDeploySummaryEl: node(), siteDeployListEl: list,
+    siteDeploySignEl: Object.assign(sign, { style: { setProperty() {} }, querySelectorAll: () => sign.cells || [] }),
+    paintLinks(region, markup) { region.innerHTML = markup; },
     dashboardState: {},
     fmtTime: (value) => value || 'n/a', fmtDateTime: (value) => value || 'n/a', fmtAgo: (value) => 'age:' + value.toISOString(),
     setBtnLoading(button, on) { button.disabled = on; },
@@ -121,53 +122,56 @@ test('a row says nothing when its image is current and names the next build when
   context.renderSiteDeployments({ items: [{ ...item, latestTag }, targets.items[1]] });
   assert.match(context.siteDeployListEl.innerHTML, /is-waiting.*deploy-next.*7f5fc23/s);
   assert.equal(context.siteDeployListEl.innerHTML.match(/is-waiting/g).length, 1, 'a site without tags is not waiting');
-  assert.match(context.siteDeploySummaryEl.innerHTML, /2\/2 <\/span>ready.*1 waiting/);
+  assert.match(context.siteDeploySummaryEl.innerHTML, /^<span>2 ready<\/span>.*1 waiting/);
   context.renderSiteDeployments({ items: [{ ...item, latestTag: null }] });
   assert.doesNotMatch(context.siteDeployListEl.innerHTML, /is-waiting/, 'an unreadable policy is not an update');
 });
 
-test('each address lights the part that names the site and links to the exact destination', () => {
+test('the sign names each site by the part of its address that tells it apart, and links there', () => {
   const { context } = harness();
-  const text = (url) => context.siteAddress(url).replace(/<wbr>/g, '');
-  assert.equal(text('https://calendar.example.dev'), '<b>calendar</b>.example.dev');
-  assert.equal(text('https://example.dev'), '<b>example.dev</b>');
-  assert.equal(text('https://lab.example.dev/docs/'), 'lab.example.dev/<b>docs</b>');
-  assert.doesNotMatch(text('https://a.example.dev/"><img src=x>'), /<img|">/);
-  context.renderSiteDeployments({ items: [{ ...targets.items[0], url: 'https://example.dev/x/' }, targets.items[1]] });
-  const html = context.siteDeployListEl.innerHTML;
-  assert.match(html, /<a class="deploy-link" href="https:\/\/example\.dev\/x\/"/);
-  assert.equal(html.match(/<a /g).length, 1);
-  assert.match(html, /<h3 class="sr-only">Blog ready<\/h3>/, 'the name stays available to screen readers');
-  assert.match(html, /<span class="deploy-link"><b>docs<\/b><\/span>/, 'a site without an address shows its name');
+  const name = (url) => context.siteName({ id: 'x', title: 'Fallback', url });
+  assert.equal(name('https://calendar.example.dev'), 'calendar');
+  assert.equal(name('https://example.dev'), 'example.dev');
+  assert.equal(name('https://lab.example.dev/docs/'), 'docs');
+  assert.equal(name(''), 'Fallback', 'a site without an address shows its name');
+  context.renderSiteDeployments({ items: [{ ...targets.items[0], url: 'https://example.dev/x/' }, targets.items[1], { id: 'evil', title: '<img src=x>', ready: true }] });
+  const sign = context.siteDeploySignEl.innerHTML;
+  assert.match(sign, /<a class="sign-cell" data-sign-site="blog" href="https:\/\/example\.dev\/x\/" target="_blank" rel="noreferrer" title="example\.dev\/x"><b>x<\/b><\/a>/);
+  assert.equal(sign.match(/<a /g).length, 1);
+  assert.doesNotMatch(sign, /<img/);
+  const cards = context.siteDeployListEl.innerHTML;
+  assert.doesNotMatch(cards, /<a |<img/, 'the sign is the only link to a site');
+  assert.match(cards, /<h3 class="deploy-site">example\.dev\/<wbr>x<span class="sr-only"> ready<\/span><\/h3>/);
 });
 
-test('a lamp without words means ready; anything else is written out', () => {
+test('the sign keeps blank cells, puts the newest build in coral and turns a failing site off', () => {
+  const { context } = harness();
+  const site = (id, epoch, more) => ({ id, title: id, ready: true, currentTag: epoch ? epoch + '-ca1b84f370a070a0bd1f5435da8d8b4e386ed215' : '', ...more });
+  const cells = (items) => context.signMarkup(items).split('class="sign-cell').slice(1);
+  assert.equal(cells([]).length, 14, 'an empty sign is lit and blank while it loads');
+  const eight = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((id, index) => site(id, 1797000000 + index));
+  assert.equal(cells(eight).length, 14);
+  assert.equal(cells(eight).filter((cell) => cell.includes('data-sign-site')).length, 8);
+  assert.equal(cells(eight.concat(eight)).length, 28, 'more sites add another panel');
+  assert.deepEqual(cells([site('old', 1797000000), site('new', 1797000009)]).map((cell) => cell.startsWith(' is-new')), [false, false, false, true]);
+  assert.equal(cells([site('undated')]).some((cell) => cell.startsWith(' is-new')), false, 'an undated build is never called the newest');
+  const down = context.signMarkup([site('docs', 1797000000, { ready: false, helmReleaseReady: { status: 'False', reason: 'UpgradeFailed' } })]);
+  assert.match(down, /sign-cell is-out.*<b>docs<\/b><span class="sr-only"> not ready<\/span>/, 'the state is written, not only shown');
+  assert.doesNotMatch(down, /is-new/);
+});
+
+test('a ready card says nothing about its state; anything else is written out', () => {
   const { context } = harness();
   const failing = { id: 'docs', title: 'Docs', ready: false, kustomizationReady: { status: 'True' }, helmReleaseReady: { status: 'False', reason: 'UpgradeFailed' } };
   context.renderSiteDeployments({ items: [targets.items[0]] });
-  assert.match(context.siteDeployListEl.innerHTML, /lamp status/);
-  assert.doesNotMatch(context.siteDeployListEl.innerHTML, /deploy-note is-/);
+  assert.doesNotMatch(context.siteDeployListEl.innerHTML, /<p class="deploy-note">/);
   context.renderSiteDeployments({ items: [failing] });
-  assert.match(context.siteDeployListEl.innerHTML, /lamp warning.*not ready.*is-warning">Helm UpgradeFailed</s);
+  assert.match(context.siteDeployListEl.innerHTML, /not ready.*<p class="deploy-note">Helm UpgradeFailed</s);
   assert.doesNotMatch(context.siteDeployListEl.innerHTML, /Flux ready/);
+  assert.match(context.siteDeploySummaryEl.innerHTML, /^<span>0\/1 ready</);
   context.renderSiteDeployments({ items: [{ ...targets.items[0], errors: ['policy <missing>'] }] });
-  assert.match(context.siteDeployListEl.innerHTML, /lamp warning.*is-error">policy &lt;missing&gt;</s);
+  assert.match(context.siteDeployListEl.innerHTML, /<p class="deploy-note">policy &lt;missing&gt;</);
   assert.match(context.siteDeploySummaryEl.innerHTML, /1 error</);
-});
-
-test('marks belong to configured sites on one grid, and a site without one prints its initial', () => {
-  const { context } = harness();
-  const server = readFileSync(require.resolve('./server.js'), 'utf8');
-  const block = server.slice(server.indexOf('const SITE_DEPLOYMENTS = ['), server.indexOf('const SITE_DEPLOYMENT_BY_ID'));
-  const ids = [...block.matchAll(/^    id: "([^"]+)"/gm)].map((match) => match[1]);
-  const marks = vm.runInContext('SITE_MARKS', context);
-  assert.ok(ids.length && Object.keys(marks).length);
-  for (const [id, rows] of Object.entries(marks)) {
-    assert.ok(ids.includes(id), id + ' is not a configured site');
-    assert.equal(rows.length, 11, id);
-    for (const row of rows) assert.match(row, /^[#.]{11}$/, id);
-  }
-  assert.equal(context.siteMark({ id: 'zine', title: 'Zine' }), Feed.matrix('Z'));
 });
 
 test('quick requests never reveal the orb and clear their delayed callbacks', async () => {

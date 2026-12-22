@@ -19,6 +19,7 @@
       const siteDeployAllBtn = document.getElementById('siteDeployAllBtn');
       const siteDeployListEl = document.getElementById('siteDeployList');
       const siteDeployMsgEl = document.getElementById('siteDeployMsg');
+      const siteDeploySignEl = document.getElementById('siteDeploySign');
       const exposureMetaEl = document.getElementById('exposureMeta');
       const vpnSectionMetaEl = document.getElementById('vpnSectionMeta');
       const auditMetaEl = document.getElementById('auditMeta');
@@ -492,9 +493,7 @@
           if (page === 'jobs') return '<div class="job-card" aria-hidden="true">' +
             '<div class="job-head">' + skeletonLine(width / 2 + '%', '18px') + skeletonLine('64px') + '</div>' +
             '<div class="job-brief">' + skeletonLine('38%') + '</div>' + skeletonLine('120px') + '</div>';
-          return '<div class="deploy-row" aria-hidden="true"><div class="deploy-mark">' + skeletonLine('44px', '44px') + '</div>' +
-            '<div class="deploy-site">' + skeletonLine(width / 1.6 + '%', '24px') + '</div>' +
-            '<div class="deploy-build">' + skeletonLine('76px') + '</div><div class="deploy-action">' + skeletonLine('46px') + '</div></div>';
+          return '<div class="deploy-row" aria-hidden="true">' + skeletonLine(width + '%') + skeletonLine('44px') + '</div>';
         }).join('');
       }
 
@@ -1133,32 +1132,15 @@
         return text.length <= 26 ? text : text.slice(0, 25) + '…';
       }
 
-      // One drawing per site on an 11-square grid. A site without one prints its initial.
-      const SITE_MARKS = {
-        blog: ['........##.', '.......####', '......#.###', '.....#...#.', '....#...#..', '...#...#...', '..#...#....', '.##..#.....', '.####......', '...........', '###########'],
-        mmcal: ['..#.....#..', '###########', '###########', '#.........#', '#.#.#.#.#.#', '#.........#', '#.#.#.#.#.#', '#.........#', '#.#.#.....#', '#.........#', '###########'],
-        ericaknight: ['...#.......', '...###.....', '..######...', '.##.#####..', '.########..', '####.#####.', '###..#####.', '....######.', '...######..', '..########.', '.#########.'],
-        lofi: ['...#####...', '..#.....#..', '.#.......#.', '#.........#', '#.........#', '#.........#', '###.....###', '###.....###', '###.....###', '###.....###', '.#.......#.'],
-        itvp: ['.#########.', '#.........#', '#...###...#', '#..#...#..#', '#.....#...#', '#....#....#', '#.........#', '#....#....#', '.##.######.', '..#.#......', '..##.......'],
-        'rangoon-mapper': ['...#####...', '..#######..', '.###...###.', '.##.....##.', '.##.....##.', '.###...###.', '..#######..', '...#####...', '...#####...', '....###....', '.....#.....'],
-        retirement: ['.....#.....', '.#.......#.', '....###....', '...#####...', '#.#######.#', '..#######..', '..#######..', '...........', '###########', '...........', '..#######..'],
-        docs: ['.####.####.', '#....#....#', '#.##.#.##.#', '#....#....#', '#.##.#.##.#', '#....#....#', '#.##.#.##.#', '#....#....#', '#....#....#', '.####.####.', '.....#.....'],
-      };
+      const siteAddress = (item) => item.url ? item.url.replace(/^https?:\/\/|\/+$/g, '') : '';
 
-      function siteMark(item) {
-        const mark = SITE_MARKS[item.id];
-        return mark ? window.Feed.bitmap(mark) : window.Feed.matrix(String(item.title || item.id).slice(0, 1));
-      }
-
-      // One part of an address names the site: its path, else its subdomain, else
-      // the domain itself. That part is lit and the rest recedes.
-      function siteAddress(url) {
-        const { host, pathname } = new URL(url);
-        const path = pathname.replace(/^\/+|\/+$/g, '');
+      // One part of an address names the site: its path, else its subdomain,
+      // else the domain itself. That part goes on the sign.
+      function siteName(item) {
+        if (!item.url) return item.title || item.id;
+        const { host, pathname } = new URL(item.url);
         const labels = host.split('.');
-        const name = path || (labels.length > 2 ? labels.slice(0, -2).join('.') : host);
-        const lit = '<b>' + escapeHtml(name) + '</b>';
-        return path ? escapeHtml(host) + '<wbr>/' + lit : lit + escapeHtml(host.slice(name.length)).replace('.', '<wbr>.');
+        return pathname.replace(/^\/+|\/+$/g, '') || (labels.length > 2 ? labels.slice(0, -2).join('.') : host);
       }
 
       // Promoted tags read <build time in epoch seconds>-<commit>.
@@ -1173,10 +1155,37 @@
         const current = imageBuild(item.currentTag);
         const waiting = siteIsWaiting(item) ? imageBuild(item.latestTag) : null;
         const detail = (current.builtAt ? 'Built ' + fmtDateTime(current.builtAt) + '\n' : '') + (item.currentTag || 'No image') + (waiting ? '\nNext ' + item.latestTag : '');
-        return '<div class="deploy-build" title="' + attrText(detail) + '">' +
-          (current.builtAt ? '<span class="deploy-age">' + escapeHtml(fmtAgo(current.builtAt)) + '</span>' : '') +
-          '<span class="deploy-commit">' + escapeHtml(current.id) + (waiting ? '<span class="deploy-next"><span aria-hidden="true">→</span><span class="sr-only">, next</span> ' + escapeHtml(waiting.id) + '</span>' : '') + '</span>' +
-        '</div>';
+        return '<p class="deploy-build" title="' + attrText(detail) + '">' + escapeHtml(current.id) +
+          (waiting ? '<span class="deploy-next"> <span aria-hidden="true">→</span><span class="sr-only">, next</span> ' + escapeHtml(waiting.id) + '</span>'
+            : current.builtAt ? ' / ' + escapeHtml(fmtAgo(current.builtAt).replace(' ago', '')) : '') + '</p>';
+      }
+
+      // The sign hangs eight names over seven rows and leaves the other cells
+      // blank: [row, column, set to the right]. The newest build is in coral, and
+      // a site that is not ready has its light out.
+      const SIGN_SLOTS = [[0, 0], [1, 1], [2, 0], [2, 1, true], [4, 0], [4, 1], [5, 1, true], [6, 0]];
+      function signMarkup(items) {
+        const slot = (index) => {
+          const [row, column, right] = SIGN_SLOTS[index % SIGN_SLOTS.length];
+          return { cell: (row + 7 * Math.floor(index / SIGN_SLOTS.length)) * 2 + column, right };
+        };
+        const cells = new Array(items.length ? 2 * Math.ceil((slot(items.length - 1).cell + 1) / 2) : 14).fill('<span class="sign-cell"></span>');
+        const built = items.map((item) => Number(imageBuild(item.currentTag).builtAt) || 0);
+        const newest = built.indexOf(Math.max(1, ...built));
+        items.forEach((item, index) => {
+          const { cell, right } = slot(index);
+          const classes = 'sign-cell' + (right ? ' is-right' : '') + (siteIssues(item) ? ' is-out' : index === newest ? ' is-new' : '');
+          const name = '<b>' + escapeHtml(siteName(item)) + '</b>' + (siteIssues(item) ? '<span class="sr-only"> not ready</span>' : '');
+          cells[cell] = item.url
+            ? '<a class="' + classes + '" data-sign-site="' + attrText(item.id) + '" href="' + attrText(item.url) + '" target="_blank" rel="noreferrer" title="' + attrText(siteAddress(item)) + '">' + name + '</a>'
+            : '<span class="' + classes + '" data-sign-site="' + attrText(item.id) + '">' + name + '</span>';
+        });
+        return cells.join('');
+      }
+
+      function renderSign(items) {
+        siteDeploySignEl.style.setProperty('--longest', Math.max(10, ...items.map((item) => siteName(item).length)));
+        paintLinks(siteDeploySignEl, signMarkup(items));
       }
 
       function siteIsWaiting(item) {
@@ -1216,6 +1225,9 @@
           progress.textContent = operation ? operation.label : '';
           progress.classList.toggle('is-error', Boolean(operation && operation.error));
         });
+        siteDeploySignEl.querySelectorAll('[data-sign-site]').forEach((cell) => {
+          cell.classList.toggle('is-deploying', Boolean(allPending || siteDeployOperations.get(cell.dataset.signSite)?.pending));
+        });
       }
 
       function beginSiteDeployment(siteId) {
@@ -1253,34 +1265,28 @@
         const readyCount = items.filter((item) => item && item.ready).length;
         const errorCount = items.filter((item) => item && item.errors && item.errors.length).length;
         const waitingCount = items.filter((item) => item && siteIsWaiting(item)).length;
-        const count = readyCount + '/' + items.length;
         siteDeploySummaryEl.title = 'Checked ' + fmtTime(data.checkedAt);
-        siteDeploySummaryEl.innerHTML = window.Feed.matrix(count) + '<span class="deploy-tally"><span><span class="sr-only">' + count + ' </span>ready</span>' +
+        siteDeploySummaryEl.innerHTML = '<span>' + (readyCount < items.length ? readyCount + '/' : '') + items.length + ' ready</span>' +
           (waitingCount ? '<span class="deploy-next">' + waitingCount + ' waiting</span>' : '') +
-          (errorCount ? '<span class="is-error">' + errorCount + (errorCount === 1 ? ' error' : ' errors') + '</span>' : '') + '</span>';
+          (errorCount ? '<span class="is-error">' + errorCount + (errorCount === 1 ? ' error' : ' errors') + '</span>' : '');
+        renderSign(items);
 
         if (!items.length) {
           siteDeployListEl.innerHTML = '<div class="empty-state">No sites.</div>';
           syncSiteDeploymentActivity();
           return;
         }
-        // The address is the row's headline and its link, so where a site lives is never behind a generic label.
+        // The sign links to each site; its card says what is running and deploys it.
         siteDeployListEl.innerHTML = items.map((item, index) => {
           const name = item.title || item.id;
           const issues = siteIssues(item);
           return (
             '<article class="deploy-row' + (siteIsWaiting(item) ? ' is-waiting' : '') + '" data-site-id="' + attrText(item.id) + '" style="--i:' + index + '">' +
-              '<div class="deploy-mark">' + siteMark(item) + '<span class="lamp ' + (issues ? 'warning' : 'status') + '"></span></div>' +
-              '<h3 class="sr-only">' + escapeHtml(name) + (item.ready ? ' ready' : ' not ready') + '</h3>' +
-              '<div class="deploy-site">' +
-                (item.url
-                  ? '<a class="deploy-link" href="' + attrText(item.url) + '" target="_blank" rel="noreferrer"><span>' + siteAddress(item.url) + '</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg></a>'
-                  : '<span class="deploy-link"><b>' + escapeHtml(name.toLowerCase()) + '</b></span>') +
-                (issues ? '<p class="deploy-note ' + (item.errors && item.errors.length ? 'is-error' : 'is-warning') + '">' + escapeHtml(issues) + '</p>' : '') +
-                '<p class="deploy-note deploy-progress" role="status" aria-live="polite"></p>' +
-              '</div>' +
+              '<h3 class="deploy-site">' + escapeHtml(siteAddress(item) || name).replace('/', '/<wbr>') + '<span class="sr-only">' + (item.ready ? ' ready' : ' not ready') + '</span></h3>' +
+              (issues ? '<p class="deploy-note">' + escapeHtml(issues) + '</p>' : '') +
+              '<p class="deploy-note deploy-progress" role="status" aria-live="polite"></p>' +
               buildMarkup(item) +
-              '<div class="deploy-action"><button type="button" data-site-deploy-run="' + attrText(item.id) + '" aria-label="Deploy ' + attrText(name) + '">Deploy</button></div>' +
+              '<button type="button" data-site-deploy-run="' + attrText(item.id) + '" aria-label="Deploy ' + attrText(name) + '">Deploy</button>' +
             '</article>'
           );
         }).join('');
@@ -1304,10 +1310,8 @@
         } catch (err) {
           siteDeploySummaryEl.textContent = 'Unavailable';
           // Keep existing controls and any in-flight operation visible on a failed refresh.
-          if (!dashboardState.siteDeployments) {
-            siteDeployListEl.innerHTML = '<div class="empty-state">' + escapeHtml(err.message) + '</div>';
-          }
-          if (!hasPendingOperation()) setSiteDeployMsg('Refresh failed · ' + err.message, true);
+          if (!dashboardState.siteDeployments) siteDeployListEl.innerHTML = '';
+          if (!hasPendingOperation()) setSiteDeployMsg(err.message, true);
         } finally {
           if (force) setBtnLoading(siteDeployRefreshBtn, false);
         }
@@ -3367,11 +3371,15 @@
       document.querySelectorAll('.search-shell input').forEach(fx.clearable);
       fx.spotlight('.tile');
       fx.glide(navTabs, navTabs.querySelector('.nav-indicator'), '[aria-current="page"]', 'x');
-      // Where the names run wider than the screen, the current one comes to the middle.
-      new MutationObserver(() => {
+      // Where the names run wider than the screen, the current one comes to the
+      // middle: on a page change, a fold or turn of the device, and a late font.
+      function centreCurrentTab() {
         const tab = navTabs.querySelector('[aria-current="page"]');
         if (tab && navTabs.scrollWidth > navTabs.clientWidth) navTabs.scrollTo({ left: tab.offsetLeft - (navTabs.clientWidth - tab.offsetWidth) / 2, behavior: document.documentElement.classList.contains('is-opening') ? 'auto' : 'smooth' });
-      }).observe(navTabs, { subtree: true, attributes: true, attributeFilter: ['aria-current'] });
+      }
+      new MutationObserver(centreCurrentTab).observe(navTabs, { subtree: true, attributes: true, attributeFilter: ['aria-current'] });
+      new ResizeObserver(centreCurrentTab).observe(navTabs);
+      document.fonts?.ready.then(centreCurrentTab);
       document.querySelectorAll('.view-switch').forEach((group) => {
         const thumb = group.querySelector('.glide-thumb');
         if (thumb) fx.glide(group, thumb, '[aria-selected="true"], [aria-pressed="true"]', 'x');
@@ -3502,6 +3510,7 @@
 
       renderPulseStrip();
       renderVitals();
+      renderSign([]);
       applyThemeMode(storedThemeMode());
       setActivePage(window.location.hash || '#overview', { replace: true });
       loadDashboard();

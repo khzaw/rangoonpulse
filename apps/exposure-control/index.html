@@ -33,6 +33,8 @@
       href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
+    <!-- Kosugi is a Japanese face: only the characters the sign uses are fetched. -->
+    <link href="https://fonts.googleapis.com/css2?family=Kosugi&text=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789%20.%2C%3A%2F-_()%E2%80%A6%C2%B7%E2%86%92&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/assets/styles.css" />
     <link rel="stylesheet" href="/assets/looks.css" />
   </head>
@@ -283,17 +285,20 @@
         </details>
       </section>
 
-      <section id="deploy" class="section" data-page-section hidden>
-        <div class="page-head">
-          <h1 class="page-title">Deployments</h1>
-          <div class="page-actions">
-            <div id="siteDeploySummary" class="page-meta deploy-summary"></div>
-            <button id="siteDeployRefreshBtn" class="icon-btn" type="button" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh"/></svg></button>
-            <button id="siteDeployAllBtn" class="primary" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-launch"/></svg><span>Deploy all</span></button>
+      <section id="deploy" class="section look" data-page-section hidden>
+        <h1 class="page-title">Deployments</h1>
+        <div class="dp-canopy">
+          <div class="dp-bar">
+            <div id="siteDeploySummary" class="dp-summary"></div>
+            <div id="siteDeployMsg" class="status-line" role="status" aria-live="polite"></div>
+            <button id="siteDeployRefreshBtn" type="button">Refresh</button>
+            <button id="siteDeployAllBtn" type="button">Deploy all</button>
           </div>
+          <div class="dp-metal" aria-hidden="true"></div>
         </div>
-        <div id="siteDeployMsg" class="status-line" role="status" aria-live="polite"></div>
-        <div id="siteDeployList" class="deploy-list"></div>
+        <div class="dp-hall"><div id="siteDeploySign" class="sign"></div></div>
+        <div class="dp-ledge" aria-hidden="true"></div>
+        <div class="dp-wall"><div id="siteDeployList" class="deploy-list"></div></div>
       </section>
 
       <section id="updates" class="section" data-page-section hidden>
