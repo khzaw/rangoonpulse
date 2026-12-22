@@ -16,7 +16,6 @@
       const siteDeployMsgEl = document.getElementById('siteDeployMsg');
       const siteDeploySignEl = document.getElementById('siteDeploySign');
       const exposureMetaEl = document.getElementById('exposureMeta');
-      const vpnSectionMetaEl = document.getElementById('vpnSectionMeta');
       const auditMetaEl = document.getElementById('auditMeta');
       const rowsEl = document.getElementById('rows');
       const agentAccessEl = document.getElementById('agentAccess');
@@ -29,7 +28,8 @@
       const renovateStripEl = document.getElementById('renovateStrip');
       const vpnMetaEl = document.getElementById('vpnMeta');
       const transmissionPanelEl = document.getElementById('transmissionPanel');
-      const auditPanelEl = document.getElementById('auditPanel');
+      const auditEl = document.getElementById('auditDisclosure');
+      const accessFootEl = document.getElementById('accessFoot');
       const updatesMetaEl = document.getElementById('updatesMeta');
       const refreshAllBtn = document.getElementById('refreshAllBtn');
       const emergencyBtn = document.getElementById('emergencyBtn');
@@ -228,7 +228,7 @@
           }
         });
         fx.tint();
-        if (requestedPage === 'audit') document.getElementById('auditDisclosure').open = true;
+        if (requestedPage === 'audit') auditEl.open = true;
         if (options?.focus) {
           const heading = document.getElementById(nextPage).querySelector('h1');
           heading?.setAttribute('tabindex', '-1');
@@ -240,10 +240,12 @@
         } else if (window.location.hash !== nextHash) {
           history.pushState(null, '', nextHash);
         }
-        if (requestedPage === 'transmission' && nextPage === 'exposure' && transmissionPanelEl) {
-          transmissionPanelEl.scrollIntoView({ block: 'start', behavior: 'auto' });
-        } else if (requestedPage === 'audit' && nextPage === 'exposure' && auditPanelEl) {
-          auditPanelEl.scrollIntoView({ block: 'start', behavior: 'auto' });
+        // Two older addresses, both for the line under the names.
+        if (requestedPage === 'audit' || requestedPage === 'transmission') {
+          const land = () => accessFootEl.scrollIntoView({ block: 'start', behavior: 'auto' });
+          land();
+          // Once loaded, the browser goes to the address, which by now is the page's own.
+          if (document.readyState !== 'complete') window.addEventListener('load', () => setTimeout(land), { once: true });
         } else {
           window.scrollTo({ top: 0, behavior: 'auto' });
         }
@@ -350,12 +352,18 @@
 
       function tickExpiryCountdowns() {
         const expired = new Set();
-        rowsEl.querySelectorAll('.access-row[data-state="public"]').forEach((row) => lightShare(row, serviceById(row.dataset.serviceId)));
-        document.querySelectorAll('#rows .expiry[data-expires-at], #agentAccess .expiry[data-expires-at]').forEach((node) => {
-          const state = updateExpiryNode(node);
-          const owner = node.closest('[data-service-id], [data-agent-id]');
-          if (node.dataset.enabled === '1' && state === 'expired' && owner) expired.add(owner.dataset.serviceId || owner.dataset.agentId);
-        });
+        let reset = false;
+        for (const svc of dashboardState.services || []) {
+          if (!svc.enabled || !svc.expiresAt) continue;
+          if (fmtExpiry(svc.expiresAt, true).state === 'expired') expired.add(svc.id);
+          const row = shareRow(svc.id);
+          if (!row) continue;
+          const shown = row.querySelector('.wl-time').textContent;
+          paintTerms(row, svc);
+          reset ||= row.querySelector('.wl-time').textContent !== shown;
+        }
+        if (reset) layWall();
+        agentAccessEl.querySelectorAll('.expiry[data-expires-at]').forEach(updateExpiryNode);
         if (expired.size && mutationInFlight === 0 && !pendingExpiryRefresh) {
           pendingExpiryRefresh = true;
           setTimeout(async () => {
@@ -471,13 +479,6 @@
           if (page === 'jobs') return '<div class="job-card" aria-hidden="true">' + skeletonLine(width / 2 + '%', '18px') + skeletonLine('24%') + '</div>';
           return '<div class="deploy-row" aria-hidden="true">' + skeletonLine(width + '%') + skeletonLine('44px') + '</div>';
         }).join('');
-      }
-
-      // The wall is hung before the services are known; each opening is then
-      // given to a service in place.
-      function skeletonShareRows(count) {
-        return Array.from({ length: count }, (_, index) => '<li class="access-row" data-spare aria-hidden="true"><div class="access-line" data-light="off" style="--i:' + index + '">' +
-          '<button class="ap-opening access-toggle" type="button" disabled></button></div></li>').join('');
       }
 
       function skeletonTableRows(cols, count) {
@@ -972,6 +973,7 @@
         enter(overviewDigestEl);
         renderNavBadges({ shares: activeExposures, updates: updateCount, tone });
         exposureMetaEl.textContent = activeExposures ? activeExposures + ' public' : 'All private';
+        emergencyBtn.hidden = !activeExposures;
       }
 
       const CLOCK_ZONE = 'Asia/Singapore';
@@ -1445,21 +1447,16 @@
         travelDrawn ||= Boolean(travel);
       }
 
-      // Direct leaves through the home connection, so its light is warm like an
-      // open share; the VPN is blue. A route still rolling out is only half lit.
+      // The word that is lit is the route asked for; until it is the one in use,
+      // the note says so.
       function renderTransmissionVpn(status) {
         transmissionVpnState = status || null;
-        const names = { direct: 'Direct', vpn: 'VPN' };
         const desired = status ? status.desiredMode || 'direct' : '';
-        const effective = status ? status.effectiveMode || 'pending' : '';
-        const steady = desired === effective && !status?.rolloutPending;
+        const steady = status && desired === (status.effectiveMode || 'pending') && !status.rolloutPending;
         vpnSwitch.disabled = !status || mutationInFlight > 0;
         vpnSwitch.setAttribute('aria-checked', String(desired === 'vpn'));
-        transmissionPanelEl.dataset.light = !status ? 'off' : steady ? 'on' : 'draft';
-        transmissionPanelEl.dataset.who = desired === 'vpn' ? 'login' : 'anyone';
         transmissionPanelEl.title = status ? (status.provider || 'custom') + ', ' + (status.vpnType || 'wireguard') : '';
-        fx.swapText(vpnSectionMetaEl, !status ? 'Unavailable' : names[effective] || 'Pending');
-        vpnMetaEl.textContent = !status ? '' : !steady ? 'Switching to ' + (names[desired] || desired) : status.placeholderConfig ? 'VPN not configured' : '';
+        fx.swapText(vpnMetaEl, !status ? 'Unavailable' : !steady ? 'Switching' : status.placeholderConfig ? 'VPN not configured' : '');
         if (status && dashboardState.travel && dashboardState.travel.transmission) {
           dashboardState.travel.transmission = { ...dashboardState.travel.transmission, ...status };
           renderTravel(dashboardState.travel);
@@ -1489,10 +1486,8 @@
         return Boolean(service) && service.kind === 'agent';
       }
 
+      // One step of the ruler each, in the order `reach` in looks.js reads them.
       const SHARE_HOURS = [0.25, 0.5, 1, 2, 6, 12, 24, null];
-      // A live share gains time in these steps, or takes them as a fresh
-      // expiry when it has none.
-      const EXTEND_HOURS = [0.25, 1, 6, 24];
       const ACCESS_CHOICES = [['none', 'Anyone with link'], ['cloudflare-access', 'Cloudflare login']];
       // The share being set up, kept across re-renders: { id, hours, authMode }.
       let shareDraft = null;
@@ -1626,81 +1621,30 @@
         });
       }
 
-      // Edits a live share in place: more time, a fresh expiry, or new access.
-      // The server refuses a share that has closed meanwhile.
+      // Edits a live share in place: a fresh expiry or new access. The server
+      // refuses a share that has closed meanwhile.
       async function editShare(id, change, btn) {
         const svc = serviceById(id);
         if (!svc || !svc.enabled || mutationInFlight > 0) return null;
         const label = svc.name || svc.id;
-        const accessOnly = change.authMode !== undefined && change.hours === undefined && change.extendHours === undefined;
-        const busy = change.extendHours ? 'Extending ' + label + '…'
-          : accessOnly ? 'Changing access to ' + label + '…' : 'Changing expiry of ' + label + '…';
+        const accessOnly = change.authMode !== undefined;
         const result = await runExposure({
           btn,
-          busy: { text: busy, detail: svc.publicHost },
+          busy: { text: (accessOnly ? 'Changing access to ' : 'Changing expiry of ') + label + '…', detail: svc.publicHost },
           request: () => exposureClient.update(id, change),
           done: ({ service }) => {
             const next = service || svc;
-            const text = change.extendHours ? label + ' extended'
-              : accessOnly ? (next.authMode === 'cloudflare-access' ? label + ' needs a login' : label + ' is open to anyone')
-                : next.expiresAt ? label + ' expiry changed' : label + ' has no expiry';
+            const text = accessOnly ? (next.authMode === 'cloudflare-access' ? label + ' needs a login' : label + ' is open to anyone')
+              : next.expiresAt ? label + ' expiry changed' : label + ' has no expiry';
             const undo = accessOnly ? { authMode: svc.authMode === 'cloudflare-access' ? 'cloudflare-access' : 'none' } : remainingTerms(svc);
             return { text, detail: shareTerms(next), action: undo ? { label: 'Undo', run: () => editShare(id, undo) } : undefined };
           },
           fail: 'Couldn\'t change ' + label,
         });
         // A refused edit leaves the page on the last known state.
-        if (!result && openShareId === id) {
-          const row = shareRow(id);
-          const current = serviceById(id);
-          if (row && current) renderSharePanel(row, current);
-        }
+        const row = shareRow(id);
+        if (!result && row) dressStrip(row, serviceById(id));
         return result;
-      }
-
-      // One segmented choice; the shared glide thumb follows the pressed option.
-      function segmented(label, options, current, onPick, key) {
-        const group = document.createElement('div');
-        group.className = 'access-switch';
-        group.setAttribute('role', 'group');
-        group.setAttribute('aria-label', label);
-        const thumb = document.createElement('span');
-        thumb.className = 'glide-thumb';
-        thumb.setAttribute('aria-hidden', 'true');
-        group.appendChild(thumb);
-        options.forEach(([value, text]) => {
-          const option = document.createElement('button');
-          option.type = 'button';
-          option.textContent = text;
-          option.dataset.value = String(value);
-          option.dataset.focusKey = key + ':' + String(value);
-          option.setAttribute('aria-pressed', String(value === current));
-          option.onclick = () => {
-            // WebKit doesn't focus tapped buttons. Keep Escape and Tab in this editor.
-            option.focus({ preventScroll: true });
-            if (option.getAttribute('aria-pressed') === 'true') return;
-            group.querySelectorAll('button').forEach((item) => item.setAttribute('aria-pressed', String(item === option)));
-            onPick(value);
-          };
-          group.appendChild(option);
-        });
-        window.Fx.glide(group, thumb, '[aria-pressed="true"]', 'x');
-        return group;
-      }
-
-      function panelField(...content) {
-        const field = document.createElement('div');
-        field.className = 'access-field';
-        field.append(...content);
-        return field;
-      }
-
-      // "Expires", and the hour when there is one. The opening counts down.
-      function expiryLabel(value) {
-        const label = document.createElement('span');
-        label.className = 'access-label';
-        label.innerHTML = 'Expires' + (value ? ' <strong>' + escapeHtml(value) + '</strong>' : '');
-        return label;
       }
 
       function panelButton(text, className, onClick, focusKey) {
@@ -1713,16 +1657,27 @@
         return button;
       }
 
-      function panelActions(...buttons) {
-        const actions = document.createElement('div');
-        actions.className = 'access-panel-actions';
-        actions.append(...buttons);
-        return actions;
+      // One choice out of a few, as plain buttons.
+      function choices(className, label, options, current, onPick, key) {
+        const group = document.createElement('div');
+        group.className = className;
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-label', label);
+        options.forEach(([value, text]) => {
+          const option = panelButton(text, '', () => {
+            // WebKit doesn't focus tapped buttons. Keep Escape and Tab in this strip.
+            option.focus({ preventScroll: true });
+            if (option.getAttribute('aria-pressed') === 'true') return;
+            group.querySelectorAll('button').forEach((item) => item.setAttribute('aria-pressed', String(item === option)));
+            onPick(value);
+          }, key + ':' + value);
+          option.setAttribute('aria-pressed', String(value === current));
+          group.appendChild(option);
+        });
+        return group;
       }
 
-      // A private service: pick how long and for whom, then one button that
-      // says exactly what it will do.
-      function composeBody(svc) {
+      function draftFor(svc) {
         if (!shareDraft || shareDraft.id !== svc.id) {
           const defaultHours = Number(svc.defaultExpiryHours || 1);
           shareDraft = {
@@ -1731,11 +1686,55 @@
             authMode: svc.authMode === 'cloudflare-access' ? 'cloudflare-access' : 'none',
           };
         }
-        const draft = shareDraft;
+        return shareDraft;
+      }
+
+      // Time left in as few characters as say it; the strip has the hour it ends.
+      function shortLeft(expiresAt) {
+        const seconds = Math.max(0, Math.ceil((Date.parse(expiresAt) - Date.now()) / 1000));
+        const minutes = Math.ceil(seconds / 60);
+        return seconds < 60 ? seconds + 's' : minutes < 60 ? minutes + 'm' : Math.round(minutes / 60) + 'h';
+      }
+
+      // What a strip says: who may open the share, until when, and the time left.
+      // One that is still being set up says what it would be.
+      function stripTerms(svc) {
+        const draft = svc.enabled ? null : draftFor(svc);
+        const { authMode, hours } = draft || svc;
+        const left = draft ? hours : svc.expiresAt ? (Date.parse(svc.expiresAt) - Date.now()) / 3600000 : null;
+        return {
+          who: accessLabel(authMode),
+          says: draft ? 'Private' : authMode === 'cloudflare-access' ? 'Login' : 'Anyone',
+          until: !draft && svc.expiresAt ? 'Until ' + fmtUntil(svc.expiresAt) : '',
+          time: left === null ? '' : draft ? fmtShareHours(hours) : shortLeft(svc.expiresAt),
+          till: (window.Looks.reach(left) * 100).toFixed(2) + '%',
+        };
+      }
+
+      // Both copies of a strip, the plain one and the lit one over it, say the same.
+      function paintTerms(row, svc) {
+        const terms = stripTerms(svc);
+        const say = (selector, text) => row.querySelectorAll(selector).forEach((node) => { if (node.textContent !== text) node.textContent = text; });
+        row.dataset.who = terms.who;
+        say('.wl-who', terms.says);
+        say('.wl-until', terms.until);
+        row.querySelectorAll('.wl-time').forEach((node) => {
+          if (node.textContent.length === terms.time.length) { node.textContent = terms.time; return; }
+          // A longer or shorter time comes up anew once the name has made room.
+          const next = node.cloneNode();
+          next.textContent = terms.time;
+          if (node.textContent) next.style.setProperty('--late', '110ms');
+          node.replaceWith(next);
+        });
+        row.style.setProperty('--till', terms.till);
+      }
+
+      // A private service: pick how long and for whom, then one button that says
+      // exactly what it will do.
+      function composeParts(row, svc) {
+        const draft = draftFor(svc);
         const label = svc.name || svc.id;
-        const body = document.createElement('div');
-        body.className = 'access-panel-body';
-        const go = panelButton('', 'access-go', (button) => runExposure({
+        const go = panelButton('', 'wl-go', (button) => runExposure({
           btn: button,
           busy: { text: 'Opening ' + label + '…', detail: svc.publicHost },
           request: () => exposureClient.enable(svc.id, { hours: draft.hours, authMode: draft.authMode }),
@@ -1745,92 +1744,116 @@
           },
           fail: 'Couldn\'t open ' + label,
         }), 'go');
-        const name = () => fx.swapText(go, draft.hours === null ? 'Share until stopped' : 'Share for ' + fmtShareHours(draft.hours));
-        name();
-        const preview = () => { const row = shareRow(svc.id); if (row) lightShare(row, svc); };
-        const expiry = segmented('Expires', SHARE_HOURS.map((hours) => [hours, fmtShareHours(hours)]), draft.hours, (hours) => {
-          draft.hours = hours;
-          name();
-          preview();
-        }, 'hours');
-        expiry.querySelector('[aria-pressed="true"]').dataset.autofocus = '';
-        const access = segmented('Access', ACCESS_CHOICES, draft.authMode, (mode) => { draft.authMode = mode; preview(); }, 'access');
-        body.append(
-          panelField(expiryLabel(), expiry),
-          panelField(access),
-          panelActions(panelButton('Cancel', '', () => closeSharePanel({ focus: true })), go),
-        );
-        preview();
-        return body;
+        const show = () => {
+          fx.swapText(go, draft.hours === null ? 'Share until stopped' : 'Share for ' + fmtShareHours(draft.hours));
+          paintTerms(row, svc);
+        };
+        const pick = (change) => { Object.assign(draft, change); show(); layWall(); };
+        return {
+          actions: [panelButton('Cancel', '', () => closeSharePanel({ focus: true }), 'close')],
+          hours: draft.hours,
+          pickHours: (hours) => pick({ hours }),
+          authMode: draft.authMode,
+          pickAccess: (authMode) => pick({ authMode }),
+          last: go,
+          show,
+        };
       }
 
-      // A live share: its link, more time, who can open it, and a way out.
-      function manageBody(svc) {
+      // A live share: the same ruler gives it a fresh expiry, and its link is at hand.
+      function manageParts(row, svc) {
         const id = svc.id;
-        const body = document.createElement('div');
-        body.className = 'access-panel-body';
-
+        const open = openShareId === id;
         const link = document.createElement('a');
-        link.className = 'access-url';
+        link.className = 'wl-link';
         link.href = String(svc.publicUrl || '#');
         link.target = '_blank';
         link.rel = 'noreferrer';
+        link.dataset.focusKey = 'link';
         link.innerHTML = escapeHtml(svc.publicHost || '') + '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg>';
-        const copy = panelButton('Copy', '', () => copyShareLink(serviceById(id) || svc), 'copy');
-        copy.setAttribute('aria-label', 'Copy link');
-        copy.dataset.autofocus = '';
-
-        const timed = Boolean(svc.expiresAt);
-        const chips = document.createElement('div');
-        chips.className = 'access-steps';
-        chips.setAttribute('role', 'group');
-        chips.setAttribute('aria-label', timed ? 'Extend' : 'Expire in');
-        EXTEND_HOURS.forEach((hours) => {
-          const text = timed ? '+' + fmtShareHours(hours) : fmtShareHours(hours);
-          const chip = panelButton(text, '', (button) => editShare(id, timed ? { extendHours: hours } : { hours }, button), 'time:' + hours);
-          chip.setAttribute('aria-label', (timed ? 'Extend by ' : 'Expire in ') + fmtShareHours(hours));
-          chips.appendChild(chip);
-        });
-        if (timed) chips.append(panelButton('never', '', (button) => editShare(id, { hours: null }, button), 'time:never'));
-
-        const access = segmented('Access', ACCESS_CHOICES, svc.authMode === 'cloudflare-access' ? 'cloudflare-access' : 'none',
-          (mode) => editShare(id, { authMode: mode }), 'access');
-
-        body.append(
-          panelField(link, copy),
-          panelField(expiryLabel(timed ? fmtUntil(svc.expiresAt) : 'never'), chips),
-          panelField(access),
-          panelActions(
-            panelButton('Close', '', () => closeSharePanel({ focus: true })),
-            panelButton('Stop sharing', 'access-go', (button) => stopShare(id, button), 'stop'),
-          ),
-        );
-        return body;
+        const edit = panelButton(open ? 'Done' : 'Edit', '', () => toggleSharePanel(id), 'edit');
+        edit.setAttribute('aria-hidden', 'true'); // the name is the same button
+        edit.tabIndex = -1;
+        const copy = panelButton('Copy link', '', () => copyShareLink(serviceById(id) || svc), 'copy');
+        const stop = panelButton('Stop', '', (button) => stopShare(id, button), 'stop');
+        stop.setAttribute('aria-label', 'Stop sharing ' + (svc.name || id));
+        return {
+          actions: [edit, copy, stop],
+          hours: svc.expiresAt ? undefined : null,
+          pickHours: (hours) => editShare(id, { hours }),
+          authMode: svc.authMode === 'cloudflare-access' ? 'cloudflare-access' : 'none',
+          pickAccess: (authMode) => editShare(id, { authMode }),
+          last: link,
+        };
       }
 
-      function sharePanelOf(row) {
-        return row.querySelector('.access-panel:not(.is-closing)');
-      }
-
-      // Repaints an open panel for the share's current state. When a share
-      // goes public from its panel, the panel turns into its editor in place.
-      function renderSharePanel(row, svc, options) {
-        const panel = sharePanelOf(row);
-        if (!panel) return;
-        const live = Boolean(svc.enabled);
-        panel.setAttribute('aria-label', (live ? 'Edit ' : 'Share ') + (svc.name || svc.id));
-        // A pressed button is disabled while its request runs, which drops
-        // focus to the page; the panel remembers it and puts it back.
+      // A pressed button is disabled while its request runs, and a repainted strip has
+      // new buttons. Both drop focus to the page, so the last control is remembered.
+      let lastFocus = {};
+      document.addEventListener('focusin', ({ target }) => { lastFocus = { row: target.closest('.access-row'), key: target.dataset.focusKey }; });
+      function holdsFocus(row) {
         const active = document.activeElement;
-        const lost = !active || active === document.body;
-        const focusKey = active && panel.contains(active) ? active.dataset.focusKey : lost ? panel.dataset.focusKey : null;
-        const morph = Boolean(options && options.morph);
-        const restoreFocus = lost || panel.contains(active);
-        const body = live ? manageBody(svc) : composeBody(svc);
-        panel.replaceChildren(body);
-        const target = (!morph && focusKey && body.querySelector('[data-focus-key="' + focusKey + '"]')) ||
-          (morph && restoreFocus ? body.querySelector('[data-autofocus]') : null);
-        if (target) target.focus({ preventScroll: true });
+        return lastFocus.row === row && (!active || active === document.body || row.contains(active));
+      }
+
+      // A public name has a strip of its own, and so has one whose terms are being
+      // set: who may open it above the name, the ruler and the choices below. Over
+      // it lies a lit copy, cut off where the time runs out.
+      function dressStrip(row, svc) {
+        const live = Boolean(svc.enabled);
+        const open = openShareId === svc.id;
+        const morph = row.classList.contains('is-draft') && row.classList.contains('is-strip') && live;
+        row.classList.remove('is-shutting');
+        row.classList.toggle('is-draft', !live);
+        row.classList.toggle('is-open', open);
+        if (!row.classList.contains('is-strip')) {
+          row.querySelectorAll('.wl-part').forEach((part) => part.remove());
+          row.insertAdjacentHTML('beforeend', '<div class="wl-part wl-head"></div><div class="wl-part wl-below" id="access-panel-' + escapeHtml(svc.id) + '" role="region"></div><div class="wl-part wl-lit" aria-hidden="true" inert></div>');
+          row.classList.add('is-strip');
+        }
+        const focused = holdsFocus(row);
+        const [head, below, lit] = row.querySelectorAll('.wl-part');
+        const parts = live ? manageParts(row, svc) : composeParts(row, svc);
+        const says = document.createElement('p');
+        says.innerHTML = '<b class="wl-who"></b><span class="wl-until"></span>';
+        const actions = document.createElement('div');
+        actions.append(...parts.actions);
+        head.replaceChildren(says, actions);
+        below.hidden = !open;
+        below.setAttribute('aria-label', (live ? 'Edit ' : 'Share ') + (svc.name || svc.id));
+        if (open) {
+          const choice = document.createElement('div');
+          choice.className = 'wl-choice';
+          choice.append(choices('wl-access', 'Access', ACCESS_CHOICES, parts.authMode, parts.pickAccess, 'access'), parts.last);
+          below.replaceChildren(choices('wl-ruler', live ? 'Expire in' : 'Expires', SHARE_HOURS.map((hours) => [hours, fmtShareHours(hours)]), parts.hours, parts.pickHours, 'hours'), choice);
+        }
+        lit.replaceChildren(...[...row.querySelectorAll(':scope > .wl-word'), head, below].map((node) => {
+          const copy = node.cloneNode(true);
+          copy.removeAttribute('id');
+          copy.classList.remove('wl-part');
+          copy.querySelector('.wl-choice')?.remove();
+          return copy;
+        }));
+        if (parts.show) parts.show(); else paintTerms(row, svc);
+        const target = focused && (morph ? 'copy' : lastFocus.key);
+        if (target) row.querySelector(':scope > .wl-part [data-focus-key="' + target + '"]')?.focus({ preventScroll: true });
+      }
+
+      // Back into the wall. The strip covers its line until the wall has closed.
+      function undressStrip(row) {
+        if (!row.classList.contains('is-strip')) return;
+        const toggle = row.querySelector('.access-toggle');
+        toggle.setAttribute('aria-expanded', 'false');
+        if (holdsFocus(row)) toggle.focus({ preventScroll: true });
+        row.classList.remove('is-strip', 'is-open');
+        row.classList.add('is-shutting');
+        row.querySelectorAll('.wl-part').forEach((part) => { part.inert = true; part.removeAttribute('id'); });
+        settled(row).then(() => {
+          if (!row.classList.contains('is-shutting')) return;
+          row.classList.remove('is-shutting', 'is-draft');
+          row.querySelectorAll('.wl-part').forEach((part) => part.remove());
+          row.querySelector('.wl-time').textContent = '';
+        });
       }
 
       function closeSharePanel(options) {
@@ -1839,56 +1862,37 @@
         if (!id) return;
         if (shareDraft && shareDraft.id === id) shareDraft = null;
         const row = shareRow(id);
-        if (!row) return;
-        row.classList.remove('is-open');
+        const svc = serviceById(id);
+        if (!row || !svc) return;
         const toggle = row.querySelector('.access-toggle');
-        if (toggle) {
-          toggle.setAttribute('aria-expanded', 'false');
-          if (options && options.focus) toggle.focus({ preventScroll: true });
-        }
-        const panel = sharePanelOf(row);
-        if (panel) {
-          panel.classList.add('is-closing');
-          panel.inert = true;
-          panel.removeAttribute('id');
-          settled(panel).then(() => panel.remove());
-        }
-        lightShare(row, serviceById(id));
+        toggle.setAttribute('aria-expanded', 'false');
+        if (options && options.focus) toggle.focus({ preventScroll: true });
+        if (svc.enabled) dressStrip(row, svc); else undressStrip(row);
+        if (!options || !options.next) layWall();
       }
+
+      const scrollMotion = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 
       // Once a node's own animations have run. The timeout steps out of the frame
       // that ends them: Safari ignores a scroll asked for inside one.
       async function settled(node) {
-        await Promise.allSettled(node.getAnimations().map((animation) => animation.finished));
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        await Promise.allSettled(node.getAnimations({ subtree: true }).map((animation) => animation.finished));
         await new Promise((resolve) => setTimeout(resolve));
       }
 
-      // The panel opens across the wall under its own row of openings.
       function openSharePanel(id) {
         const svc = serviceById(id);
         const row = shareRow(id);
         if (!svc || !row) return;
-        if (openShareId) closeSharePanel();
+        if (openShareId) closeSharePanel({ next: true });
         openShareId = id;
-        row.classList.add('is-open');
         const toggle = row.querySelector('.access-toggle');
-        if (toggle) toggle.setAttribute('aria-expanded', 'true');
-        const panel = document.createElement('div');
-        panel.className = 'access-panel';
-        panel.id = 'access-panel-' + id;
-        panel.setAttribute('role', 'region');
-        panel.addEventListener('keydown', (event) => {
-          if (event.key !== 'Escape') return;
-          event.stopPropagation();
-          closeSharePanel({ focus: true });
-        });
-        panel.addEventListener('focusin', (event) => {
-          panel.dataset.focusKey = event.target.dataset.focusKey || '';
-        });
-        row.appendChild(panel);
-        renderSharePanel(row, svc);
-        panel.querySelector('[data-autofocus]')?.focus({ preventScroll: true });
-        settled(panel).then(() => { if (openShareId === id) panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+        toggle.setAttribute('aria-expanded', 'true');
+        toggle.focus({ preventScroll: true });
+        dressStrip(row, svc);
+        layWall();
+        settled(row).then(() => { if (openShareId === id) row.scrollIntoView({ block: 'nearest', behavior: scrollMotion() }); });
       }
 
       function toggleSharePanel(id) {
@@ -1896,77 +1900,40 @@
         else openSharePanel(id);
       }
 
-      // One light for each service. Its colour is who may open the share and its
-      // height the time left. A share being set up shows the light it would give,
-      // at low power.
-      function lightShare(row, svc) {
-        if (!svc) return;
-        const line = row.firstElementChild;
-        const draft = !svc.enabled && shareDraft && shareDraft.id === svc.id ? shareDraft : null;
-        const left = svc.expiresAt ? (Date.parse(svc.expiresAt) - Date.now()) / 3600000 : null;
-        const level = window.Looks.light(svc.enabled ? left : draft ? draft.hours : .25).toFixed(3);
-        line.dataset.light = svc.enabled ? 'on' : draft ? 'draft' : 'off';
-        line.dataset.who = accessLabel(draft ? draft.authMode : svc.authMode);
-        if (line.style.getPropertyValue('--level') !== level) line.style.setProperty('--level', level);
-      }
-
-      function buildShareRow(svc, spare, index) {
-        const row = spare || document.createElement('li');
-        if (!spare) {
-          row.className = 'access-row';
-          row.innerHTML = '<div class="access-line" style="--i:' + index + '"><button class="ap-opening access-toggle" type="button"></button></div>';
-        }
+      function buildShareRow(svc) {
+        const row = document.createElement('li');
+        row.className = 'access-row';
         row.dataset.serviceId = svc.id;
-        delete row.dataset.spare;
-        row.removeAttribute('aria-hidden');
-        const line = row.firstElementChild;
-        line.insertAdjacentHTML('beforeend', '<span class="access-name ap-name"></span><span class="sr-only" data-share-state></span>' +
-          '<span class="access-terms"><span class="access-who"></span> <span class="expiry" data-enabled="0"></span></span>');
-        const toggle = line.firstElementChild;
-        toggle.disabled = false;
+        row.innerHTML = '<span class="sr-only" data-share-state></span><button class="access-toggle" type="button"></button><span class="wl-word wl-name" aria-hidden="true"></span><span class="wl-word wl-time" aria-hidden="true"></span>';
+        const toggle = row.querySelector('.access-toggle');
         toggle.setAttribute('aria-expanded', String(openShareId === svc.id));
         toggle.setAttribute('aria-controls', 'access-panel-' + svc.id);
         toggle.onclick = () => toggleSharePanel(row.dataset.serviceId);
-        // The caption opens the panel too.
-        line.addEventListener('click', (event) => {
-          if (event.target.closest('a, button')) return;
-          if (String(window.getSelection ? window.getSelection() : '')) return;
-          toggleSharePanel(row.dataset.serviceId);
+        row.addEventListener('keydown', (event) => {
+          if (event.key !== 'Escape' || openShareId !== row.dataset.serviceId) return;
+          event.stopPropagation();
+          closeSharePanel({ focus: true });
         });
+        row.addEventListener('animationend', (event) => { if (event.animationName === 'wlOpen') row.classList.remove('is-rehung'); });
         return row;
       }
 
       // Rows are keyed by service and repainted in place, so a refresh never
-      // collapses an open panel, steals focus, or replays motion.
+      // folds a strip, steals focus or replays motion.
       function paintShareRow(row, svc) {
         const live = Boolean(svc.enabled);
         const key = [live, svc.name, svc.publicHost, svc.publicUrl, svc.authMode, svc.expiresAt, svc.openedAt].join('|');
         if (row.dataset.key === key) return;
         const label = svc.name || svc.id;
-        const state = live ? 'public' : 'private';
-        const flipped = row.dataset.state !== state;
+        // A share that has ended goes back into the wall, whoever ended it.
+        if (!live && row.dataset.state === 'public' && openShareId === svc.id) openShareId = null;
         row.dataset.key = key;
-        row.dataset.state = state;
-        const line = row.firstElementChild;
-        line.title = svc.publicHost || '';
-        row.querySelector('.access-name').textContent = label;
-        row.querySelector('[data-share-state]').textContent = state;
+        row.dataset.state = live ? 'public' : 'private';
+        row.title = svc.publicHost || '';
+        row.querySelectorAll('.wl-name').forEach((node) => { node.textContent = label; });
+        row.querySelector('[data-share-state]').textContent = row.dataset.state;
         row.querySelector('.access-toggle').setAttribute('aria-label', (live ? 'Edit ' : 'Share ') + label);
-        row.querySelector('.access-who').textContent = live ? accessLabel(svc.authMode) : '';
-        const expiryNode = row.querySelector('.expiry');
-        expiryNode.dataset.expiresAt = live ? String(svc.expiresAt || '') : '';
-        expiryNode.dataset.enabled = live ? '1' : '0';
-        updateExpiryNode(expiryNode);
-        if (flipped) {
-          line.querySelector('.access-stop')?.remove();
-          if (live) {
-            const stop = panelButton('Stop', 'access-stop', (button) => stopShare(svc.id, button));
-            stop.setAttribute('aria-label', 'Stop sharing ' + label);
-            line.firstElementChild.after(stop);
-          }
-        }
-        if (openShareId === svc.id) renderSharePanel(row, svc, { morph: flipped });
-        lightShare(row, svc);
+        if (live || openShareId === svc.id) dressStrip(row, svc); else undressStrip(row);
       }
 
       function renderRows(allServices) {
@@ -1976,28 +1943,136 @@
         if (openShareId && !services.some((svc) => svc.id === openShareId)) openShareId = null;
         const ids = new Set(services.map((svc) => svc.id));
         const existing = new Map();
-        const spare = [];
         Array.from(rowsEl.children).forEach((node) => {
           if (node.dataset.serviceId && ids.has(node.dataset.serviceId)) existing.set(node.dataset.serviceId, node);
-          else if ('spare' in node.dataset && spare.length < services.length) spare.push(node);
           else node.remove();
         });
-        if (!services.length) {
-          const empty = document.createElement('li');
-          empty.className = 'access-empty';
-          empty.textContent = 'No services';
-          rowsEl.appendChild(empty);
-          return;
-        }
-        // Keep the configured order so openings stay put when toggled.
+        if (!services.length) { wallWord('No services'); return; }
+        // Rows keep the configured order, whatever stands where on the wall.
         services.forEach((svc, index) => {
-          const row = existing.get(svc.id) || buildShareRow(svc, spare.shift(), index);
+          const row = existing.get(svc.id) || buildShareRow(svc);
           paintShareRow(row, svc);
           if (rowsEl.children[index] !== row) rowsEl.insertBefore(row, rowsEl.children[index] || null);
         });
-        spare.forEach((node) => node.remove());
-        tickExpiryCountdowns();
+        layWall();
       }
+
+      // One word set in place of the names, and perhaps something to press.
+      function wallWord(text, onClick) {
+        const row = document.createElement('li');
+        row.className = 'access-row';
+        row.innerHTML = (onClick ? '<button class="access-toggle" type="button" aria-label="' + escapeHtml(text) + '"></button>' : '') + '<span class="wl-word wl-name"' + (onClick ? ' aria-hidden="true"' : '') + '>' + escapeHtml(text) + '</span>';
+        if (onClick) row.firstChild.onclick = onClick;
+        rowsEl.replaceChildren(row);
+        layWall();
+      }
+
+      // The wall is made of the widths of one typeface, so it waits for that face,
+      // though not for long, and is set again if the face comes in later.
+      let wallFace = null;
+      const wallInks = new Map();
+      const wallGauge = document.createElement('canvas').getContext('2d');
+      function inkOf(text) {
+        const word = text.toUpperCase();
+        if (!wallInks.has(word)) {
+          wallInks.set(word, window.Looks.ink(word, ['ultra-condensed', 'normal', 'ultra-expanded'].map((width) => {
+            wallGauge.font = '500 ' + width + ' 100px "Science Gothic", sans-serif';
+            return wallGauge.measureText(word).width / 100;
+          })));
+        }
+        return wallInks.get(word);
+      }
+
+      // Every row is a full-width band at its own height, and its words move inside
+      // it, so a strip opens up and down where its name stood.
+      let wallPlaces = new Map();
+      let wallStage = '';
+      const stageNow = () => rowsEl.clientWidth + ' by ' + getComputedStyle(rowsEl).minHeight;
+      function layWall(still) {
+        const rows = Array.from(rowsEl.children);
+        const width = rowsEl.clientWidth;
+        wallStage = '';
+        if (!width || !rows.length) return;
+        if (!wallFace) {
+          wallFace = Promise.race([document.fonts.load('500 100px "Science Gothic"'), new Promise((resolve) => setTimeout(resolve, 2500))]).catch(() => {}).then(() => {
+            wallFace.ready = true;
+            layWall(true);
+          });
+          document.fonts.addEventListener('loadingdone', () => { wallInks.clear(); layWall(true); });
+        }
+        if (!wallFace.ready) return;
+        wallStage = stageNow();
+        const fresh = rowsEl.classList.contains('is-unset');
+        if (still || fresh) rowsEl.classList.add('is-still');
+        const { left, right } = rowsEl.getBoundingClientRect();
+        rowsEl.style.setProperty('--left', left + 'px');
+        rowsEl.style.setProperty('--right', document.documentElement.clientWidth - right + 'px');
+        const names = rows.map((row) => {
+          const name = { ...inkOf(row.querySelector('.wl-name').textContent) };
+          if (!row.classList.contains('is-strip')) return name;
+          const [head, below] = row.querySelectorAll('.wl-part');
+          const time = row.querySelector('.wl-time').textContent;
+          const foot = parseFloat(getComputedStyle(row).getPropertyValue('--under'));
+          // Sized for any figures, so the name holds still while they count down.
+          name.strip = { above: head.offsetHeight, below: foot + below.offsetHeight, foot, time: time ? inkOf(time.replace(/\d/g, '0')) : null };
+          return name;
+        });
+        const stage = getComputedStyle(rowsEl);
+        const layout = window.Looks.typeWall(names, { width, height: parseFloat(stage.minHeight), floor: parseFloat(stage.getPropertyValue('--floor')) });
+        const before = wallPlaces;
+        wallPlaces = new Map(rows.map((row, index) => [row, layout.places[index]]));
+        wideRow = null;
+        rowsEl.style.setProperty('--pace', '700ms');
+        rowsEl.style.height = Math.ceil(layout.height) + 'px';
+        const moves = still || fresh ? [] : rows.filter((row) => before.get(row)?.box && wallPlaces.get(row).box)
+          .map((row) => ({ row, from: before.get(row).box, to: wallPlaces.get(row).box }));
+        const far = new Set([...window.Looks.crossing(moves)].map(({ row }) => row));
+        rows.forEach((row, index) => {
+          const place = layout.places[index];
+          row.style.setProperty('--bend', window.Looks.easing(place.size / (before.get(row)?.size || place.size)));
+          if (far.has(row) && row.classList.contains('is-rehung')) { row.classList.remove('is-rehung'); void row.offsetWidth; }
+          if (far.has(row) || still) row.classList.toggle('is-rehung', far.has(row));
+          setPlace(row, place);
+          if (place.strip) row.style.setProperty('--body', place.height - names[index].strip.below + names[index].strip.foot + 'px');
+        });
+        if (still || fresh) {
+          void rowsEl.offsetWidth;
+          rowsEl.classList.remove('is-still', 'is-unset');
+          if (fresh) fx.arrive(rowsEl);
+        }
+      }
+
+      function setPlace(row, place) {
+        const values = { l: place.left, w: place.width, x: place.x, from: place.from, hang: place.hang, t: place.top, h: place.height, y: place.y, fs: place.size };
+        for (const [name, value] of Object.entries(values)) if (value !== undefined) row.style.setProperty('--' + name, value.toFixed(2) + 'px');
+        row.style.setProperty('--st', place.setting.toFixed(2) + '%');
+        if (place.row !== undefined) row.style.setProperty('--i', place.row);
+      }
+
+      // Under the pointer a name opens up and the rest of its line makes room. Only
+      // a moving pointer counts, not a name that arrives under a still one.
+      let wideRow = null;
+      function openName(row) {
+        if (row === wideRow) return;
+        const lines = new Set([wideRow, row].map((name) => wallPlaces.get(name)?.line).filter(Boolean));
+        wideRow = row;
+        rowsEl.style.setProperty('--pace', '380ms');
+        for (const line of lines) {
+          const names = Array.from(rowsEl.children).filter((name) => wallPlaces.get(name)?.line === line);
+          window.Looks.setLine(line, rowsEl.clientWidth, names.indexOf(row)).forEach((place, index) => {
+            names[index].style.setProperty('--bend', 'var(--ease)');
+            setPlace(names[index], place);
+          });
+        }
+      }
+      rowsEl.style.setProperty('--ease', window.Looks.easing());
+      rowsEl.addEventListener('pointermove', (event) => { if (event.pointerType === 'mouse') openName(event.target.closest('.access-row')); });
+      rowsEl.addEventListener('pointerleave', () => openName(null));
+      // Set again at once when the stage changes, or when it comes into view, but not
+      // when the wall itself grows.
+      const fitWall = () => { if (rowsEl.clientWidth && stageNow() !== wallStage) layWall(true); };
+      new ResizeObserver(fitWall).observe(rowsEl);
+      window.addEventListener('resize', fitWall);
 
       // Each agent host is one standing switch: on means reachable with its
       // Cloudflare Access service token and no expiry; off cuts it.
@@ -2013,32 +2088,25 @@
           let node = agentAccessEl.querySelector('[data-agent-id="' + agent.id + '"]');
           if (!node) {
             node = document.createElement('div');
-            node.className = 'ap-slot';
+            node.className = 'wl-slot';
             node.dataset.agentId = agent.id;
-            node.innerHTML = '<button class="ap-opening" type="button" role="switch" aria-checked="false"></button>' +
-              '<span class="ap-name"></span><span class="ap-state"></span><span class="ap-note"></span>';
-            const toggle = node.querySelector('.ap-opening');
+            node.innerHTML = '<span class="wl-label"></span><button class="wl-switch" type="button" role="switch" aria-checked="false"><span>Off</span><span>On</span></button><span class="wl-note"></span>';
+            const toggle = node.querySelector('.wl-switch');
             toggle.onclick = () => setAgentAccess(agent.id, toggle.getAttribute('aria-checked') !== 'true');
             agentAccessEl.appendChild(node);
           }
           const label = agent.name || agent.id;
           node.title = agent.publicHost || '';
-          node.dataset.who = accessLabel(agent.authMode);
-          node.querySelector('.ap-name').textContent = label;
-          node.querySelector('.ap-opening').setAttribute('aria-label', 'Agent access for ' + label);
-          setAgentSwitch(node, agent.enabled);
+          node.querySelector('.wl-label').textContent = label + ' agent';
+          const toggle = node.querySelector('.wl-switch');
+          toggle.setAttribute('aria-label', 'Agent access for ' + label);
+          toggle.setAttribute('aria-checked', String(agent.enabled));
           // The service token and no expiry are the rule, so only an exception is written.
-          const note = node.querySelector('.ap-note');
+          const note = node.querySelector('.wl-note');
           const open = agent.enabled && agent.authMode !== 'cloudflare-access';
           note.innerHTML = [open ? '<span data-tone="danger">no token needed</span>' : '',
             agent.enabled && agent.expiresAt ? '<span class="expiry" data-enabled="1" data-expires-at="' + escapeHtml(agent.expiresAt) + '">' + escapeHtml(fmtExpiry(agent.expiresAt, true).short) + '</span>' : ''].filter(Boolean).join(', ');
         });
-      }
-
-      function setAgentSwitch(node, on) {
-        node.querySelector('.ap-opening').setAttribute('aria-checked', String(on));
-        node.dataset.light = on ? 'on' : 'off';
-        fx.swapText(node.querySelector('.ap-state'), on ? 'Agent on' : 'Agent off');
       }
 
       async function setAgentAccess(id, on) {
@@ -2046,16 +2114,16 @@
         const node = agentAccessEl.querySelector('[data-agent-id="' + id + '"]');
         if (!agent || !node || mutationInFlight > 0) return;
         if (!confirm(on ? 'Open ' + agent.publicHost + ' to its service token?' : 'Cut agent access on ' + agent.publicHost + '?')) return;
-        setAgentSwitch(node, on);
-        node.dataset.light = 'draft';
+        const toggle = node.querySelector('.wl-switch');
+        toggle.setAttribute('aria-checked', String(on));
         const result = await runExposure({
-          btn: node.querySelector('.ap-opening'),
+          btn: toggle,
           busy: { text: (on ? 'Opening' : 'Closing') + ' agent access…', detail: agent.publicHost },
           request: () => on ? exposureClient.enable(id, { hours: null, authMode: 'cloudflare-access' }) : exposureClient.disable(id),
           done: () => ({ text: 'Agent access ' + (on ? 'on' : 'off'), detail: (agent.name || agent.id) + ' · ' + agent.publicHost }),
           fail: 'Couldn\'t change agent access',
         });
-        if (!result) setAgentSwitch(node, agent.enabled);
+        if (!result) toggle.setAttribute('aria-checked', String(agent.enabled));
       }
 
       const AUDIT_VERBS = {
@@ -2064,9 +2132,9 @@
         'transmission-vpn-set': 'Routed Transmission', 'secret-upsert': 'Saved secret', 'secret-delete': 'Deleted secret',
       };
       function renderAudit(entries) {
-        auditMetaEl.textContent = entries ? String(entries.length) : 'unavailable';
+        auditMetaEl.textContent = entries ? String(entries.length) : '';
         const byId = new Map((dashboardState.services || []).map((service) => [service.id, service.name || service.id]));
-        auditRowsEl.innerHTML = (entries || []).map((entry) => {
+        auditRowsEl.innerHTML = !entries ? '<tr><td colspan="2">Unavailable</td></tr>' : entries.map((entry) => {
           const share = /^(enable|update|disable|auto-expire)$/.test(entry.action);
           const whole = /-all$|^transmission/.test(entry.action || '');
           const parts = [
@@ -2079,10 +2147,10 @@
           ].filter(Boolean);
           const date = validDate(entry.ts);
           return '<tr><td><time' + (date ? ' datetime="' + date.toISOString() + '" title="' + escapeHtml(fmtDateTime(entry.ts)) + '">' + escapeHtml(auditDay.format(date).replace('Sept', 'Sep')) : '>') + '</time></td>' +
-            // The mark is the light a change let out.
+            // An opening keeps the colour of its strip.
             '<td' + (entry.action === 'enable' ? ' data-who="' + accessLabel(entry.authMode) + '"' : '') + '>' + escapeHtml(AUDIT_VERBS[entry.action] || String(entry.action || '').replace(/-/g, ' ')) +
-            (entry.serviceId && !whole ? ' <span>' + escapeHtml(share ? byId.get(entry.serviceId) || entry.serviceId : entry.serviceId) + '</span>' : '') + '</td>' +
-            '<td>' + escapeHtml(parts.join(', ')) + '</td></tr>';
+            (entry.serviceId && !whole ? ' ' + escapeHtml(share ? byId.get(entry.serviceId) || entry.serviceId : entry.serviceId).replace('/', '/<wbr>') : '') +
+            (parts.length ? '&ensp;<span>' + escapeHtml(parts.join(', ')) + '</span>' : '') + '</td></tr>';
         }).join('');
       }
 
@@ -2892,8 +2960,7 @@
           setBtnLoading(refreshAllBtn, true);
           if (!hasLoadedDashboard) {
             rowsEl.setAttribute('aria-busy', 'true');
-            rowsEl.innerHTML = skeletonShareRows(12);
-            auditRowsEl.innerHTML = skeletonTableRows(4, 3);
+            auditRowsEl.innerHTML = skeletonTableRows(2, 3);
           }
         }
 
@@ -2923,9 +2990,9 @@
           if (svcData.status === 'fulfilled') {
             dashboardState.services = svcData.value.services || [];
             renderRows(dashboardState.services);
-            if (!hasLoadedDashboard) fx.arrive(rowsEl);
           } else if (!hasLoadedDashboard) {
             exposureMetaEl.textContent = 'Services unavailable';
+            wallWord('Retry', () => loadDashboard());
           }
           if (vpnData.status === 'fulfilled') {
             dashboardState.vpn = vpnData.value;
@@ -3132,6 +3199,11 @@
         if (row.open) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       });
 
+      // The names fill the screen, so the log opens below it and the page moves down.
+      auditEl.querySelector('summary').onclick = () => {
+        if (!auditEl.open) requestAnimationFrame(() => accessFootEl.scrollIntoView({ block: 'start', behavior: scrollMotion() }));
+      };
+
       emergencyBtn.onclick = async () => {
         if (!confirm('Stop every share and agent access?')) return;
         const open = (dashboardState.services || []).filter((svc) => svc.enabled);
@@ -3326,7 +3398,7 @@
                   const node = agentAccessEl.querySelector('[data-agent-id="' + service.id + '"]');
                   if (!node) return;
                   node.scrollIntoView({ block: 'center' });
-                  node.querySelector('.ap-opening').focus({ preventScroll: true });
+                  node.querySelector('.wl-switch').focus({ preventScroll: true });
                 },
               });
               continue;

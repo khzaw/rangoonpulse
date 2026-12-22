@@ -374,7 +374,7 @@ body:has(.palette:modal) { overflow: hidden; }
 .keyboard *, .keyboard *::before, .keyboard *::after { transition: none !important; }
 /* Entrances end at once rather than being taken away: one that is taken away
    plays again, under the pointer, when the keyboard is put down. */
-.keyboard :is(.section, .palette, .feed-row, .job-panel, .access-panel, .access-panel-body, .cf-panel, .cf-row, .success-check),
+.keyboard :is(.section, .palette, .feed-row, .job-panel, .wl-word, .wl-part, .cf-panel, .cf-row, .success-check),
 .keyboard .palette::backdrop { animation-duration: 0s !important; animation-delay: 0s !important; }
 .keyboard :is(button, a):active { transform: none; }
 

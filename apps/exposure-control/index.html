@@ -30,7 +30,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Geist+Mono:wght@400..600&family=Instrument+Sans:wdth,wght@75..100,400..600&family=Inter+Tight:wght@500..700&family=Martian+Mono:wdth,wght@75..100,300..700&family=DM+Mono:wght@400;500&family=Hanken+Grotesk:wght@400..600&family=Public+Sans:wght@500..700&family=Barlow+Semi+Condensed:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Geist+Mono:wght@400..600&family=Instrument+Sans:wdth,wght@75..100,400..600&family=Inter+Tight:wght@500..700&family=Martian+Mono:wdth,wght@75..100,300..700&family=DM+Mono:wght@400;500&family=Science+Gothic:wdth,wght@50..200,500&family=Public+Sans:wght@500..700&family=Barlow+Semi+Condensed:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
     <!-- Kosugi is a Japanese face: only the characters the sign uses are fetched. -->
@@ -134,29 +134,30 @@
       </section>
 
       <section id="exposure" class="section" data-page-section hidden>
-        <div class="ap-head">
+        <div class="wl-bar">
           <h1><span class="sr-only">Public access</span> <span id="exposureMeta"></span></h1>
-          <button id="emergencyBtn" type="button">Stop all</button>
+          <button id="emergencyBtn" type="button" hidden>Stop all</button>
         </div>
-        <ul id="rows" class="access-list" aria-label="Services"></ul>
-        <div class="ap-slots">
-          <div id="agentAccess" hidden></div>
-          <div id="transmissionPanel" class="ap-slot" data-light="off" data-who="anyone">
-            <button id="vpnSwitch" class="ap-opening" type="button" role="switch" aria-checked="false" aria-label="Route Transmission via VPN" disabled></button>
-            <a class="ap-name" href="__TRANSMISSION_VPN_WEBUI_URL__" target="_blank" rel="noreferrer">Transmission</a>
-            <span id="vpnSectionMeta" class="ap-state"></span>
-            <span id="vpnMeta" class="ap-note"></span>
+        <ul id="rows" class="access-list is-unset" aria-label="Services"></ul>
+        <div id="accessFoot" class="wl-foot">
+          <div class="wl-slots">
+            <div id="agentAccess" hidden></div>
+            <div id="transmissionPanel" class="wl-slot">
+              <a class="wl-label" href="__TRANSMISSION_VPN_WEBUI_URL__" target="_blank" rel="noreferrer">Transmission</a>
+              <button id="vpnSwitch" class="wl-switch" type="button" role="switch" aria-checked="false" aria-label="Route Transmission via VPN" disabled><span>Direct</span><span>VPN</span></button>
+              <span id="vpnMeta" class="wl-note"></span>
+            </div>
           </div>
+          <details id="auditDisclosure" class="wl-audit">
+            <summary>Audit <span id="auditMeta"></span></summary>
+            <div id="auditPanel">
+              <table aria-label="Operator audit">
+                <thead class="sr-only"><tr><th>Time</th><th>Action</th></tr></thead>
+                <tbody id="auditRows"></tbody>
+              </table>
+            </div>
+          </details>
         </div>
-        <details id="auditDisclosure" class="ap-audit">
-          <summary>Audit <span id="auditMeta"></span></summary>
-          <div id="auditPanel">
-            <table aria-label="Operator audit">
-              <thead class="sr-only"><tr><th>Time</th><th>Action</th><th>Detail</th></tr></thead>
-              <tbody id="auditRows"></tbody>
-            </table>
-          </div>
-        </details>
       </section>
 
       <section id="deploy" class="section" data-page-section hidden>

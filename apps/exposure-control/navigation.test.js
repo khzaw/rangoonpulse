@@ -14,7 +14,7 @@ function element(id, attributes = {}) {
     removeAttribute(name) { delete attributes[name]; },
     getAttribute(name) { return attributes[name]; },
     focus() { this.focused = true; },
-    scrollIntoView() { this.scrolled = true; },
+    scrollIntoView() { this.scrolled = (this.scrolled || 0) + 1; },
   };
 }
 
@@ -26,16 +26,16 @@ function routing() {
     node.querySelector = () => node.heading;
     return [id, node];
   }));
-  nodes.auditDisclosure = element();
   const loads = [];
   const context = {
-    document: { documentElement: { dataset: {} }, getElementById: (id) => nodes[id] },
-    window: { location: { hash: '#overview' }, scrollTo() {} },
+    document: { readyState: 'complete', documentElement: { dataset: {} }, getElementById: (id) => nodes[id] },
+    window: { location: { hash: '#overview' }, scrollTo() {}, addEventListener(type, run) { context.on = { ...context.on, [type]: run }; } },
+    setTimeout: (run) => run(),
     history: { pushState(_a, _b, hash) { context.window.location.hash = hash; }, replaceState(_a, _b, hash) { context.window.location.hash = hash; } },
     pageSections: Object.values(nodes).filter((node) => pages.includes(node.id)),
     pageLinks: pages.map((id) => { const link = element(id, { href: '#' + id }); link.dataset.pageTitle = id === 'exposure' ? 'Public access' : id; return link; }),
     activePage: 'overview', hasLoadedDashboard: true, dashboardState: {},
-    transmissionPanelEl: element(), auditPanelEl: element(),
+    auditEl: element(), accessFootEl: element(),
     syncPlayback: () => { if (context.activePage === 'overview') loads.push('playback'); },
     jobsListEl: element(), jobsSummaryEl: element(), jobsRefreshBtn: element(),
     siteDeployListEl: element(), siteDeploySummaryEl: element(), siteDeployRefreshBtn: element(),
@@ -46,7 +46,7 @@ function routing() {
   };
   vm.createContext(context);
   const inventories = vm.runInContext(between('      function normalizePage(', '      const dateTimeFormatter') +
-    between('      function skeletonLine(', '      function skeletonShareRows(') + 'inventories', context);
+    between('      function skeletonLine(', '      function skeletonTableRows(') + 'inventories', context);
   return { context, nodes, loads, inventories };
 }
 
@@ -74,13 +74,18 @@ test('a page plays its entrance when it comes on screen, not when it is chosen a
 });
 
 test('legacy deep links still reveal and scroll to audit or Transmission', () => {
-  const { context, nodes } = routing();
+  const { context } = routing();
   context.setActivePage('#audit');
-  assert.equal(nodes.auditDisclosure.open, true);
-  assert.equal(context.auditPanelEl.scrolled, true);
+  assert.equal(context.auditEl.open, true);
+  assert.equal(context.accessFootEl.scrolled, 1);
   assert.equal(context.activePage, 'exposure');
   context.setActivePage('#transmission');
-  assert.equal(context.transmissionPanelEl.scrolled, true);
+  assert.equal(context.accessFootEl.scrolled, 2);
+  // A page that is still loading is scrolled by the browser at the end, so the link lands again.
+  context.document.readyState = 'interactive';
+  context.setActivePage('#audit');
+  context.on.load();
+  assert.equal(context.accessFootEl.scrolled, 4);
   context.setActivePage('#unknown');
   assert.equal(context.activePage, 'overview');
 });
@@ -117,45 +122,30 @@ test('telemetry pages load on entry and not again while they stay on screen', ()
   assert.deepEqual(loads, ['activity', 'pulse', 'activity']);
 });
 
-test('a share is lit by who may open it and by the time it has left', () => {
-  const vars = {};
-  const line = { dataset: {}, style: { getPropertyValue: (name) => vars[name] || '', setProperty: (name, value) => { vars[name] = value; } } };
-  const context = vm.createContext({
-    window: { Looks: require('./looks.js') }, shareDraft: null,
-    accessLabel: (mode) => mode === 'cloudflare-access' ? 'login' : 'anyone',
-  });
-  vm.runInContext(between('      // One light for each service.', '      function buildShareRow('), context);
-  const light = (svc) => {
-    context.lightShare({ firstElementChild: line }, { id: 'reader', enabled: false, authMode: 'none', expiresAt: null, ...svc });
-    return [line.dataset.light, line.dataset.who, Number(vars['--level'])];
-  };
-  const inHours = (hours) => new Date(Date.now() + hours * 3600000).toISOString();
-  assert.equal(light({})[0], 'off');
-  assert.deepEqual(light({ enabled: true }), ['on', 'anyone', 1], 'no expiry never sets');
-  assert.deepEqual(light({ enabled: true, authMode: 'cloudflare-access', expiresAt: inHours(24) }), ['on', 'login', 1]);
-  const hour = light({ enabled: true, expiresAt: inHours(1) })[2];
-  assert.ok(hour > .4 && hour < .5);
+test('a strip says who may open a share, and is as full as the time it has left', () => {
+  const context = vm.createContext({ window: { Looks: require('./looks.js') } });
+  vm.runInContext(between('      function validDate(', '      function fmtDateTime(') + between('      // One step of the ruler each', '      function serviceById(') +
+    between('      function draftFor(', '      // Both copies of a strip'), context);
+  const inHours = (hours) => new Date(Date.now() + hours * 3600000 - 500).toISOString();
+  const terms = (svc) => ({ ...context.stripTerms({ id: 'reader', enabled: true, authMode: 'none', expiresAt: null, ...svc }) });
+  assert.deepEqual(terms({}), { who: 'anyone', says: 'Anyone', until: '', time: '', till: '100.00%' }, 'no expiry fills the strip and needs no words');
+  const hour = terms({ authMode: 'cloudflare-access', expiresAt: inHours(1) });
+  assert.deepEqual([hour.who, hour.says, hour.time, Math.round(parseFloat(hour.till) * 10)], ['login', 'Login', '1h', 375]);
+  assert.match(hour.until, /^Until (\w{3},? )?\d\d:\d\d$/);
+  assert.deepEqual([24, 1.6, .98, .25, 40 / 3600, -1].map((left) => terms({ expiresAt: inHours(left) }).time), ['24h', '2h', '59m', '15m', '40s', '0s']);
 
-  // Setting a share up previews its light without claiming it is public.
-  context.shareDraft = { id: 'reader', hours: 1, authMode: 'cloudflare-access' };
-  assert.deepEqual(light({}), ['draft', 'login', hour]);
-  assert.equal(light({ id: 'other' })[0], 'off');
-  assert.deepEqual(light({ enabled: true, expiresAt: inHours(1) }), ['on', 'anyone', hour], 'a live share keeps its own light');
-});
-
-test('the wall hangs before its services load, with nothing to press or read', () => {
-  const context = vm.createContext({});
-  vm.runInContext(between('      function skeletonShareRows(', '      function skeletonTableRows('), context);
-  const wall = context.skeletonShareRows(3);
-  assert.equal((wall.match(/<li [^>]*data-spare aria-hidden="true"/g) || []).length, 3);
-  assert.equal((wall.match(/<button [^>]*disabled>/g) || []).length, 3);
-  assert.doesNotMatch(wall, /data-light="(?!off)/);
+  // One that is being set up shows what it would be, and says that it is private.
+  assert.deepEqual(terms({ enabled: false, defaultExpiryHours: 2 }), { who: 'anyone', says: 'Private', until: '', time: '2h', till: '50.00%' });
+  Object.assign(context.draftFor({ id: 'reader' }), { hours: null, authMode: 'cloudflare-access' });
+  assert.deepEqual(terms({ enabled: false }), { who: 'login', says: 'Private', until: '', time: '', till: '100.00%' });
+  assert.equal(terms({ id: 'other', enabled: false, defaultExpiryHours: 5 }).time, '1h', 'a default the ruler lacks falls back to an hour');
 });
 
 test('share rows keep their configured order and their nodes across refreshes', () => {
   const rowsEl = {
     children: [],
     appendChild(node) { return this.insertBefore(node, null); },
+    replaceChildren(node) { this.children = []; this.insertBefore(node, null); },
     insertBefore(node, reference) {
       const at = this.children.indexOf(node);
       if (at !== -1) this.children.splice(at, 1);
@@ -167,7 +157,7 @@ test('share rows keep their configured order and their nodes across refreshes', 
   };
   function domNode(tag) {
     return {
-      tag, dataset: {}, textContent: '',
+      tag, dataset: {}, firstChild: {},
       remove() { const list = this.parent.children; list.splice(list.indexOf(this), 1); },
     };
   }
@@ -177,12 +167,11 @@ test('share rows keep their configured order and their nodes across refreshes', 
     openShareId: null,
     isAgent: (service) => Boolean(service) && service.kind === 'agent',
     renderAgents() {},
-    tickExpiryCountdowns() {},
-    buildShareRow: (svc, spare) => { const row = spare || domNode('li'); delete row.dataset.spare; row.dataset.serviceId = svc.id; return row; },
-    paintShareRow() {},
+    buildShareRow: (svc) => { const row = domNode('li'); row.dataset.serviceId = svc.id; return row; },
+    paintShareRow() {}, layWall() {}, escapeHtml: String,
     document: { createElement: domNode },
   });
-  vm.runInContext(between('      function renderRows(', '      // Each agent host is one standing switch:'), context);
+  vm.runInContext(between('      function renderRows(', '      // The wall is made of the widths of one typeface'), context);
   const serviceOrder = () => rowsEl.children.map((row) => row.dataset.serviceId).filter(Boolean);
   const catalog = [
     { id: 'bento', name: 'BentoPDF', publicHost: 'share-bento.example.test', enabled: false },
@@ -190,12 +179,12 @@ test('share rows keep their configured order and their nodes across refreshes', 
     { id: 'vaultwarden', name: 'Vaultwarden', publicHost: 'share-vaultwarden.example.test', enabled: false },
     { id: 'actual', name: 'Actual Budget', kind: 'agent', enabled: true },
   ];
-  // The openings hung while loading are given to the services in place.
-  const hung = [1, 2, 3, 4, 5].map(() => { const row = domNode('li'); row.dataset.spare = ''; return rowsEl.appendChild(row); });
+  context.wallWord('Retry', () => {});
+  assert.match(rowsEl.children[0].innerHTML, /<button [^>]*aria-label="Retry"/);
   context.renderRows(catalog);
   assert.deepEqual(serviceOrder(), ['bento', 'jellyfin', 'vaultwarden']);
+  assert.equal(rowsEl.children.length, 3, 'the word that stood in for the names is gone');
   const firstRows = [...rowsEl.children];
-  assert.deepEqual(firstRows, hung.slice(0, 3), 'openings beyond the services are taken down');
   context.renderRows(catalog.map((svc) => (svc.id === 'vaultwarden' ? { ...svc, enabled: true } : svc)));
   assert.deepEqual(serviceOrder(), ['bento', 'jellyfin', 'vaultwarden']);
   context.renderRows(catalog.map((svc) => (svc.id === 'jellyfin' ? { ...svc, enabled: true } : svc)));
@@ -205,7 +194,8 @@ test('share rows keep their configured order and their nodes across refreshes', 
   assert.deepEqual(serviceOrder(), ['vaultwarden', 'jellyfin']);
   context.renderRows([]);
   context.renderRows([]);
-  assert.deepEqual(rowsEl.children.map((row) => row.textContent), ['No services']);
+  assert.equal(rowsEl.children.length, 1);
+  assert.match(rowsEl.children[0].innerHTML, /^<span [^>]*>No services<\/span>$/, 'a word with nothing to press');
   context.renderRows(catalog);
   assert.deepEqual(rowsEl.children.map((row) => row.dataset.serviceId), ['bento', 'jellyfin', 'vaultwarden']);
 });
@@ -294,10 +284,11 @@ test('the audit names what changed and tells an unreadable log from an empty one
     between('      const AUDIT_VERBS', '      // Each region repaints') + between('      function escapeHtml(', '      function setBtnLoading('), context);
   const read = (entries) => {
     context.renderAudit(entries);
-    return [...context.auditRowsEl.innerHTML.matchAll(/<tr>(.*?)<\/tr>/g)].map(([, row]) => row.split('</td>').slice(1, 3).map((cell) => cell.replace(/<[^>]*>/g, '')).join(' | '));
+    return [...context.auditRowsEl.innerHTML.matchAll(/<tr>(.*?)<\/tr>/g)].map(([, row]) => row.split('</td>')[1].replace('&ensp;', ' | ').replace(/<[^>]*>/g, ''));
   };
-  assert.deepEqual(read(null), []);
-  assert.equal(context.auditMetaEl.textContent, 'unavailable');
+  assert.equal(read(null).length, 1);
+  assert.match(context.auditRowsEl.innerHTML, />Unavailable</);
+  assert.equal(context.auditMetaEl.textContent, '');
   assert.deepEqual(read([]), []);
   assert.equal(context.auditMetaEl.textContent, '0');
 
@@ -308,10 +299,10 @@ test('the audit names what changed and tells an unreadable log from an empty one
     { ts, action: 'emergency-disable-all', serviceId: 'all', disabled: 0 },
     { ts, action: 'transmission-vpn-set', serviceId: 'transmission', mode: 'vpn' },
     { ts, action: 'something-new', serviceId: '<img>' },
-  ]), ['Opened Book &lt;library&gt; | 1h, login', 'Changed gone | +15m', 'Stopped all | 0 closed', 'Routed Transmission | VPN', 'something new &lt;img&gt; | ']);
+  ]), ['Opened Book &lt;library&gt; | 1h, login', 'Changed gone | +15m', 'Stopped all | 0 closed', 'Routed Transmission | VPN', 'something new &lt;img&gt;']);
   assert.equal(context.auditMetaEl.textContent, '5');
   assert.match(context.auditRowsEl.innerHTML, /<time datetime="2026-09-04T01:02:03\.000Z" title="[^"]+">0?4 Sep, /);
-  assert.equal((context.auditRowsEl.innerHTML.match(/<td data-who="login">/g) || []).length, 1, 'only an opening carries its light');
+  assert.equal((context.auditRowsEl.innerHTML.match(/<td data-who="login">/g) || []).length, 1, 'only an opening carries its colour');
   assert.doesNotMatch(context.auditRowsEl.innerHTML, /<img|<library/);
   read([{ action: 'disable', serviceId: 'reader', ts: 'not a date' }]);
   assert.match(context.auditRowsEl.innerHTML, /<time><\/time>/);
@@ -328,7 +319,7 @@ test('the Travel sign turns red for what fails and claims nothing it has not rea
     travelDirectBtn: button(), travelVpnBtn: button(), travelDisableSharesBtn: button(),
     isAgent: (service) => service.kind === 'agent', paintLinks(region, markup) { region.markup = markup; },
   });
-  vm.runInContext(between('      function travelStateLabel(', '      // A telemetry refresh can arrive while') + between('      // The way home as an overhead sign', '      // Direct leaves through the home connection'), context);
+  vm.runInContext(between('      function travelStateLabel(', '      // A telemetry refresh can arrive while') + between('      // The way home as an overhead sign', '      // The word that is lit is the route asked for'), context);
   const sign = (travel) => { context.renderTravel(travel); return ['travelPath', 'travelExit', 'travelRoute', 'travelOpen'].map((id) => [nodes[id].value.textContent, nodes[id].label.textContent, nodes[id].closed ? 'red' : ''].filter(Boolean).join(' | ')); };
 
   assert.deepEqual(sign(null), ['Unavailable | Private path | red', 'Exit node', 'Transmission', 'Public']);
