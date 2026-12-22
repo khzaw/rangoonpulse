@@ -14,7 +14,7 @@ spec:
       version: "96.9.2"
       sourceRef:
         kind: HelmRepository
-        name: prometheus-community
+        name: prometheus-community-oci
         namespace: flux-system
   install:
     crds: Create

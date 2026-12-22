@@ -3,7 +3,7 @@ title: Dependency Updates
 summary: Current Renovate, Flux image automation, ownership boundaries, cadence, and verification.
 status: active
 owner: homelab
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 ---
 
 # Dependency Updates
@@ -39,7 +39,14 @@ Landed lists by day what Renovate and Flux image automation changed in the Activ
 
 ## Versioning Constraints
 
-- `kube-prometheus-stack` follows normal Renovate chart updates. Before a monitoring upgrade, verify the operator and config-reloader image indexes support both `linux/amd64` and `linux/arm64`, review chart/CRD changes, check the new chart's rules and dashboards against the metric filters in `docs/prometheus-storage.md`, and verify the generated Prometheus and Alertmanager workloads as well as Helm readiness. Preserve placement and resource reservations unless separately validated.
+- `kube-prometheus-stack` uses the [upstream OCI chart](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack#usage)
+  through the `prometheus-community-oci` HelmRepository. Renovate tracks registry
+  tags and updates the exact version in the HelmRelease. When the pin changes,
+  Flux fetches that version directly from GHCR. The generated HelmChart keeps
+  its 24h interval. Blackbox Exporter uses the separate `prometheus-community`
+  HTTP index, which refreshes daily.
+
+  Before a monitoring upgrade, verify the operator and config-reloader image indexes support both `linux/amd64` and `linux/arm64`, review chart/CRD changes, check the new chart's rules and dashboards against the metric filters in `docs/prometheus-storage.md`, and verify the generated Prometheus and Alertmanager workloads as well as Helm readiness. Preserve placement and resource reservations unless separately validated.
 - LinuxServer build suffixes must remain orderable. Jellyfin accepts stable two- or three-component app versions, numeric Ubuntu base versions, and LinuxServer rebuild numbers; base transitions are reviewable updates rather than compatibility locks.
 - Jackett tracks `linuxserver/docker-jackett` packaging releases through an inline custom-manager hint, converting their tags to the image's three-component app version. Packaging releases follow the multiarch image push; upstream `Jackett/Jackett` releases can precede publication and must not drive deployments. Its Docker datasource is disabled because the registry's large history makes lookup incomplete.
 - Tunarr tracks stable three-component numeric tags (`^\d+\.\d+\.\d+$`) via regex versioning so Renovate handles the `1.x` to CalVer (`2026.x.x`) transition without matching architecture or development tags.

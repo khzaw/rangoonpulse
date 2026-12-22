@@ -16,6 +16,7 @@ resources:
   - ./repositories/democratic-csi.yaml
   - ./repositories/community-charts.yaml
   - ./repositories/prometheus.yaml
+  - ./repositories/prometheus-oci.yaml
   - ./repositories/metrics-server.yaml
   - ./repositories/immich-charts.yaml
   - ./repositories/stakater-charts.yaml
