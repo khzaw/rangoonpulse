@@ -3,19 +3,19 @@ title: SeerrNG
 summary: Current SeerrNG runtime, storage, cross-media integrations, exposure, tuning, and credential ownership.
 status: active
 owner: homelab
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-22
 ---
 
 # SeerrNG
 
-SeerrNG is the cross-media request and discovery manager at `seerr.khzaw.dev` (with `entertainment.khzaw.dev` aliased via CNAME).
+SeerrNG is the cross-media request and discovery manager at `seerr.khzaw.dev`.
 
 ## Contract
 
 - source: `apps/seerrng/`
 - Flux: `flux/kustomizations/seerrng.yaml`
 - service: `seerrng.default.svc.cluster.local:5055`
-- canonical hostname: `seerr.khzaw.dev` (private ingress via `ingress-nginx`, plus `entertainment.khzaw.dev` alias via `seerr-entertainment-cname`)
+- canonical hostname: `seerr.khzaw.dev` (private ingress via `ingress-nginx`)
 - health: `GET /api/v1/status` (HTTP `200`, JSON with `version`, unauthenticated)
 - placement: primary node (`amd64`)
 - rollout: `Recreate`, `replicas: 1`
@@ -33,12 +33,12 @@ Image and resource values are authoritative in `apps/seerrng/helmrelease.yaml` a
 ## Credentials And TLS
 
 - application credentials: none committed to Git — SeerrNG authenticates users against Jellyfin and persists provider API keys (Jellyfin, Sonarr, Radarr, Prowlarr, SABnzbd, Audiobookshelf) inside `/app/config/settings.json` and `/app/config/db/db.sqlite3`.
-- managed TLS: cert-manager `Certificate` and Secret `default/seerr-tls` issued by `letsencrypt-prod` for `seerr.khzaw.dev` and `entertainment.khzaw.dev`.
+- managed TLS: cert-manager `Certificate` and Secret `default/seerr-tls` issued by `letsencrypt-prod` for `seerr.khzaw.dev`.
 
 ## Private Sign-In
 
-Requests to the two private ingress hosts without an API key skip SeerrNG's
-shared rate limits at API entry, user lookup and sign-in. Each counts
+Requests to the private ingress host without an API key skip SeerrNG's
+shared rate limits at API entry, user lookup and sign-in. Each limit counts
 traffic from the same ingress address together. Lumen displays a sign-in
 warning for a 429 from any of them. Password verification, the local account
 cooldown, password reset limits and endpoint-specific quotas still apply.
@@ -51,7 +51,7 @@ proxy rewrites it to the internal Service. API key clients and temporary
 shares keep the upstream limits. Keep SeerrNG in production mode so sessions
 and background tasks continue to work.
 
-After image upgrades, check both private hosts with an unauthenticated
+After image upgrades, check the private host with an unauthenticated
 `GET /api/v1/settings/public` and a signed-in `GET /api/v1/user/<id>/settings/main`.
 Discover needs both category lists. Expect HTTP 200 without the shared
 `RateLimit-Policy` header. If upstream code for a patch target changes, the
