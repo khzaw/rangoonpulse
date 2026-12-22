@@ -1,9 +1,9 @@
 ---
 title: Control Panel Pulse
-summary: Read-only node, power, storage, and placement telemetry in the operator cockpit.
+summary: Read-only CPU, node, power, storage, and pod telemetry in the operator cockpit.
 status: active
 owner: homelab
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-22
 ---
 
 # Control Panel Pulse
@@ -33,10 +33,25 @@ Overview reuses a live result for 30 seconds unless manually refreshed. Both
 pages share an in-flight request for these reads so switching pages cannot
 overwrite a newer sample. Other pages do not poll metrics.
 
-The four 24-hour plots share a cursor. Hover, touch or drag any plot to read
-all four at one timestamp. Arrow keys move one sample, Page Up and Page Down
-move about an hour, and Home and End jump to either end. Escape restores the
-current readings. Missing timestamps leave gaps in the affected plots.
+## CPU by workload
+
+The first drawing has one line for each of the busiest workloads over 24 hours:
+80 of them, or 44 where the plot is under 460 pixels tall. The busiest stand in
+the middle. A line rises from that workload's own quietest moment, and small
+swings are drawn larger than life so that they show at all, so heights compare
+moments of one workload and not workloads with each other. The figure beside the
+cursor is exact.
+
+`workload_cpu` sums container CPU by namespace and workload, with pod suffixes
+cut from the name. Samples are 20-minute means, and the 80 workloads are the
+busiest over the whole day. A workload with no sample while others have one was
+not running, so its line lies flat. A moment without any sample breaks every
+line. Until the first reading arrives, or when there is none, every line is flat.
+
+Hover, touch or drag to read one workload at one moment; the four readings beside
+the drawing then show the same moment. Left and Right move in time, Up and Down
+move between workloads, Page Up and Page Down move two hours, and Home and End
+jump to either end. Escape restores the current readings.
 
 Power readings use the existing canonical power recording rules: CPU-derived
 estimates for Kubernetes nodes and fresh software-reported `macmon` system power
@@ -75,8 +90,8 @@ homelab electricity cost so far. The current `homelab_watts` draw sits opposite
 its label. Overview plots each reading's last 24 hours as hourly means on a zero
 baseline, with the current hour highlighted; hover to read any hour. CPU and
 memory fill their column at 100%. Cost and draw both cover the
-Kubernetes nodes, Iris and TrueNAS. Pulse's top strip keeps its Kubernetes-only
-`cluster_watts` plot.
+Kubernetes nodes, Iris and TrueNAS. The Power reading beside Pulse's first
+drawing is Kubernetes-only `cluster_watts`.
 
 `GET /api/power-month-to-date` adds two parts. The first is the saved
 [monthly ledger](#monthly-electricity-cost) total for the current month. The
@@ -96,32 +111,32 @@ be read or when no live samples have arrived for more than three evaluations.
 
 Node identity joins `node_info`, `node_hardware`, and `node_role` on `node`;
 architecture is not present in kube-state-metrics' `kube_node_info`. CPU and
-memory bars show current whole-host usage with a tick for scheduler requests.
-Readiness and Raspberry Pi low voltage remain independent live signals.
-Select a machine to toggle between its case and its schematic.
+memory scales show current whole-host usage as tall strokes and scheduler
+requests as shorter ones. Requests above capacity keep their figure while the
+scale stops at its end. Readiness and Raspberry Pi low voltage remain independent
+live signals, and a machine that is down shows no live figures.
 
-The machine readings and top power plot cover Kubernetes nodes only. The power/cost
-section uses `homelab_watts` (`homelab:estimated_power_watts`) to include Iris and
+The machine readings cover Kubernetes nodes only. The power/cost section uses `homelab_watts` (`homelab:estimated_power_watts`) to include Iris and
 TrueNAS without adding either external host to Kubernetes readiness or pod inventory.
 Power history is sampled over seven days. Energy uses timestamp-weighted
 integration; cost uses the configured tariff, and the 30-day projection uses
 the seven-day mean. The current homelab watt reading uses the finer 24-hour query,
-independently of the seven-day history. Hovering, tapping or using the arrow
-keys on the seven-day plot reads the sampled time and watts at that point.
+independently of the seven-day history. The week is drawn as one line for each of
+the last seven Singapore days on one scale; it reads by pointer, touch and keys
+like the first drawing.
 Missing tariffs or insufficient history leave cost blank. The new combined series is not backfilled: daily energy/cost needs a
 full day of history and the 30-day projection needs seven days.
-Midnight ticks always use Asia/Singapore, independent of the browser's timezone.
+Days and hours always use Asia/Singapore, independent of the browser's timezone.
 
 ## Monthly electricity cost
 
-The power section also shows the durable homelab-wide monthly cost ledger, using
-Pulse's existing monochrome IBM Plex typography, hairlines, and halftone bars.
-Solid bars are finalized with complete coverage; dotted bars indicate an open or
-partial month. Values, keyboard-focusable readings, last collection time, and an
-eight-day overdue state prevent old or incomplete totals from appearing live.
-The latest 24 months fit a horizontally scrollable chart on mobile; no chart
-library, motion loop, or new runtime dependency is added. Empty and unavailable
-states remain distinct from a genuine zero.
+The power section also shows the durable homelab-wide monthly cost ledger as
+stacks of lines, each line worth the same round sum. A month that is still open,
+or has under 98 percent of its samples, is drawn in the quieter ink and says so.
+Values, keyboard-focusable readings, and the last collection date after eight
+days without one prevent old or incomplete totals from appearing live. The latest
+24 months scroll sideways where they do not fit. Empty and unavailable states
+remain distinct from a genuine zero.
 
 `GET /api/power-cost-ledger` reads a tiny runtime ConfigMap snapshot, cached for
 five minutes with shared in-flight reads. Browser query parameters are rejected.
@@ -129,8 +144,8 @@ The weekly collector publishes it after committing to PostgreSQL through the
 fixed authenticated POST route; its shared token is never returned or stored in
 the snapshot. The API validates months, finite nonnegative totals, coverage, and
 Singapore collection boundaries. No SQL or database credential reaches the browser,
-and Pulse does not poll PostgreSQL. The metric ticker still shows its independent
-short-range estimates/projection; monthly bars show saved samples only. Iris joins
+and Pulse does not poll PostgreSQL. The daily and monthly figures above the week
+remain independent short-range estimates; the stacks show saved samples only. Iris joins
 at 16:30 SGT on 28 October 2026; earlier totals remain cluster-only, with their
 costs and coverage unchanged.
 
@@ -141,40 +156,41 @@ backup coverage, and recovery limits.
 ## Storage
 
 PVC inventory (`pvc_class`) controls membership. Usage joins by namespace and
-claim; missing usage never becomes zero. Requested capacity is shown separately
-for unmeasured volumes. TrueNAS storage-class variants share the network-volume
-group, and each group initially shows its 16 fullest claims.
+claim; missing usage never becomes zero. Every volume is one upright line, fullest
+first, over a dashed line at 80 percent, and is listed by name below. Pointing at
+either one marks the other. Unmeasured volumes have a dash at the baseline and
+report their requested capacity instead.
 
 The [shared storage rules](./homelab-operations-dashboards.md#storage-measurements)
 prefer kubelet readings, use fresh local walks for local-path budgets, and fill
-NAS gaps with fresh dataset readings matched by bound PV. Warning and danger
-thresholds match the Storage dashboard at 80 and 90 percent.
+NAS gaps with fresh dataset readings matched by bound PV. Red starts at 80
+percent, the Storage dashboard's warning threshold.
 Time-to-full is a least-squares trend from timestamped samples, requiring at least
 12 readings spanning 24 hours. New or flat-history volumes have no projection.
-Only projections under 30 days are shown; under seven days uses danger styling.
+Projections under 30 days are shown, in red. `pvc_util_7d` returns every volume at
+three-hour steps, rounded to four places, so that the whole inventory fits the
+response budget.
 
-## Placement
+## Pods
 
-The map groups pods by node and namespace. Area reflects requested memory with a
-32 Mi display floor. Dot density reflects usage relative to requests; red outlines
-indicate usage above requests, and squares indicate restarts within 24 hours.
-Checkered cells indicate a non-running or unavailable phase. Completed pods with
-no matching phase series therefore display an unknown phase rather than Running.
+Under each machine every pod is one upright line, as tall as the memory it uses,
+largest first. All machines share one scale, set by the largest pod. The part of a
+line above the pod's memory request is red, and a red dash under the baseline
+marks a restart within 24 hours. A dash at the baseline is a pod without a
+reading. Completed pods with no matching phase series display an unknown phase
+rather than Running.
 
 Container memory selects the kubelet cAdvisor scrape explicitly to avoid double
 counting the resource endpoint. Inventory is authoritative and joins are keyed by
-namespace and pod. Missing usage remains unmeasured. Namespace headers and padding
-adapt to small rectangles so every pod remains represented without changing weights.
-
-Hover, touch, or keyboard focus exposes the complete pod reading below the map.
-Select a namespace heading (Enter/Space with a keyboard) to fold it; state is local
-to the page session. A genuine increase in the rounded restart count causes a
-single brief flash; reduced motion disables it. Refresh preserves focused cells.
+namespace and pod. Missing usage remains unmeasured. Hover, touch or the arrow keys
+read a pod's memory, request, restarts and phase. A refresh keeps the reading that
+is up.
 
 ## Delivery and validation
 
-Client primitives live in `apps/exposure-control/pulse.js`; the hover readout and
-figure transitions come from `fx.js`. Both are registered in the Kustomize
+Models and drawings live in `apps/exposure-control/pulse.js`; pointer, touch and
+key reading (`survey`) and figure transitions come from `fx.js`, and the page's
+look is block 2 of `looks.css`. All are registered in the Kustomize
 ConfigMap, server asset map/versioning, and deferred HTML scripts. There are no
 added runtime dependencies or build steps.
 
@@ -186,7 +202,9 @@ kubectl rollout status deployment/exposure-control -n default --timeout=180s
 curl -fsS 'https://controlpanel.khzaw.dev/api/metrics?names=cluster_watts,tariff&range=24h'
 ```
 
-Verify the Pulse page in light and dark themes, at desktop and 400-pixel widths.
+Verify the Pulse page in light and dark themes, at desktop and 380-pixel widths.
+The lower drawings grow as they are scrolled into view where the browser supports
+scroll-driven animation; a full-page capture therefore shows them flat.
 Navigating to any page other than Pulse or Overview must stop periodic metric
 requests. Keep deployment and commits scoped to exposure-control; other cluster
 work may be concurrent.

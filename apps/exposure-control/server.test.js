@@ -527,8 +527,26 @@ test("metrics ranges clamp, fixed history ignores requested range, and endpoints
   }
   const fixed = (await panel.request("names=pvc_util_7d&range=1h")).json().metrics.pvc_util_7d;
   assert.equal(fixed.rangeSeconds, 168 * 3600);
-  assert.equal(fixed.step, 3600);
-  assert.equal(fixed.series[0].values.length, 169);
+  assert.equal(fixed.step, 10800);
+  assert.equal(fixed.series[0].values.length, 57);
+  const cpu = (await panel.request("names=workload_cpu&range=7d")).json().metrics.workload_cpu;
+  assert.equal(cpu.rangeSeconds, 24 * 3600);
+  assert.equal(cpu.series[0].values.length, 73);
+});
+
+test("a day of 80 workloads and a week of 100 volumes fit the response budget", async () => {
+  const panel = await startMetricsPanel((url) => {
+    const [start, end, step] = ["start", "end", "step"].map((name) => Number(url.searchParams.get(name)));
+    const wide = url.searchParams.get("query").includes("container_cpu");
+    const values = Array.from({ length: Math.floor((end - start) / step) + 1 }, (_, i) => [start + i * step, wide ? "0.1234" : "0.8765"]);
+    return prometheusPayload(url, Array.from({ length: wide ? 80 : 100 }, (_, i) => ({
+      metric: { namespace: "monitoring", workload: "kube-prometheus-stack-kube-state-metrics-" + i, persistentvolumeclaim: "adguard-secondary-local-data-" + i, storageclass: "truenas-nvme-downloads", node: "talos-7nf-osf" }, values,
+    })));
+  });
+  for (const name of ["workload_cpu", "pvc_util_7d"]) {
+    const metric = (await panel.request("names=" + name)).json().metrics[name];
+    assert.equal(metric.state, "live", name + " " + (metric.detail || ""));
+  }
 });
 
 test("metrics keep Kubernetes-only and combined homelab power as separate named queries", async () => {

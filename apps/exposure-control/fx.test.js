@@ -106,45 +106,54 @@ test('the clock ticks on whole seconds and catches up when the tab returns', () 
   assert.doesNotMatch(app, /setInterval\(tickClock/);
 });
 
-test('the chart cursor stays on its original trace during a drag and supports touch and keys', () => {
+test('a plot is read by pointer, touch and keys, and keeps its reading through a repaint', () => {
   const events = {};
-  const props = { 'aria-valuemax': 288, 'aria-valuenow': 288, 'aria-disabled': 'false' };
-  const slider = {
+  const seen = [];
+  const stage = {
     addEventListener(name, fn) { events[name] = fn; },
-    getAttribute: (name) => props[name],
-    classList: { contains: () => inspecting },
+    getBoundingClientRect: () => ({ left: 100, top: 50, width: 200, height: 100 }),
+    setPointerCapture() {},
     focus() {},
   };
-  let inspecting = false;
-  Fx.scrub(slider, '.trace', (index) => {
-    inspecting = index !== -1;
-    props['aria-valuenow'] = inspecting ? index : 288;
-  });
-  const plot = (left) => ({
-    closest() { return this; },
-    setPointerCapture() {},
-    getBoundingClientRect: () => ({ left, width: 100 }),
-  });
-  const key = (key) => events.keydown({ key, preventDefault() {} });
-  events.pointerdown({ isPrimary: true, target: plot(0), clientX: 50 });
-  assert.equal(props['aria-valuenow'], 144);
-  events.pointermove({ target: plot(120), clientX: 120 });
-  assert.equal(props['aria-valuenow'], 288);
+  const drawing = {
+    peak: { line: 1, column: 3 },
+    at: (x, y) => ({ line: Math.round(y * 2), column: Math.round(x * 10) }),
+    step: (from, { line = 0, column = 0 }) => ({ line: Math.max(0, Math.min(2, from.line + line)), column: Math.max(0, Math.min(10, from.column + column)) }),
+    has: ({ column }) => column < 10,
+  };
+  let view = drawing;
+  const survey = Fx.survey(stage, () => view, (spot) => seen.push(spot && [spot.line, spot.column]));
+  const key = (name) => { let stopped = false; events.keydown({ key: name, preventDefault() { stopped = true; } }); return stopped; };
+
+  events.pointermove({ pointerType: 'mouse', clientX: 200, clientY: 100 });
+  events.pointermove({ pointerType: 'mouse', clientX: 201, clientY: 101 });
+  events.pointerleave({ pointerType: 'mouse' });
+  assert.deepEqual(seen.splice(0), [[1, 5], null], 'one report per reading, and none once the pointer has left');
+
+  events.pointermove({ pointerType: 'touch', clientX: 200, clientY: 100 });
+  assert.deepEqual(seen.splice(0), [], 'a finger that only scrolls past reads nothing');
+  events.pointerdown({ isPrimary: true, pointerId: 1, pointerType: 'touch', clientX: 140, clientY: 50 });
+  events.pointermove({ pointerType: 'touch', clientX: 900, clientY: 900 });
   events.pointerup();
   events.pointerleave({ pointerType: 'touch' });
-  assert.equal(inspecting, true);
-  key('Home');
-  key('ArrowLeft');
-  assert.equal(props['aria-valuenow'], 0);
+  assert.deepEqual(seen.splice(0), [[0, 2], [2, 10]], 'a drag stays inside the plot and leaves its reading up');
+
+  assert.equal(key('Escape'), false);
+  assert.equal(key('ArrowRight'), true);
+  key('ArrowDown');
   key('PageUp');
-  key('ArrowRight');
-  assert.equal(props['aria-valuenow'], 13);
-  key('Escape');
-  assert.equal(inspecting, false);
-  props['aria-disabled'] = 'true';
   key('Home');
-  events.pointermove({ target: plot(0), clientX: 20 });
-  assert.equal(inspecting, false);
+  assert.deepEqual(seen.splice(0), [null, [1, 4], [2, 4], [2, 10], [2, 0]], 'keys start from the highest point');
+  assert.equal(key('Tab'), false);
+
+  survey.refresh();
+  assert.deepEqual(seen.splice(0), [[2, 0]]);
+  view = null;
+  survey.refresh();
+  assert.deepEqual(seen.splice(0), [null]);
+  assert.equal(key('ArrowRight'), false);
+  events.pointerdown({ isPrimary: true, pointerId: 1, clientX: 140, clientY: 50 });
+  assert.deepEqual(seen, []);
 });
 
 test('browser scripts keep their JavaScript variables through Flux substitution', () => {

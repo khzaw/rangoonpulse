@@ -2263,6 +2263,14 @@ async function getResourceAdvisorUi() {
 // Named queries are the only Prometheus surface exposed to the browser. Keep
 // scrape selection aligned with the monitoring dashboards to avoid duplicate
 // kubelet /metrics/resource and /metrics/cadvisor samples.
+// CPU in cores per workload: a pod's generated suffix is cut so that restarts and
+// replicas stay on one line. Only the day's 80 busiest are kept, and values are
+// rounded, so that a day of them fits the response budget.
+function workloadCpu(range) {
+  const pod = "(.+?)(?:-[a-f0-9]{6,10}-[a-z0-9]{5}|-[a-z0-9]{5}|-[0-9]{1,3})?";
+  return 'sum by(namespace,workload)(label_replace(rate(container_cpu_usage_seconds_total{job="kubelet",metrics_path="/metrics/cadvisor",container!="",container!="POD"}' + range + '), "workload", "$1", "pod", "' + pod + '"))';
+}
+
 const METRIC_QUERIES = Object.freeze(Object.fromEntries(Object.entries({
   cluster_watts: { expr: 'homelab:cluster_estimated_power_watts', kind: "range" },
   homelab_watts: { expr: 'homelab:estimated_power_watts', kind: "range" },
@@ -2284,7 +2292,8 @@ const METRIC_QUERIES = Object.freeze(Object.fromEntries(Object.entries({
   pvc_capacity: { expr: 'homelab:pvc_capacity_bytes', labels: "namespace persistentvolumeclaim storageclass node" },
   pvc_class: { expr: 'kube_persistentvolumeclaim_info', labels: "namespace persistentvolumeclaim storageclass volumename" },
   pvc_requested: { expr: 'kube_persistentvolumeclaim_resource_requests_storage_bytes', labels: "namespace persistentvolumeclaim" },
-  pvc_util_7d: { expr: 'homelab:pvc_utilization:ratio', kind: "range", fixedRangeHours: 168, minStep: 3600, labels: "namespace persistentvolumeclaim storageclass node" },
+  pvc_util_7d: { expr: 'round(homelab:pvc_utilization:ratio, 0.0001)', kind: "range", fixedRangeHours: 168, minStep: 10800, labels: "namespace persistentvolumeclaim storageclass node" },
+  workload_cpu: { expr: 'round(' + workloadCpu("[20m]") + ' and topk(80, ' + workloadCpu("[24h] @ end()") + '), 0.0001)', kind: "range", fixedRangeHours: 24, minStep: 1200, labels: "namespace workload" },
   pod_info: { expr: 'kube_pod_info{node!=""}', labels: "namespace pod node created_by_kind created_by_name" },
   pod_mem_request: { expr: 'sum by(namespace,pod)(kube_pod_container_resource_requests{resource="memory",unit="byte"})', labels: "namespace pod" },
   pod_mem_usage: { expr: 'sum by(namespace,pod)(container_memory_working_set_bytes{job="kubelet",metrics_path="/metrics/cadvisor",container!="",container!="POD"})', labels: "namespace pod" },

@@ -7,11 +7,6 @@ function series(values, labels = {}) {
   return { labels, values: values.map((value, index) => [index * 300, value]) };
 }
 
-function coordinates(svg, element) {
-  return [...svg.matchAll(new RegExp(`<${element}\\b[^>]*points="([^"]+)"`, "g"))]
-    .map((match) => match[1].split(" ").map((point) => point.split(",").map(Number)));
-}
-
 test("metric values preserve zero and gaps without coercing missing or invalid data", () => {
   const input = series([0, null, 0.5, NaN, Infinity, -Infinity, "0", undefined, false]);
 
@@ -64,6 +59,10 @@ test("formatters retain real zero values and use nonbreaking unit spacing", () =
   assert.equal(Pulse.fmt.bytes(1.5 * 1024 ** 2), "1.5\u00a0Mi");
   assert.equal(Pulse.fmt.bytes(1024 ** 3), "1\u00a0Gi");
   assert.equal(Pulse.fmt.bytes(2 * 1024 ** 4), "2\u00a0Ti");
+  assert.equal(Pulse.fmt.cores(0), "0m");
+  assert.equal(Pulse.fmt.cores(0.1734), "173m");
+  assert.equal(Pulse.fmt.cores(0.9996), "1\u00a0cores");
+  assert.equal(Pulse.fmt.cores(1.314), "1.31\u00a0cores");
 });
 
 test("formatters render unavailable data as unavailable rather than a fabricated zero", () => {
@@ -74,95 +73,146 @@ test("formatters render unavailable data as unavailable rather than a fabricated
   }
 });
 
-test("sparklines break both strokes and fills at missing observations", () => {
-  const svg = Pulse.sparkline([0, 1, null, 4, 5], { fill: true });
-  const lines = coordinates(svg, "polyline");
-  const fills = coordinates(svg, "polygon");
-
-  assert.equal(lines.length, 2);
-  assert.deepEqual(lines.map((line) => line.map(([x]) => x)), [[0, 30], [90, 120]]);
-  assert.equal(fills.length, 2);
-  assert.ok(fills[0].every(([x]) => x <= 30));
-  assert.ok(fills[1].every(([x]) => x >= 90));
-  assert.equal((svg.match(/vector-effect="non-scaling-stroke"/g) || []).length, 2);
+test("a moment is described by the closest reading that is near enough to speak for it", () => {
+  const input = { values: [[0, 1], [300, null], [600, 0], [4000, 9]] };
+  assert.equal(Pulse.near(input, 320), 0);
+  assert.equal(Pulse.near(input, 100), 1);
+  assert.equal(Pulse.near(input, 2000), null);
+  assert.equal(Pulse.near(undefined, 0), null);
 });
 
-test("sparklines report no history only when no finite samples exist", () => {
-  for (const data of [[], [null], [NaN, Infinity, undefined]]) {
-    assert.match(Pulse.sparkline(data), /No history available/);
-    assert.doesNotMatch(Pulse.sparkline(data), /<svg/);
-  }
-  assert.match(Pulse.sparkline([0, 0]), /<svg/);
+test("names drop what the machine added and keep what a person would say", () => {
+  const nodes = ["talos-7nf-osf"];
+  for (const [given, said] of [
+    ["kube-prometheus-stack-grafana", "grafana"],
+    ["prometheus-kube-prometheus-stack-prometheus", "prometheus"],
+    ["kube-apiserver-talos-7nf-osf", "kube-apiserver"],
+    ["jellyfin", "jellyfin"],
+  ]) assert.equal(Pulse.workloadName(given, nodes), said);
+  for (const [given, said] of [
+    ["comicarr-7d9f8b6c5d-x2v9k", "comicarr"], ["calico-node-8xk2p", "calico-node"], ["media-postgres-0", "media-postgres"],
+    ["kube-apiserver-talos-7nf-osf", "kube-apiserver"],
+  ]) assert.equal(Pulse.podName(given, nodes), said);
+  assert.equal(Pulse.claimName("media"), "media");
+  assert.equal(Pulse.claimName("prometheus-kube-prometheus-stack-prometheus-db-prometheus-kube-prometheus-stack-prometheus-0"), "prometheus");
 });
 
-test("singleton and flat histories remain visible with finite coordinates", () => {
-  const singleton = Pulse.sparkline([0], { dot: true });
-  assert.match(singleton, /<circle cx="60" cy="14"/);
-  assert.match(singleton, /<rect x="59" y="13"/);
+const cpu = (workload, values) => ({ labels: { namespace: "default", workload }, values });
 
-  for (const value of [0, 1, -1, 1024 ** 4]) {
-    const svg = Pulse.sparkline([value, value, value]);
-    const [points] = coordinates(svg, "polyline");
-    assert.equal(points.length, 3);
-    assert.ok(points.flat().every(Number.isFinite));
-    assert.ok(points.every(([, y]) => y > 0 && y < 28));
-    assert.equal(new Set(points.map(([, y]) => y)).size, 1);
-  }
+test("a day of CPU reads busiest first, each line rising from its own quietest moment", () => {
+  const { times, rows } = Pulse.workloads({ state: "live", step: 1200, series: [
+    cpu("quiet", [[0, .01], [1200, .01], [2400, .03]]),
+    cpu("busy", [[0, 1], [1200, 3], [2400, 2]]),
+    cpu("idle", [[0, 0], [1200, 0], [2400, 0]]),
+    cpu("late", [[2400, .5]]),
+  ] });
+  assert.deepEqual(times, [0, 1200, 2400]);
+  assert.deepEqual(rows.map((row) => row.name), ["busy", "late", "quiet"]);
+  const [busy, late, quiet] = rows.map((row) => row.points);
+  assert.deepEqual(busy.map(([x, level]) => [x, Math.round(level * 1000)]), [[0, 0], [.5, 1000], [1, 500]]);
+  assert.deepEqual(busy.map(([, , cores, time]) => [cores, time]), [[1, 0], [3, 1200], [2, 2400]], "figures stay exact");
+  assert.ok(quiet[2][1] > .02 && quiet[2][1] < .5, "a small swing is lifted into view without rivalling the largest");
+  assert.deepEqual(late.map(([, level, cores]) => [level, cores]), [[0, null], [0, null], [0, .5]], "a workload that was not running lies flat");
 });
 
-test("nonfinite data creates gaps instead of invalid SVG coordinates", () => {
-  const svg = Pulse.sparkline([0, 1, Infinity, 2, 3, NaN, 4, 5], { fill: true, dot: true });
-
-  assert.equal(coordinates(svg, "polyline").length, 3);
-  assert.ok(coordinates(svg, "polyline").flat(2).every(Number.isFinite));
-  assert.ok(coordinates(svg, "polygon").flat(2).every(Number.isFinite));
-  assert.doesNotMatch(svg, /NaN|Infinity|undefined/);
+test("a moment without any sample breaks every line, and a failed query draws none", () => {
+  const { rows: [row] } = Pulse.workloads({ state: "live", step: 1200, series: [cpu("app", [[0, 1], [1200, 2], [6000, 1], [7200, 3]])] });
+  assert.deepEqual(row.points.map((point) => point[1] === null), [false, false, true, false, false]);
+  assert.deepEqual(Pulse.workloads({ state: "degraded", series: [cpu("app", [[0, 1]])] }).rows, []);
+  assert.deepEqual(Pulse.workloads(undefined).rows, []);
 });
 
-test("explicit chart bounds clamp outliers and respect custom chart dimensions", () => {
-  const svg = Pulse.sparkline([-1, 0.5, 2], { min: 0, max: 1, width: 240, height: 60 });
-  const [points] = coordinates(svg, "polyline");
-
-  assert.match(svg, /viewBox="0 0 240 60"/);
-  assert.match(svg, /preserveAspectRatio="none"/);
-  assert.deepEqual(points, [[0, 58], [120, 30], [240, 2]]);
+test("the busiest rows stand in the middle", () => {
+  const order = Pulse.centred([1, 2, 3, 4, 5]);
+  assert.deepEqual(order, [5, 3, 1, 2, 4]);
+  assert.deepEqual(Pulse.centred([]), []);
 });
 
-test("the endpoint marker follows the last observation before trailing gaps", () => {
-  const svg = Pulse.sparkline([0, 1, null, 2, null], { min: 0, max: 2, dot: true });
+test("a week of power is one line for each Singapore day, joined at midnight", () => {
+  const start = Date.parse("2026-12-20T14:00:00Z") / 1000;
+  const values = Array.from({ length: 7 }, (_, index) => [start + index * 3600, 40 + index * 10]);
+  const [sunday, monday] = Pulse.days({ values });
+  assert.deepEqual([sunday.name, sunday.key, monday.name, monday.key], ["Sun", "2026-12-20", "Mon", "2026-12-21"]);
+  assert.deepEqual(sunday.points.at(-1).slice(0, 1).concat(sunday.points.at(-1)[3]), [1, null], "the shared midnight point is not a reading");
+  assert.equal(monday.points[0][0], 0);
+  assert.equal(sunday.points.at(-1)[1], monday.points[0][1]);
+  const readings = [...sunday.points, ...monday.points].filter((point) => point[3] !== null);
+  assert.deepEqual(readings.map((point) => [point[3], point[2]]), values);
 
-  assert.match(svg, /<rect x="89" y="1" width="2" height="2"/);
-  assert.doesNotMatch(Pulse.sparkline([0, 1]), /<rect/);
+  const gap = Pulse.days({ values: [...values.slice(3), [start + 9 * 3600, 50], [start + 10 * 3600, 60], [start + 11 * 3600, 60]] });
+  assert.ok(gap[0].points.some((point) => point[1] === null), "an outage breaks the line");
+  assert.deepEqual(Pulse.days(undefined), []);
+  assert.equal(Pulse.days({ values: Array.from({ length: 240 }, (_, index) => [start + index * 3600, index % 5]) }).length, 7);
 });
 
-test("chart labels escape markup and cannot introduce SVG attributes", () => {
-  const svg = Pulse.sparkline([0, 1], { label: 'disk " onclick="alert(1) <script>&\'' });
-
-  assert.match(svg, /aria-label="disk &quot; onclick=&quot;alert\(1\) &lt;script&gt;&amp;&#39;"/);
-  assert.doesNotMatch(svg, /<script>| onclick="/);
-  assert.match(svg, /role="img"/);
+test("hours are named every six, with midnight given its weekday", () => {
+  const noon = Date.parse("2026-12-21T12:00:00Z") / 1000;
+  const ticks = Pulse.hourTicks(noon, noon + 86400);
+  assert.deepEqual(ticks.map((tick) => tick.label), ["Tue", "06:00", "12:00", "18:00"]);
+  assert.equal(ticks[0].x, 4 / 24);
+  assert.deepEqual(Pulse.hourTicks(undefined, undefined), []);
 });
 
-test("halftone fills use unique pattern IDs with references confined to their own chart", () => {
-  const first = Pulse.sparkline([0, 1], { fill: true, pattern: true });
-  const second = Pulse.sparkline([0, 1], { fill: true, pattern: true });
-  const firstId = first.match(/<pattern id="([^"]+)"/)[1];
-  const secondId = second.match(/<pattern id="([^"]+)"/)[1];
+const hill = (key, levels) => ({ key, name: key, points: levels.map((level, index) => [index / (levels.length - 1), level, level, index * 100]) });
 
-  assert.notEqual(firstId, secondId);
-  assert.ok(first.includes(`fill="url(#${firstId})"`));
-  assert.ok(second.includes(`fill="url(#${secondId})"`));
-  assert.ok(!first.includes(secondId));
-  assert.ok(!second.includes(firstId));
+test("ridge lines stay inside their drawing, and each hides what stands behind it", () => {
+  const view = Pulse.ridge([hill("back", [0, 1, 0]), hill("front", [0, .2, 0])], { width: 300, height: 100 });
+  assert.equal(view.lines[1].base, 98);
+  assert.ok(view.lines.every((line) => line.spots.every(([x, y]) => x >= 0 && x <= 300 && y >= 0 && y <= 100)));
+  assert.ok(view.svg.indexOf('class="ridge-mask"') < view.svg.indexOf('class="ridge-line"'));
+  assert.equal((view.svg.match(/class="ridge-line"/g) || []).length, 2);
+  assert.deepEqual(view.peak, { line: 0, column: 1 });
+  assert.doesNotMatch(view.svg, /NaN|undefined|Infinity/);
 });
 
-test("ink density distinguishes missing usage and each documented utilization boundary", () => {
-  for (const missing of [null, undefined, NaN, Infinity, "0"]) {
-    assert.equal(Pulse.inkStep(missing), 0);
-  }
-  for (const [ratio, step] of [[0, 1], [0.249, 1], [0.25, 2], [0.499, 2], [0.5, 3], [0.749, 3], [0.75, 4], [1, 4], [1.001, 5]]) {
-    assert.equal(Pulse.inkStep(ratio), step, `density for utilization ${ratio}`);
-  }
+test("a break in a line is a gap in the drawing and cannot be read", () => {
+  const row = hill("app", [0, 1, .5, .5]);
+  row.points.splice(2, 0, [.5, null, null, null]);
+  const { svg, step } = Pulse.ridge([row], { width: 100, height: 100 });
+  assert.equal((svg.match(/class="ridge-line" d="([^"]+)"/)[1].match(/M/g) || []).length, 2);
+  assert.deepEqual(step({ line: 0, column: 1 }, { column: 1 }), { line: 0, column: 3 });
+  assert.deepEqual(step({ line: 0, column: 1 }, { column: Infinity }), { line: 0, column: 4 });
+});
+
+test("the pointer reads the visible line closest to it", () => {
+  const view = Pulse.ridge([hill("back", [0, 0, 0]), hill("front", [0, 0, 0])], { width: 200, height: 100 });
+  const [back, front] = view.lines.map((line) => line.base / 100);
+  assert.deepEqual(view.at(.5, back + .01), { line: 0, column: 1 });
+  assert.deepEqual(view.at(.98, front - .01), { line: 1, column: 2 });
+  assert.deepEqual(view.step({ line: 0, column: 2 }, { line: 5 }), { line: 1, column: 2 });
+  assert.equal(Pulse.ridge([hill("flat", [null, null])], { width: 10, height: 10 }).at(.5, .5), null);
+});
+
+test("upright lines are named where names fit, and redden only above their request", () => {
+  const items = [
+    { name: "over<b>", level: 1, mark: .6 }, { name: "under", level: .8, mark: .9 }, { name: "close", level: .78 },
+    { name: "beyond", level: .5, mark: 3 }, { name: "small", level: .01, tone: "restarted" }, { name: "silent", level: null },
+  ];
+  const view = Pulse.spectrum(items);
+  assert.equal((view.svg.match(/class="spectrum-line"/g) || []).length, 5);
+  assert.equal((view.svg.match(/class="spectrum-none"/g) || []).length, 1);
+  assert.equal((view.svg.match(/class="spectrum-over"/g) || []).length, 1);
+  assert.equal((view.svg.match(/class="spectrum-mark"/g) || []).length, 2, "a request above the scale has no mark");
+  assert.equal((view.svg.match(/class="spectrum-note"/g) || []).length, 1);
+  assert.deepEqual([...view.svg.matchAll(/<span[^>]*>([^<]+)<\/span>/g)].map((match) => match[1]), ["over&lt;b&gt;", "under", "beyond"]);
+  assert.deepEqual(view.at(.99), { line: 0, column: 5 });
+  assert.deepEqual(view.step({ line: 0, column: 5 }, { column: 1 }), { line: 0, column: 5 });
+  assert.equal(Pulse.spectrum([]).peak, null);
+  assert.equal(Pulse.spectrum([]).at(.5), null);
+});
+
+test("months of cost are counted in lines of one round sum and say what is missing", () => {
+  const month = (month, costSgd, more = {}) => ({ month, costSgd, final: true, coveragePercent: 100, collectedUntil: "2026-12-20T16:10:00.000Z", ...more });
+  const now = Date.parse("2026-12-22T12:00:00Z");
+  const html = Pulse.months({ state: "recorded", months: [month("2026-10", 2.5273, { coveragePercent: 28.7 }), month("2026-11", 15.898), month("2026-12", 10.7015, { final: false, coveragePercent: 99.3 })] }, now);
+  assert.deepEqual([...html.matchAll(/--lines:(\d+)/g)].map((match) => Number(match[1])), [5, 32, 21]);
+  assert.match(html, /Each line is S\$\u00a00\.50/);
+  assert.match(html, /Oct<br>29% recorded/);
+  assert.match(html, /<span>Nov<\/span>/);
+  assert.match(html, /<span>Dec so far<\/span>/);
+  assert.match(Pulse.months({ months: [month("2026-11", 15.9)] }, now + 10 * 86400000), /data-overdue>Last collected 21 Dec/);
+  assert.match(Pulse.months({ state: "unavailable", months: [month("2026-11", 1)] }), /unavailable/);
+  assert.match(Pulse.months({ months: [month("2026-13", 1), month("2026-11", -1), month("<b>", 1)] }), /No months/);
 });
 
 test("fetch requests named metrics and range with a bounded abort signal", async (t) => {

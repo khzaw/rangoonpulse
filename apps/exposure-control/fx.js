@@ -207,29 +207,6 @@
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', window.getComputedStyle(document.documentElement).backgroundColor);
   }
 
-  /* ----------------------------------------------------------- spotlight */
-
-  // One delegated listener; panels read --mx/--my to light the dots beneath
-  // the pointer. Fine pointers only: touch has no hover to follow.
-  function spotlight(selector) {
-    if (!window?.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
-    let pending = null;
-    let queued = false;
-    window.document.addEventListener('pointermove', (event) => {
-      pending = event;
-      if (queued) return;
-      queued = true;
-      window.requestAnimationFrame(() => {
-        queued = false;
-        const target = pending.target?.closest?.(selector);
-        if (!target) return;
-        const bounds = target.getBoundingClientRect();
-        target.style.setProperty('--mx', (pending.clientX - bounds.left).toFixed(1) + 'px');
-        target.style.setProperty('--my', (pending.clientY - bounds.top).toFixed(1) + 'px');
-      });
-    }, { passive: true });
-  }
-
   /* --------------------------------------------------------------- glide */
 
   // Slides one indicator to whichever child currently matches `active`.
@@ -536,52 +513,55 @@
     return { open, close: () => dialog.close(), toggle: () => (dialog.open ? dialog.close() : open()) };
   }
 
-  // One slider may span multiple plots. Keep the initial plot during a
-  // drag so crossing the gutter never jumps back to the previous day.
-  function scrub(slider, plot, inspect) {
-    let dragPlot = null;
-    const end = () => Number(slider.getAttribute('aria-valuemax'));
-    const current = () => Number(slider.getAttribute('aria-valuenow'));
-    const enabled = () => slider.getAttribute('aria-disabled') === 'false';
+  // Reads a drawing by pointer, touch drag or arrow keys. `view()` gives the drawing
+  // on screen: `at(x, y)` finds the { line, column } under a point of it, `step()`
+  // moves from one to the next, and `peak` is where the keys start. `show(null)`
+  // puts the resting state back.
+  function survey(stage, view, show) {
+    let spot = null;
+    let held = false;
+    function set(next) {
+      if (next === spot || next && spot && next.line === spot.line && next.column === spot.column) return;
+      spot = next;
+      show(spot);
+    }
     function read(event) {
-      const area = dragPlot || event.target.closest(plot);
-      if (!area || !enabled()) return;
-      const { left, width } = area.getBoundingClientRect();
-      const index = Math.round(Math.max(0, Math.min(1, (event.clientX - left) / width)) * end());
-      if (index !== current() || !slider.classList.contains('is-inspecting')) inspect(index);
+      const { left, top, width, height } = stage.getBoundingClientRect();
+      const share = (value) => Math.max(0, Math.min(1, value));
+      const next = view()?.at(share((event.clientX - left) / width), share((event.clientY - top) / height));
+      if (next) set(next);
     }
-    function reset() {
-      dragPlot = null;
-      if (slider.classList.contains('is-inspecting')) inspect(-1);
-    }
-    slider.addEventListener('pointerdown', (event) => {
-      if (!enabled() || !event.isPrimary) return;
-      dragPlot = event.target.closest(plot);
-      if (!dragPlot) return;
-      dragPlot.setPointerCapture(event.pointerId);
-      slider.focus({ preventScroll: true });
+    const reset = () => { held = false; set(null); };
+    stage.addEventListener('pointerdown', (event) => {
+      if (!event.isPrimary || !view()) return;
+      held = true;
+      stage.setPointerCapture(event.pointerId);
+      stage.focus({ preventScroll: true });
       read(event);
     });
-    slider.addEventListener('pointermove', read);
-    slider.addEventListener('pointerup', () => { dragPlot = null; });
-    slider.addEventListener('pointercancel', reset);
-    slider.addEventListener('pointerleave', (event) => {
-      if (!dragPlot && event.pointerType === 'mouse') reset();
+    stage.addEventListener('pointermove', (event) => { if (held || event.pointerType === 'mouse') read(event); });
+    stage.addEventListener('pointerup', () => { held = false; });
+    stage.addEventListener('pointercancel', reset);
+    stage.addEventListener('pointerleave', (event) => { if (!held && event.pointerType === 'mouse') reset(); });
+    stage.addEventListener('blur', reset);
+    // A tap leaves its reading up until the next tap elsewhere.
+    window?.document.addEventListener('pointerdown', function outside(event) {
+      if (!stage.isConnected) window.document.removeEventListener('pointerdown', outside);
+      else if (spot && !stage.contains(event.target)) reset();
     });
-    slider.addEventListener('blur', reset);
-    slider.addEventListener('keydown', (event) => {
-      if (!enabled()) return;
+    stage.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') return reset();
-      const index = current();
-      const page = Math.max(1, Math.round(end() / 24));
-      const keys = {
-        ArrowLeft: index - 1, ArrowDown: index - 1, ArrowRight: index + 1, ArrowUp: index + 1,
-        Home: 0, End: end(), PageDown: index - page, PageUp: index + page,
+      const drawing = view();
+      const moves = {
+        ArrowLeft: { column: -1 }, ArrowRight: { column: 1 }, ArrowUp: { line: -1 }, ArrowDown: { line: 1 },
+        PageUp: { column: 6 }, PageDown: { column: -6 }, Home: { column: -Infinity }, End: { column: Infinity },
       };
-      if (!Object.hasOwn(keys, event.key)) return;
+      if (!drawing?.peak || !Object.hasOwn(moves, event.key)) return;
       event.preventDefault();
-      inspect(Math.max(0, Math.min(end(), keys[event.key])));
+      set(drawing.step(spot || drawing.peak, moves[event.key]));
     });
+    // A repaint keeps the reading that was up, if the drawing still has it.
+    return { set, refresh: () => { const kept = spot; spot = null; if (kept && view()?.has(kept)) set(kept); else show(null); } };
   }
 
   /* -------------------------------------------------------- theme reveal */
@@ -604,5 +584,5 @@
     transition.finished.finally(() => document.documentElement.classList.remove('is-theming'));
   }
 
-  return { escape, score, rank, replay, swapText, clearable, fieldError, rollMarkup, roll, tickPlan, tick, arrive, turn, tint, spotlight, glide, toast, dismiss, palette, scrub, reveal };
+  return { escape, score, rank, replay, swapText, clearable, fieldError, rollMarkup, roll, tickPlan, tick, arrive, turn, tint, glide, toast, dismiss, palette, survey, reveal };
 });

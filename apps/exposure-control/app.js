@@ -2667,6 +2667,7 @@
 
       let pulseRequest = null;
       const pulseBatches = [
+        { range: '24h', names: ['workload_cpu'] },
         { range: '24h', names: ['homelab_watts', 'node_watts', 'node_req_cpu', 'node_req_mem', 'node_info', 'node_hardware', 'node_pods', 'rpi_low_voltage'] },
         { range: '7d', names: ['homelab_watts', 'tariff'] },
         { range: '24h', names: ['pvc_class', 'pvc_util', 'pvc_used', 'pvc_capacity', 'pvc_requested'] },
@@ -2675,281 +2676,203 @@
       ];
       const pulseMetric = (name, range = '24h') => dashboardState.metrics[name + '|' + range];
 
-      const strip = document.getElementById('pulseStrip');
-      const pulseRange = document.getElementById('pulseRange');
-      let stripTimes = [];
-      let stripReadings = [];
-      let inspectedAt = null;
+      const pulseEl = document.getElementById('pulse');
+      const readingsEl = document.getElementById('pulseReadings');
+      const machinesEl = document.getElementById('pulseMachines');
+      const volumesEl = document.getElementById('storageIndex');
+      const sampleTime = new Intl.DateTimeFormat('en-GB', { timeZone: CLOCK_ZONE, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+      const sampledAt = (seconds) => sampleTime.format(new Date(seconds * 1000)).replace(',', '');
+      const pulseNodes = () => (pulseMetric('node_info')?.series || []).map((series) => series.labels.node);
+      const figure = (value, label, more = '') => '<div class="figure"' + more + '><strong>' + value + '</strong><span>' + label + '</span></div>';
 
-      function renderPulseStrip() {
-        const P = window.Pulse;
-        const cells = vitalSeries(overviewNodes());
-        const { times, histories } = P.alignSeries(cells.map(([, series]) => series));
-        stripTimes = times;
-        stripReadings = cells.map(([name, series, format, threshold], i) => ({
-          label: name === 'Restarts' ? 'Restarts · 1h' : name,
-          current: P.last(series), history: histories[i], format, threshold,
-        }));
-        strip.innerHTML = stripReadings.map(({ label, current, history, format }) => {
-          const finite = history.filter(P.numeric);
-          const range = finite.length ? format(Math.min(...finite)) + ' – ' + format(Math.max(...finite)) : 'No data';
-          const chart = finite.length ? P.sparkline(history, { width: 240, height: 40, dot: true, label }) : '';
-          return '<div class="tile"><div class="tile-label">' + label + '</div>' +
-            '<div class="tile-value" data-roll="' + attrText(format(current)) + '">' + format(current) + '</div>' +
-            '<div class="tile-spark">' + chart + '</div><div class="tile-sub">' + range + '</div></div>';
-        }).join('');
-        strip.tabIndex = times.length ? 0 : -1;
-        strip.setAttribute('aria-disabled', String(!times.length));
-        strip.setAttribute('aria-valuemax', String(Math.max(0, times.length - 1)));
-        inspectSample(times.indexOf(inspectedAt));
-      }
-
-      function inspectSample(index) {
-        const inspecting = index >= 0 && index < stripTimes.length;
-        inspectedAt = inspecting ? stripTimes[index] : null;
-        const time = inspecting ? crosshairTime.format(new Date(inspectedAt * 1000)) : 'Last 24h';
-        pulseRange.textContent = time;
-        strip.classList.toggle('is-inspecting', inspecting);
-        const position = stripTimes.length > 1 ? index / (stripTimes.length - 1) : .5;
-        strip.style.setProperty('--cursor', (position * 100) + '%');
-        const readings = stripReadings.map(({ label, current, history, format, threshold }, i) => {
-          const tile = strip.children[i];
-          const value = inspecting ? history[index] : current;
-          tile.dataset.tone = value > threshold ? 'warning' : 'neutral';
-          const number = tile.querySelector('.tile-value');
-          if (inspecting || number.dataset.rolled) number.textContent = format(value);
-          if (inspecting) number.dataset.rolled = '1';
-          return label + ' ' + format(value);
+      // A plot keeps its element, listeners and the reading on it while the drawing
+      // inside is repainted. `read(spot, view)` says where the tag goes and what it
+      // says: { x, y, tag, text, time }; at rest the spot is null.
+      function plot(node, read) {
+        const entry = { node, view: null, size: '' };
+        entry.survey = fx.survey(node, () => entry.view, (spot) => {
+          const view = entry.view;
+          if (!view) return;
+          const { x = 0, y = 0, tag = '', text = '', time = '', line = '' } = read(spot, view) || {};
+          node.classList.toggle('is-read', Boolean(spot));
+          const mark = node.querySelector('.plot-tag');
+          mark.innerHTML = tag;
+          mark.dataset.side = x > .62 ? 'left' : 'right';
+          node.style.setProperty('--x', x * 100 + '%');
+          node.style.setProperty('--y', y * 100 + '%');
+          node.querySelector('.plot-time').textContent = time;
+          node.querySelector('.ridge-hot')?.setAttribute('d', line);
+          node.querySelectorAll('.spectrum-art > .is-hot').forEach((mark) => mark.classList.remove('is-hot'));
+          if (spot && view.items) node.querySelector('.spectrum-art').children[spot.column].classList.add('is-hot');
+          node.setAttribute('aria-valuenow', String(spot ? spot.column : 0));
+          node.setAttribute('aria-valuetext', text);
         });
-        strip.setAttribute('aria-valuenow', String(inspecting ? index : Math.max(0, stripTimes.length - 1)));
-        strip.setAttribute('aria-valuetext', [time, ...readings].join(', '));
+        entry.paint = (view, more = '') => {
+          entry.view = view.peak ? view : null;
+          node.innerHTML = view.svg + more + '<i class="plot-cursor"></i><time class="plot-time"></time><span class="plot-tag"></span>';
+          node.tabIndex = view.peak ? 0 : -1;
+          node.setAttribute('aria-valuemax', String((view.items || view.lines[0]?.points || [0]).length - 1));
+          entry.survey.refresh();
+        };
+        return entry;
+      }
+      const ticks = (hours) => '<div class="plot-hours" aria-hidden="true">' + hours.map(({ x, label }) => '<span style="left:' + (x * 100).toFixed(2) + '%">' + label + '</span>').join('') + '</div>';
+
+      function paintReadings(time) {
+        const P = window.Pulse;
+        readingsEl.innerHTML = vitalSeries(overviewNodes()).map(([name, series, format, threshold]) => {
+          const text = format(time ? P.near(series, time) : P.last(series));
+          const value = time ? P.near(series, time) : P.last(series);
+          return figure(time ? text : '<span data-roll="' + attrText(text) + '">' + text + '</span>', name === 'Restarts' ? 'Restarts, 1 h' : name, value > threshold ? ' data-tone="high"' : '');
+        }).join('');
       }
 
-      function pulseSectionHeader(title, detail) {
-        return '<div class="block-head"><h2 class="block-title" tabindex="-1">' + escapeHtml(title) + '</h2><div class="page-meta">' + escapeHtml(detail) + '</div></div>';
-      }
-
-      // Drawing width inside a padded pulse block. An empty block is not laid
-      // out yet, so its first render measures the column it will fill.
-      function pulseInnerWidth(el) {
-        const style = window.getComputedStyle(el);
-        const outer = el.clientWidth || el.parentElement.clientWidth - 2;
-        return Math.max(280, outer - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
-      }
-
-      const nodeTwins = document.getElementById('nodeTwins');
-      nodeTwins.addEventListener('click', (event) => {
-        const button = event.target.closest('.twin-machine');
-        if (button) button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
+      const ridgePlot = plot(document.getElementById('pulseRidge'), (spot, view) => {
+        const at = spot || view.peak;
+        const line = view.lines[at.line];
+        const [x, , cores, time] = line.points[at.column];
+        const { height } = ridgePlot;
+        paintReadings(spot ? time : null);
+        const reading = window.Pulse.fmt.cores(cores);
+        return {
+          x, y: line.spots[at.column][1] / height, line: spot ? line.line : '', time: sampledAt(time).slice(4),
+          tag: '<b>' + escapeHtml(line.name) + '</b> ' + reading + (spot ? '' : ' at ' + sampledAt(time).slice(4)),
+          text: sampledAt(time) + ', ' + line.key + ' ' + reading,
+        };
       });
-
-      function renderNodeTwins() {
-        const schematics = new Set(Array.from(nodeTwins.querySelectorAll('[aria-pressed="true"]'), (button) => button.dataset.node));
-        const focused = nodeTwins.contains(document.activeElement) ? document.activeElement.dataset.node : null;
+      // Until the first reading arrives every line lies flat.
+      function paintRidge() {
         const P = window.Pulse;
-        const info = pulseMetric('node_info')?.series || [];
-        const lookup = (name, node) => P.byLabel(pulseMetric(name), 'node').get(node);
-        const models = info.map((series) => {
-          const name = series.labels.node;
-          const value = (metric) => P.last(lookup(metric, name));
-          const machine = lookup('node_hardware', name)?.labels.machine;
-          const arch = machine === 'aarch64' ? 'arm64' : machine === 'x86_64' ? 'amd64' : machine || 'unknown';
-          const roles = (pulseMetric('node_role')?.series || []).filter((entry) => entry.labels.node === name).map((entry) => entry.labels.role);
-          return { name, arch, roles, schematic: schematics.has(name), ready: value('node_ready'), cpu: value('node_cpu'), mem: value('node_mem'), watts: value('node_watts'), reqCpu: value('node_req_cpu'), reqMem: value('node_req_mem'), pods: value('node_pods'), kernel: series.labels.kernel_version, lowVoltage: value('rpi_low_voltage') === 1, wattsSeries: lookup('node_watts', name) };
-        }).sort((a, b) => Number(b.roles.includes('control-plane')) - Number(a.roles.includes('control-plane')) || a.name.localeCompare(b.name));
-        const ready = models.filter((model) => model.ready === 1).length;
-        const pods = models.every((model) => P.numeric(model.pods)) ? models.reduce((sum, model) => sum + model.pods, 0) : null;
-        nodeTwins.innerHTML = pulseSectionHeader('Machines', models.length ? ready + '/' + models.length + ' ready · ' + P.number(pods, 0) + ' pods' : 'unavailable') +
-          (models.length ? '<div class="node-twins-grid">' + models.map(P.twinCard).join('') + '</div><div class="pulse-reading-key"><span class="key-halftone"></span> usage <span class="key-request"></span> requested</div>' : '<p class="pulse-empty">No node data.</p>');
-        if (focused) Array.from(nodeTwins.querySelectorAll('.twin-machine')).find((button) => button.dataset.node === focused)?.focus({ preventScroll: true });
+        const { width, height } = ridgePlot.node.getBoundingClientRect();
+        if (!width) return;
+        const { times, rows } = P.workloads(pulseMetric('workload_cpu'), pulseNodes());
+        const most = height < 460 ? 44 : 80;
+        const lines = rows.length ? P.centred(rows.slice(0, most)) : Array.from({ length: most }, () => ({ points: [[0, 0, null, null], [1, 0, null, null]] }));
+        ridgePlot.height = height;
+        ridgePlot.paint(P.ridge(lines, { width, height }), ticks(P.hourTicks(times[0], times.at(-1))));
+        if (!rows.length) paintReadings(null);
       }
 
-      function renderPowerTicker() {
+      const weekPlot = plot(document.getElementById('powerWeek'), (spot, view) => {
+        const at = spot || view.peak;
+        const line = view.lines[at.line];
+        const [x, , watts, time] = line.points[at.column];
+        const reading = window.Pulse.fmt.watts(watts);
+        return { x, y: line.spots[at.column][1] / weekPlot.height, line: spot ? line.line : '', tag: '<b>' + reading + '</b> ' + sampledAt(time), text: sampledAt(time) + ', ' + reading };
+      });
+      function paintWeek() {
         const P = window.Pulse;
-        const series = pulseMetric('homelab_watts', '7d')?.series?.[0];
+        const { width, height } = weekPlot.node.getBoundingClientRect();
+        if (!width) return;
+        const rows = P.days(pulseMetric('homelab_watts', '7d')?.series?.[0]);
+        const view = P.ridge(rows, { width, height, rise: 2.6 });
+        weekPlot.height = height;
+        weekPlot.paint(view, '<div class="week-days" aria-hidden="true">' + view.lines.map((line) => '<span style="top:' + (line.base / height * 100).toFixed(2) + '%">' + line.name + '</span>').join('') + '</div>' + ticks([0, 6, 12, 18].map((hour) => ({ x: hour / 24, label: String(hour).padStart(2, '0') + ':00' }))));
+      }
+      function paintPower() {
+        const P = window.Pulse;
         const tariff = P.last(pulseMetric('tariff', '7d')?.series?.[0]);
-        const power = P.power(series, tariff);
-        const ticks = P.dayTicks(series);
-        const points = series?.values || [];
-        const stats = [
-          [P.fmt.watts(P.last(pulseMetric('homelab_watts')?.series?.[0])), 'now'],
-          [P.numeric(power.kwh24h) ? P.number(power.kwh24h, 2) + ' kWh' : '—', '24 h'],
-          [P.fmt.sgd(power.sgdPerDay), 'per day'],
-          [P.fmt.sgd(power.sgd30d), '30 d projected'],
-        ];
-        const el = document.getElementById('powerTicker');
-        const width = pulseInnerWidth(el);
-        el.innerHTML = pulseSectionHeader('Power', '7 d · ' + (P.numeric(tariff) ? 'S$ ' + tariff.toFixed(4) + '/kWh' : 'no tariff')) +
-          '<div class="power-ticker"><div class="ticker-stats">' + stats.map(([value, label]) => '<div class="ticker-stat"><div class="ticker-value">' + value + '</div><div class="ticker-label">' + label + '</div></div>').join('') + '</div>' +
-          '<div class="ticker-wave" role="slider" aria-label="Power, last seven days" aria-valuemin="0">' + P.sparkline(P.values(series), { fill: true, pattern: true, ticks, width, height: 84, label: 'Estimated homelab power over seven days' }) + '</div>' +
-          '<div class="ticker-days">' + ticks.filter((tick) => tick.x > .015 && tick.x < .985).map((tick) => '<span style="left:' + tick.x * 100 + '%">' + escapeHtml(tick.label) + '</span>').join('') + '</div>' +
-          '<div class="ticker-note"><span>Estimate · Kubernetes nodes + Iris + nas</span>' + (power.kwh24h === null ? '<span>awaiting history</span>' : '') + '</div></div>' + P.monthlyLedger(dashboardState.monthlyPower);
-
-        const wave = el.querySelector('.ticker-wave');
-        const max = Math.max(0, points.length - 1);
-        wave.tabIndex = points.length ? 0 : -1;
-        wave.setAttribute('aria-disabled', String(!points.length));
-        wave.setAttribute('aria-valuemax', String(max));
-        const line = document.createElement('div');
-        line.className = 'crosshair';
-        line.innerHTML = '<span class="crosshair-chip"></span>';
-        wave.appendChild(line);
-        function inspectPower(index) {
-          const inspecting = index >= 0;
-          const point = points[inspecting ? index : max];
-          const text = point ? crosshairTime.format(new Date(point[0] * 1000)) + ' · ' + P.fmt.watts(point[1]) : 'No data';
-          wave.setAttribute('aria-valuenow', String(inspecting ? index : max));
-          wave.setAttribute('aria-valuetext', text);
-          wave.classList.toggle('is-inspecting', inspecting);
-          line.hidden = !inspecting;
-          if (!inspecting) return;
-          const position = max ? index / max : .5;
-          line.style.setProperty('--cursor', (position * 100) + '%');
-          line.dataset.side = position > .5 ? 'left' : 'right';
-          line.firstElementChild.textContent = text;
-        }
-        inspectPower(-1);
-        fx.scrub(wave, '.ticker-wave', inspectPower);
+        const power = P.power(pulseMetric('homelab_watts', '7d')?.series?.[0], tariff);
+        const rate = P.numeric(tariff) ? ' title="S$ ' + tariff.toFixed(4) + ' per kWh"' : '';
+        document.getElementById('powerReadings').innerHTML = figure(P.fmt.watts(P.last(pulseMetric('homelab_watts')?.series?.[0])), 'Now, all hosts', ' title="Kubernetes nodes + Iris + nas"') +
+          figure(P.numeric(power.kwh24h) ? P.number(power.kwh24h, 2) + '\u00a0kWh' : '—', '24 h') + figure(P.fmt.sgd(power.sgdPerDay), 'A day', rate) + figure(P.fmt.sgd(power.sgd30d), 'A month', rate);
+        document.getElementById('powerMonths').innerHTML = P.months(dashboardState.monthlyPower);
+        paintWeek();
       }
 
-      const expandedStorageGroups = new Set();
-      function renderStorageTanks() {
+      const machinePlots = new Map();
+      function paintMachines() {
+        const P = window.Pulse;
+        const nodes = pulseNodes();
+        const read = (metric, node) => P.byLabel(pulseMetric(metric), 'node').get(node);
+        const pods = P.joinPods(Object.fromEntries(['pod_info', 'pod_mem_request', 'pod_mem_usage', 'pod_restarts_24h', 'pod_phase'].map((name) => [name, pulseMetric(name)])));
+        // One scale for every machine, so their pods compare.
+        const full = Math.max(1, ...pods.map((pod) => pod.usage || 0));
+        const models = nodes.map((name) => {
+          const value = (metric) => P.last(read(metric, name));
+          const board = read('node_hardware', name)?.labels.machine;
+          const arch = board === 'aarch64' ? 'arm64' : board === 'x86_64' ? 'amd64' : board || '';
+          const roles = (pulseMetric('node_role')?.series || []).filter((entry) => entry.labels.node === name).map((entry) => entry.labels.role);
+          return { name, arch, roles, ready: value('node_ready'), cpu: value('node_cpu'), mem: value('node_mem'), watts: value('node_watts'), reqCpu: value('node_req_cpu'), reqMem: value('node_req_mem'), pods: value('node_pods'), kernel: read('node_info', name)?.labels.kernel_version, lowVoltage: value('rpi_low_voltage') };
+        }).sort((a, b) => Number(b.roles.includes('control-plane')) - Number(a.roles.includes('control-plane')) || a.name.localeCompare(b.name));
+        const shape = models.map((model) => model.name).join(' ');
+        if (machinesEl.dataset.shape !== shape) {
+          machinesEl.dataset.shape = shape;
+          machinePlots.clear();
+          machinesEl.innerHTML = models.map(() => '<div class="machine-cell"><div></div><div class="spectrum" role="slider" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></div></div>').join('') || '<p class="plate-empty">Unavailable</p>';
+        }
+        models.forEach((model, index) => {
+          const [head, node] = machinesEl.children[index].children;
+          node.setAttribute('aria-label', 'Memory by pod on ' + model.name);
+          head.innerHTML = P.machine(model);
+          if (!machinePlots.has(model.name)) machinePlots.set(model.name, plot(node, (spot, view) => {
+            if (!spot) return { text: view.items.length + ' pods' };
+            const { pod, name } = view.items[spot.column];
+            const facts = [P.fmt.bytes(pod.usage) + (pod.request ? ' of ' + P.fmt.bytes(pod.request) : ''), Math.round(pod.restarts || 0) ? Math.round(pod.restarts) + ' restarted' : '', pod.phase === 'Running' ? '' : pod.phase].filter(Boolean).join(', ');
+            return { x: (spot.column + .5) / view.items.length, y: 1 - Math.max(view.items[spot.column].level || 0, 0), tag: '<b>' + escapeHtml(name) + '</b> ' + facts, text: pod.namespace + '/' + pod.name + ', ' + facts };
+          }));
+          const own = pods.filter((pod) => pod.node === model.name).sort((a, b) => (b.usage ?? -1) - (a.usage ?? -1) || a.name.localeCompare(b.name));
+          machinePlots.get(model.name).paint(P.spectrum(own.map((pod) => ({
+            pod, name: P.podName(pod.name, nodes), level: P.numeric(pod.usage) ? pod.usage / full : null, mark: P.numeric(pod.request) ? pod.request / full : null,
+            tone: Math.round(pod.restarts || 0) ? 'restarted' : pod.phase === 'Running' ? '' : 'idle',
+          }))));
+        });
+      }
+
+      const claimSize = (claim) => {
+        const P = window.Pulse;
+        return claim.measured ? P.fmt.bytes(claim.used) + ' of ' + P.fmt.bytes(claim.capacity) : P.fmt.bytes(claim.requested) + ' requested';
+      };
+      const claimEnd = (claim) => window.Pulse.numeric(claim.daysToFull) && claim.daysToFull < 30 ? 'full in ' + Math.max(1, Math.ceil(claim.daysToFull)) + ' d' : '';
+      const storagePlot = plot(document.getElementById('storagePlot'), (spot, view) => {
+        for (const row of volumesEl.querySelectorAll('.is-lit')) row.classList.remove('is-lit');
+        if (!spot) return { text: view.items.length + ' volumes' };
+        const { claim, name, level } = view.items[spot.column];
+        volumesEl.children[spot.column]?.classList.add('is-lit');
+        const facts = [window.Pulse.fmt.pct(claim.util), claimSize(claim), claimEnd(claim)].filter(Boolean).join(', ');
+        return { x: (spot.column + .5) / view.items.length, y: 1 - (level || 0), tag: '<b>' + escapeHtml(name) + '</b> ' + facts, text: claim.namespace + '/' + claim.name + ', ' + facts };
+      });
+      function paintStorage() {
         const P = window.Pulse;
         const metrics = Object.fromEntries(['pvc_class', 'pvc_util', 'pvc_used', 'pvc_capacity', 'pvc_requested'].map((name) => [name, pulseMetric(name)]));
         metrics.pvc_util_7d = pulseMetric('pvc_util_7d', '7d');
-        const claims = P.joinPvcs(metrics);
-        const measured = claims.filter((claim) => claim.measured).length;
-        const warnings = claims.filter((claim) => P.numeric(claim.util) && claim.util >= .8).length;
-        const projections = claims.filter((claim) => P.numeric(claim.daysToFull) && claim.daysToFull < 30).length;
-        const grouped = new Map();
-        for (const claim of claims) {
-          const group = claim.storageClass.startsWith('truenas-') ? 'truenas' : claim.storageClass || 'unknown';
-          if (!grouped.has(group)) grouped.set(group, []);
-          grouped.get(group).push(claim);
-        }
-        const groups = [...grouped].sort(([a], [b]) => a === 'truenas' ? -1 : b === 'truenas' ? 1 : a.localeCompare(b));
-        const el = document.getElementById('storageTanks');
-        const focusedGroup = el.contains(document.activeElement) ? document.activeElement.dataset.storageGroup : null;
-        el.innerHTML = pulseSectionHeader('Storage', claims.length ? claims.length + ' claims · ' + measured + ' measured · ' + warnings + ' above 80%' : 'unavailable') +
-          groups.map(([key, items]) => {
-            items.sort((a, b) => (b.util ?? -1) - (a.util ?? -1) || a.name.localeCompare(b.name));
-            const expanded = expandedStorageGroups.has(key);
-            const visible = expanded ? items : items.slice(0, 16);
-            const title = key === 'truenas' ? 'TrueNAS' : key;
-            const copy = key === 'truenas' ? 'network' : key === 'local-path' ? 'node-local' : '';
-            return '<section class="tank-group"><div class="tank-group-heading"><div><h3>' + escapeHtml(title) + '<span>' + items.length + (copy ? ' · ' + copy : '') + '</span></h3></div>' +
-              (items.length > 16 ? '<button type="button" class="tank-more" data-storage-group="' + escapeHtml(key) + '" aria-expanded="' + expanded + '">' + (expanded ? 'Fewer' : '+' + (items.length - 16)) + '</button>' : '') + '</div>' +
-              '<div class="tank-grid">' + visible.map((claim) => {
-                const tone = claim.util >= .9 ? 'danger' : claim.util >= .8 ? 'warning' : '';
-                const size = claim.measured ? P.fmt.bytes(claim.used) + ' / ' + P.fmt.bytes(claim.capacity) : P.fmt.bytes(claim.requested) + ' requested';
-                const projection = P.numeric(claim.daysToFull) && claim.daysToFull < 30 ? '<span class="tank-eta ' + (claim.daysToFull < 7 ? 'danger' : 'warning') + '">full in ' + Math.max(1, Math.ceil(claim.daysToFull)) + ' d</span>' : '';
-                return '<figure class="tank ' + tone + (claim.measured ? '' : ' is-unmeasured') + '"><div class="tank-value">' + P.fmt.pct(claim.util) + '</div>' + P.tankSvg(claim) + '<figcaption><div class="tank-name" title="' + escapeHtml(claim.namespace + '/' + claim.name) + '">' + escapeHtml(claim.name) + '</div><div class="tank-size">' + size + '</div>' + (claim.measured ? projection : '<span class="tank-unavailable">unmeasured</span>') + '</figcaption></figure>';
-              }).join('') + '</div></section>';
-          }).join('') + (claims.length ? (projections ? '<div class="storage-note"><span>' + projections + ' full within 30 d</span></div>' : '') : '<p class="pulse-empty">No volume data.</p>');
-        if (focusedGroup) [...el.querySelectorAll('[data-storage-group]')].find((button) => button.dataset.storageGroup === focusedGroup)?.focus({ preventScroll: true });
+        const claims = P.joinPvcs(metrics).sort((a, b) => (b.util ?? -1) - (a.util ?? -1) || a.name.localeCompare(b.name));
+        const tone = (claim) => claim.util >= .8 || claimEnd(claim) ? 'high' : '';
+        const count = (test) => claims.filter(test).length;
+        document.getElementById('storageReadings').innerHTML = claims.length
+          ? figure(claims.length, 'Volumes') + figure(count((claim) => claim.util >= .8), 'Above 80%', count((claim) => claim.util >= .8) ? ' data-tone="high"' : '') + (count(claimEnd) ? figure(count(claimEnd), 'Full in 30 d', ' data-tone="high"') : '')
+          : figure('—', 'Unavailable');
+        volumesEl.innerHTML = claims.map((claim, index) => '<li data-volume="' + index + '"' + (tone(claim) ? ' data-tone="high"' : '') + ' title="' + attrText(claim.namespace + '/' + claim.name + ', ' + claim.storageClass + ', ' + claimSize(claim)) + '"><span>' + escapeHtml(P.claimName(claim.name)) + '</span>' + (claimEnd(claim) ? '<em>' + claimEnd(claim) + '</em>' : '') + '<b>' + P.fmt.pct(claim.util === null ? null : Math.round(claim.util * 100) / 100) + '</b></li>').join('');
+        storagePlot.node.hidden = !claims.length;
+        storagePlot.paint(P.spectrum(claims.map((claim) => ({ claim, name: P.claimName(claim.name), level: claim.util, tone: tone(claim) }))), '<i class="spectrum-limit"></i>');
       }
-      document.getElementById('storageTanks').addEventListener('click', (event) => {
-        const button = event.target.closest('[data-storage-group]');
-        if (!button) return;
-        const key = button.dataset.storageGroup;
-        if (expandedStorageGroups.has(key)) expandedStorageGroups.delete(key);
-        else expandedStorageGroups.add(key);
-        renderStorageTanks();
+      volumesEl.addEventListener('pointerover', (event) => {
+        const row = event.target.closest('[data-volume]');
+        if (row && event.pointerType === 'mouse') storagePlot.survey.set({ line: 0, column: Number(row.dataset.volume) });
       });
+      volumesEl.addEventListener('pointerleave', () => storagePlot.survey.set(null));
 
-      const collapsedNamespaces = new Set();
-      let previousPodRestarts = new Map();
-      let placementPods = [];
-      let placementFlashTimer;
-      function renderPlacementMap(recordRestarts = false) {
-        const P = window.Pulse;
-        placementPods = P.joinPods(Object.fromEntries(['pod_info', 'pod_mem_request', 'pod_mem_usage', 'pod_restarts_24h', 'pod_phase'].map((name) => [name, pulseMetric(name)])));
-        const flashing = new Set();
-        if (recordRestarts && pulseMetric('pod_restarts_24h')?.state === 'live') {
-          const current = new Map();
-          for (const pod of placementPods) {
-            if (!P.numeric(pod.restarts)) continue;
-            const count = Math.round(pod.restarts);
-            current.set(pod.key, count);
-            if (previousPodRestarts.has(pod.key) && count > previousPodRestarts.get(pod.key)) flashing.add(pod.key);
-          }
-          previousPodRestarts = current;
+      // The two stacked drawings are laid out in pixels, so they follow their size.
+      const ridgeSizes = new ResizeObserver(() => window.requestAnimationFrame(() => {
+        for (const [entry, paint] of [[ridgePlot, paintRidge], [weekPlot, paintWeek]]) {
+          const { width, height } = entry.node.getBoundingClientRect();
+          const size = Math.round(width) + 'x' + Math.round(height);
+          if (!width || size === entry.size) continue;
+          entry.size = size;
+          paint();
         }
-        const groups = new Map();
-        for (const pod of placementPods) {
-          if (!groups.has(pod.node)) groups.set(pod.node, []);
-          groups.get(pod.node).push(pod);
-        }
-        const primary = pulseMetric('node_role')?.series?.find((series) => series.labels.role === 'control-plane')?.labels.node;
-        const nodes = [...groups].sort(([a], [b]) => a === primary ? -1 : b === primary ? 1 : a.localeCompare(b));
-        const weight = (pods) => pods.reduce((sum, pod) => sum + Math.max(32 * 1024 ** 2, pod.request || 0), 0);
-        const total = nodes.reduce((sum, [, pods]) => sum + weight(pods), 0);
-        const el = document.getElementById('placementMap');
-        const focused = el.contains(document.activeElement) ? { pod: document.activeElement.dataset.podKey, namespace: document.activeElement.dataset.namespace, node: document.activeElement.closest('[data-placement-node]')?.dataset.placementNode } : null;
-        const width = pulseInnerWidth(el);
-        const stacked = width < 690;
-        const chartHeight = stacked ? 300 : Math.max(260, Math.min(420, width * .36));
-        const namespaceCount = new Set(placementPods.map((pod) => pod.namespace)).size;
-        el.innerHTML = pulseSectionHeader('Placement', placementPods.length ? placementPods.length + ' pods · ' + namespaceCount + ' namespaces' : 'unavailable') +
-          '<div class="placement-legend"><span>Area = memory request</span><span class="placement-density">Usage ' + [1, 2, 3, 4, 5].map((step) => '<i class="density-step density-' + step + '"></i>').join('') + '</span></div>' +
-          '<div class="placement-nodes" style="grid-template-columns:' + (stacked ? '1fr' : nodes.map(([, pods]) => weight(pods) + 'fr').join(' ')) + '">' + nodes.map(([name, pods]) => {
-            const nodeWidth = stacked ? width : (width - 24 * (nodes.length - 1)) * weight(pods) / total;
-            const collapsed = new Set([...collapsedNamespaces].filter((key) => key.startsWith(name + '|')).map((key) => key.slice(name.length + 1)));
-            const requested = pods.reduce((sum, pod) => sum + (pod.request || 0), 0);
-            return '<section class="placement-node" data-placement-node="' + escapeHtml(name) + '"><div class="placement-node-heading"><h3>' + escapeHtml(name) + '</h3><span>' + pods.length + ' pods · ' + P.fmt.bytes(requested) + '</span></div>' + P.placementSvg(pods, nodeWidth, chartHeight, { collapsed, flashing }) + '</section>';
-          }).join('') + '</div>' + (placementPods.length ? '' : '<p class="pulse-empty">No pod data.</p>') +
-          '<div id="placementDetail" class="placement-detail" role="status">Select a pod or fold a namespace</div><div class="placement-note"><span>■ Restarted · Red outline over request · Checkered if inactive</span></div>';
-        if (focused) {
-          const target = [...el.querySelectorAll('[data-pod-key], [data-namespace]')].find((element) => focused.pod ? element.dataset.podKey === focused.pod : element.dataset.namespace === focused.namespace && element.closest('[data-placement-node]')?.dataset.placementNode === focused.node);
-          target?.focus({ preventScroll: true });
-        }
-        clearTimeout(placementFlashTimer);
-        if (flashing.size) placementFlashTimer = setTimeout(() => el.querySelectorAll('.is-flashing').forEach((cell) => cell.classList.remove('is-flashing')), 650);
-      }
+      }));
+      ridgeSizes.observe(ridgePlot.node);
+      ridgeSizes.observe(weekPlot.node);
 
-      function showPlacementDetail(event) {
-        const cell = event.target.closest('[data-pod-key]');
-        if (!cell) return;
-        const pod = placementPods.find((item) => item.key === cell.dataset.podKey);
-        if (!pod) return;
-        const P = window.Pulse;
-        const detail = document.getElementById('placementDetail');
-        detail.classList.add('is-active');
-        detail.textContent = pod.namespace + '/' + pod.name + ' · req ' + P.fmt.bytes(pod.request) + ' · use ' + P.fmt.bytes(pod.usage) + ' · ' + P.fmt.pct(pod.ratio) + ' of request · ' + P.number(pod.restarts, 0) + ' restarts · ' + pod.phase;
-      }
-      const placementMapEl = document.getElementById('placementMap');
-      placementMapEl.addEventListener('pointerover', showPlacementDetail);
-      placementMapEl.addEventListener('focusin', showPlacementDetail);
-      function togglePlacementNamespace(event) {
-        const label = event.target.closest('[data-namespace]');
-        if (!label) { if (event.type === 'click') showPlacementDetail(event); return; }
-        if (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return;
-        event.preventDefault();
-        const node = label.closest('[data-placement-node]')?.dataset.placementNode;
-        const key = node + '|' + label.dataset.namespace;
-        if (collapsedNamespaces.has(key)) collapsedNamespaces.delete(key);
-        else collapsedNamespaces.add(key);
-        renderPlacementMap();
-      }
-      placementMapEl.addEventListener('click', togglePlacementNamespace);
-      placementMapEl.addEventListener('keydown', togglePlacementNamespace);
-
-      const pulseJump = document.getElementById('pulseJump');
-      pulseJump.addEventListener('click', (event) => {
-        const button = event.target.closest('[aria-controls]');
-        if (!button) return;
-        const target = document.getElementById(button.getAttribute('aria-controls'));
-        target.querySelector('h2')?.focus({ preventScroll: true });
-        target.scrollIntoView({ block: 'start' });
-      });
-
+      let pulseDrawn = false;
       function renderPulse() {
-        pulseJump.hidden = false;
-        renderPulseStrip();
-        renderNodeTwins();
-        renderPowerTicker();
-        renderStorageTanks();
-        renderPlacementMap(true);
+        paintRidge();
+        paintMachines();
+        paintPower();
+        paintStorage();
+        if (!pulseDrawn && activePage === 'pulse') fx.arrive(pulseEl);
+        pulseDrawn = true;
       }
 
       async function loadPulse() {
@@ -2963,9 +2886,8 @@
               dashboardState.monthlyPower = { state: 'unavailable', months: [] };
             }
           })()]);
-          const degraded = Object.values(dashboardState.metrics).filter((metric) => metric.state !== 'live').length;
-          status.dataset.state = degraded ? 'degraded' : 'live';
-          status.textContent = (degraded ? degraded + ' unavailable' : 'Live') + ' · ' + new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Singapore', hour: '2-digit', minute: '2-digit' });
+          const missing = Object.values(dashboardState.metrics).filter((metric) => metric.state !== 'live').length;
+          status.textContent = !missing ? '' : pulseMetric('workload_cpu').state !== 'live' ? 'No readings' : missing + (missing === 1 ? ' reading' : ' readings') + ' missing';
           renderPulse();
         })().finally(() => { pulseRequest = null; });
         return pulseRequest;
@@ -3399,11 +3321,6 @@
         fx.turn(() => setActivePage(window.location.hash, { replace: true, focus: true }));
       });
 
-      let pulseResizeTimer;
-      window.addEventListener('resize', () => {
-        clearTimeout(pulseResizeTimer);
-        pulseResizeTimer = setTimeout(() => { if (activePage === 'pulse') { renderPowerTicker(); renderPlacementMap(); } }, 200);
-      });
       // Telemetry refreshes only for the page that is on screen.
       function refreshVisibleTelemetry() {
         if (document.visibilityState !== 'visible') return;
@@ -3425,7 +3342,6 @@
       /* ------------------------------------------------- presentation */
 
       document.querySelectorAll('.search-shell input').forEach(fx.clearable);
-      fx.spotlight('.tile');
       fx.glide(navTabs, navTabs.querySelector('.nav-indicator'), '[aria-current="page"]', 'x');
       // Where the names run wider than the screen, the current one comes to the
       // middle: on a page change, a fold or turn of the device, and a late font.
@@ -3440,8 +3356,6 @@
         const thumb = group.querySelector('.glide-thumb');
         if (thumb) fx.glide(group, thumb, '[aria-selected="true"], [aria-pressed="true"]', 'x');
       });
-      const crosshairTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Singapore', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-      fx.scrub(strip, '.tile', inspectSample);
 
       // Figures roll to a new value and stay still when it has not changed.
       const rolledFigures = new Map();
@@ -3565,7 +3479,6 @@
         }
       });
 
-      renderPulseStrip();
       renderVitals();
       renderSign([]);
       renderUpdatesPage();

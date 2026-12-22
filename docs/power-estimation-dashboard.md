@@ -203,8 +203,8 @@ previously recorded totals.
 
 `homelab:cluster_estimated_power_watts` covers Kubernetes nodes. `homelab:estimated_power_watts` includes all modeled hosts.
 Grafana's host selector and per-host series include Iris and TrueNAS; All includes both.
-Pulse keeps the node cards/top-strip cluster reading Kubernetes-only and uses the
-combined homelab series in its power/cost section. These totals cover only the
+Pulse keeps its machines and the Power reading beside the first drawing
+Kubernetes-only and uses the combined homelab series in its power/cost section. These totals cover only the
 explicitly modeled hosts, not networking equipment or the whole household.
 
 ### Local TrueNAS exporter checks
@@ -347,7 +347,7 @@ defines no separate backup for this ledger; disk loss loses its saved history.
 of each month** (`15 0 1 * 1`, standard cron day-of-month/day-of-week OR semantics).
 A manual bootstrap run seeds the first partial month. The extra month-start run
 finalizes the previous month without waiting for Monday. Grafana and Pulse's
-monthly bars show recorded totals only. The Control Panel Overview adds live
+monthly totals show recorded samples only. The Control Panel Overview adds live
 samples after the latest checkpoint for a
 [month-to-date figure](./controlpanel-pulse.md#overview-power).
 

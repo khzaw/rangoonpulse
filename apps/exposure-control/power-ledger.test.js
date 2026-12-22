@@ -36,27 +36,20 @@ test('invalid totals, duplicate months, future dates and impossible coverage are
   assert.throws(() => validateSnapshot(snapshot(), Date.parse('2026-10-01')));
 });
 
-test('monthly chart has distinct empty and unavailable states without invented values', () => {
-  assert.match(Pulse.monthlyLedger(), /Awaiting the first collection/);
-  assert.match(Pulse.monthlyLedger({ state: 'unavailable', months: [] }), /history unavailable/);
-  assert.doesNotMatch(Pulse.monthlyLedger({ state: 'unavailable' }), /monthly-bars/);
-});
-
-test('monthly chart uses measured totals, partial patterns, real zero and keyboard-readable labels', () => {
+test('a saved ledger draws its real totals, a real zero and what it is missing', () => {
   const data = validateSnapshot(snapshot(), Date.parse('2026-11-02'));
   data.months.push({ ...data.months[0], month: '2026-11', costSgd: 0, final: false });
-  const html = Pulse.monthlyLedger(data, Date.parse('2026-11-02'));
-  assert.match(html, /monthly-bars/);
-  assert.match(html, /Recorded monthly homelab electricity costs/);
-  assert.match(html, /Iris included from 28 Oct 2026, 16:30 SGT; earlier totals cluster-only/);
-  assert.match(html, /height:0\.000%/);
-  assert.match(html, /Final · partial coverage/);
-  assert.match(html, /50% coverage/);
-  assert.match(html, /tabindex="0"/);
-  assert.match(html, /is-partial/);
-  assert.doesNotMatch(html, /is-overdue/);
-  assert.match(Pulse.monthlyLedger(data, Date.parse('2026-11-12')), /Collection overdue/);
-  assert.doesNotMatch(Pulse.monthlyLedger({ months: [{ month: '<img>', costSgd: 0 }] }), /<img>/);
+  const html = Pulse.months(data, Date.parse('2026-11-02'));
+  const [october, november] = html.match(/<li.*?<\/li>/g);
+  assert.match(october, /tabindex="0" title="2026-10: S\$\u00a0[\d.]+, 50% of samples, Iris from 28 Oct"/);
+  assert.match(october, /data-open/);
+  assert.match(november, /--lines:0/);
+  assert.match(november, /S\$\u00a00\.00.*so far/);
+  assert.doesNotMatch(november, /Iris/);
+  assert.doesNotMatch(html, /data-overdue/);
+  assert.match(Pulse.months(data, Date.parse('2026-11-12')), /data-overdue/);
+  assert.doesNotMatch(Pulse.months({ months: [{ month: '<img>', costSgd: 0 }] }), /<img>/);
+  assert.match(Pulse.months(), /No months recorded/);
 });
 
 test('Singapore months begin at local midnight regardless of the UTC date', () => {

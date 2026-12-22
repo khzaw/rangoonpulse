@@ -131,6 +131,128 @@
 @keyframes ovSay { from { clip-path: inset(100% -5% -20%); transform: translateY(-.34em); } to { clip-path: inset(-20% -5%); } }
 @keyframes ovRise { from { transform: scaleY(0); } }
 
+/* =============================================================== 2 Pulse */
+
+/* After the chart of pulsar CP 1919: black, white and one weight of line. Each
+   line is one thing: a workload, a pod, a day, a volume. Red is trouble only. */
+:root[data-page="pulse"] {
+  --bg-base: light-dark(#fff, #000);
+  --text-1: light-dark(#000, #fff);
+  --text-2: light-dark(#3c3c3c, #c4c4c4);
+  --text-3: light-dark(#6a6a6a, #8f8f8f);
+  --quiet: light-dark(#cbcbcb, #3d3d3d);
+  --red: light-dark(#c8001e, #ff4b4b);
+  --font-sans: "Instrument Sans", system-ui, sans-serif;
+  --font-mono: var(--font-sans);
+}
+#pulse { padding: 0 var(--edge) clamp(56px, 8vw, 110px); font: 400 14px/1.4 var(--font-sans); font-stretch: 88%; font-variant-numeric: tabular-nums; }
+.ridge-stage { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) clamp(112px, 16vw, 230px); gap: clamp(22px, 4vw, 64px); height: calc(100svh - var(--top) - var(--foot)); min-height: 290px; padding: 10px 0 42px; }
+.ridge-side { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+#pulseStatus { color: var(--red); font-weight: 500; }
+
+.ridge, .spectrum { position: relative; min-width: 0; outline: 0; isolation: isolate; cursor: crosshair; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
+.ridge-art, .spectrum-art { display: block; width: 100%; height: 100%; overflow: visible; }
+.ridge-art { clip-path: inset(-12px 0); }
+.ridge-mask { fill: var(--bg-base); }
+.ridge-line, .ridge-hot { fill: none; stroke: var(--text-1); stroke-width: 1.15; stroke-linejoin: round; vector-effect: non-scaling-stroke; transition: stroke 200ms ease; }
+.ridge-hot { stroke-width: 2.2; }
+.is-read .ridge-line { stroke: var(--quiet); }
+.plot-cursor { position: absolute; inset: 0 auto 0 var(--x); width: 1px; background: var(--text-1); opacity: 0; }
+.ridge.is-read > .plot-cursor { opacity: .35; }
+.plot-hours, .plot-time { position: absolute; top: calc(100% + 9px); }
+.plot-hours { inset-inline: 0; color: var(--text-3); }
+.plot-hours span { position: absolute; transform: translateX(-50%); }
+.plot-hours span:first-child[style*="left:0.00%"] { transform: none; }
+.plot-time { left: clamp(20px, var(--x), calc(100% - 20px)); padding: 0 8px; background: var(--bg-base); font-weight: 600; transform: translateX(-50%); }
+:not(.is-read) > .plot-time { display: none; }
+.plot-tag { position: absolute; left: var(--x); top: var(--y); padding: 1px 7px; background: var(--bg-base); white-space: nowrap; transform: translate(4px, -112%); pointer-events: none; }
+.plot-tag[data-side="left"] { transform: translate(calc(-100% - 4px), -112%); }
+.plot-tag:empty { display: none; }
+.plot-tag b { font-weight: 600; }
+@media (hover: hover) and (pointer: fine) { .keyboard :is(.ridge, .spectrum):focus-visible { box-shadow: 0 0 0 1px var(--text-1); } }
+
+.readings { margin-top: auto; display: grid; gap: clamp(12px, 2.4vw, 30px); }
+.figure strong { display: block; font-size: clamp(28px, 3.6vw, 58px); font-weight: 400; font-stretch: 77%; line-height: 1; letter-spacing: -.035em; white-space: nowrap; }
+.figure > span { display: block; margin-top: 5px; color: var(--text-3); }
+.figure[data-tone="high"] strong { color: var(--red); }
+.figures { display: flex; flex-wrap: wrap; gap: 14px clamp(24px, 4vw, 58px); }
+.figures strong { font-size: clamp(24px, 2.5vw, 38px); }
+
+.plate { padding-top: clamp(64px, 10vw, 148px); }
+.plate-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 20px 48px; margin-bottom: clamp(24px, 3.4vw, 50px); }
+.plate h2 { font: 400 clamp(46px, 7vw, 112px)/.84 var(--font-sans); margin-left: -.04em; font-stretch: 75%; letter-spacing: -.05em; }
+.plate-empty { color: var(--text-3); }
+
+.machines { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 56px clamp(36px, 6vw, 96px); }
+.machine header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 24px; margin-bottom: 14px; }
+.machine h3 { font: 500 20px/1.3 var(--font-sans); font-stretch: 84%; }
+.machine header p { display: flex; flex-wrap: wrap; gap: 0 16px; color: var(--text-3); }
+.machine header strong { color: var(--red); font-weight: 600; }
+/* One stroke every five pixels: tall is used, middling requested, short free. */
+.gauge { display: grid; grid-template-columns: 58px minmax(0, 1fr) 60px; align-items: end; gap: 3px 14px; padding: 7px 0; }
+.gauge dd:nth-of-type(1) { grid-area: 1 / 3; text-align: right; }
+.gauge-scale { --stroke: #0000 1px 5px; grid-area: 1 / 2; height: 24px; background: repeating-linear-gradient(90deg, var(--text-1) 0 1px, var(--stroke)) 0 100% / var(--used) 24px no-repeat, repeating-linear-gradient(90deg, var(--text-3) 0 1px, var(--stroke)) 0 100% / var(--asked) 13px no-repeat, repeating-linear-gradient(90deg, var(--quiet) 0 1px, var(--stroke)) 0 100% / 100% 5px no-repeat; }
+.gauge-asked { grid-area: 2 / 2; width: var(--asked); min-width: fit-content; color: var(--text-3); font-size: 12.5px; line-height: 1.2; text-align: right; white-space: nowrap; }
+
+.spectrum { height: clamp(150px, 17vw, 240px); margin-top: 44px; }
+.spectrum path { fill: none; stroke: var(--text-1); stroke-width: 1.3; vector-effect: non-scaling-stroke; transition: stroke 200ms ease; }
+.spectrum :is(.spectrum-mark, .spectrum-none) { stroke: var(--text-3); stroke-width: 1; }
+.spectrum :is(.spectrum-over, .spectrum-note), .spectrum [data-tone="high"] .spectrum-line { stroke: var(--red); }
+.spectrum .spectrum-note { stroke-width: 3; }
+.spectrum-mark { opacity: 0; }
+.is-hot > .spectrum-mark { opacity: 1; }
+.is-read .spectrum-art > g:not(.is-hot) path { stroke: var(--quiet); }
+.spectrum .is-hot :is(.spectrum-line, .spectrum-over) { stroke-width: 2.6; }
+.spectrum-names { transition: opacity 160ms ease; }
+.spectrum-names span { position: absolute; padding-left: 5px; background: var(--bg-base); line-height: 1.25; white-space: nowrap; }
+.is-read > .spectrum-names { opacity: 0; }
+.spectrum-limit { position: absolute; z-index: -1; inset: auto 0 80%; border-top: 1px dashed var(--quiet); }
+#storagePlot { height: clamp(180px, 22vw, 320px); margin: 0; }
+
+.power-plots { display: grid; grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr); align-items: end; gap: 48px clamp(40px, 7vw, 120px); }
+.week { height: clamp(230px, 25vw, 380px); margin: 0 0 30px 40px; }
+.week-days span { position: absolute; right: calc(100% + 12px); color: var(--text-3); transform: translateY(-50%); }
+.months { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(66px, 1fr); grid-template-rows: repeat(3, auto); column-gap: 18px; overflow-x: auto; list-style: none; }
+.months li { display: grid; grid-row: span 3; grid-template-rows: subgrid; outline: 0; }
+.months i { align-self: end; height: calc(var(--lines) * 6px); margin-bottom: 10px; background: repeating-linear-gradient(0deg, var(--text-1) 0 1px, #0000 1px 6px); }
+.months [data-open] i { background-image: repeating-linear-gradient(0deg, var(--text-3) 0 1px, #0000 1px 6px); }
+.months b { font-size: 17px; font-weight: 500; white-space: nowrap; }
+.months span, .months-key { color: var(--text-3); }
+.months-key { margin-top: 14px; }
+.months-key[data-overdue] { color: var(--red); }
+
+.volumes { columns: 4 200px; column-gap: clamp(28px, 5vw, 72px); margin-top: 40px; list-style: none; }
+.volumes li { display: flex; align-items: baseline; gap: 12px; min-height: 27px; break-inside: avoid; color: var(--text-2); }
+.volumes li > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.volumes :is(b, em) { font-style: normal; font-weight: 400; }
+.volumes .is-lit { color: var(--text-1); font-weight: 600; }
+.volumes [data-tone="high"] { color: var(--red); }
+
+/* Upright windows put the readings under the hills. */
+@media (max-width: 700px) and (min-height: 480px), (orientation: portrait) {
+  .ridge-stage { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 48px; padding-bottom: 24px; }
+  #pulseStatus:not(:empty) { margin-bottom: 14px; }
+  .readings { grid-template-columns: repeat(4, auto); justify-content: space-between; }
+  .power-plots { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  .readings { grid-template-columns: 1fr 1fr; gap: 12px 24px; }
+  #powerReadings { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .gauge { grid-template-columns: 54px minmax(0, 1fr) 54px; gap: 3px 10px; }
+  .volumes li { min-height: 32px; }
+}
+
+/* Flat lines come to life, from the middle of the page outwards. Drawings below
+   the first screen rise as they are scrolled into view. */
+.is-arriving #pulseRidge g, #pulseRidge.is-arriving g, #pulse.is-arriving #pulseRidge g { animation: lineRise 1.5s cubic-bezier(.16, .8, .2, 1) backwards; animation-delay: calc(var(--i, 0) * 17ms + 100ms); }
+@keyframes lineRise { from { transform: scaleY(.01); } }
+#pulse.is-arriving :is(.figure, .plot-tag, .plot-hours) { animation: fade 800ms ease 600ms backwards; }
+@supports (animation-timeline: view()) {
+  .spectrum, .week { view-timeline: --plot; }
+  .week g, .spectrum-art > g { animation: lineRise linear both; animation-timeline: --plot; animation-range: entry calc(8% + var(--i, 0) * .5%) entry calc(72% + var(--i, 0) * .5%); }
+  .spectrum-art > g { transform-origin: 0 100px; }
+}
+
 /* ============================================================= 4 Updates */
 
 /* A Swiss poster: one colour, one ink, everything flush left. The type is as

@@ -30,7 +30,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Inter+Tight:wght@500..700&family=Barlow+Semi+Condensed:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Instrument+Sans:wdth,wght@75..100,400..600&family=Inter+Tight:wght@500..700&family=Barlow+Semi+Condensed:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
     <!-- Kosugi is a Japanese face: only the characters the sign uses are fetched. -->
@@ -53,99 +53,6 @@
       <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></symbol>
       <symbol id="i-play" viewBox="0 0 24 24"><path d="m7 5 11 7-11 7z"/></symbol>
       <symbol id="i-launch" viewBox="0 0 24 24"><path d="M12 17V3m-6 6 6-6 6 6M4 16v4h16v-4"/></symbol>
-    </svg>
-    <svg class="sprite components" aria-hidden="true" focusable="false">
-      <defs>
-        <linearGradient id="lid" x2=".15" y2=".9">
-          <stop stop-color="#fff"/><stop offset=".52" stop-color="#dee0df"/><stop offset="1" stop-color="#a6a9ab"/>
-        </linearGradient>
-        <linearGradient id="face" x2=".9" y2=".25">
-          <stop stop-color="#c7cacb"/><stop offset=".3" stop-color="#aeb2b6"/><stop offset="1" stop-color="#83868b"/>
-        </linearGradient>
-        <linearGradient id="side" x2="1" y2=".25">
-          <stop stop-color="#505358"/><stop offset="1" stop-color="#393b41"/>
-        </linearGradient>
-        <linearGradient id="drive" x2="0" y2="1">
-          <stop stop-color="#45474b"/><stop offset="1" stop-color="#282a2e"/>
-        </linearGradient>
-        <pattern id="holes" width="5" height="5" patternUnits="userSpaceOnUse">
-          <circle cx="2.5" cy="2.5" r="1.35" fill="#121316"/>
-        </pattern>
-        <pattern id="vents" width="6" height="20" patternUnits="userSpaceOnUse">
-          <rect width="3.5" height="19" rx="1.75" fill="#141518"/>
-        </pattern>
-        <pattern id="fins" width="5" height="36" patternUnits="userSpaceOnUse">
-          <rect width="5" height="36" fill="#242629"/><rect width="2.5" height="36" fill="#8c8f92"/>
-        </pattern>
-        <g id="bay">
-          <rect width="108" height="21" rx="3" fill="#0b0d0e"/>
-          <rect x="1.5" y="1.5" width="105" height="18" rx="2" fill="url(#drive)" stroke="#54565a" stroke-width=".6"/>
-          <path d="M8 7h54v7H8z" fill="#15171a"/><path d="M9 14h52" stroke="#696c6e"/>
-          <rect x="70" y="6" width="30" height="9" fill="url(#holes)"/>
-        </g>
-        <g id="socket">
-          <rect width="17" height="15" rx="1" fill="#86898c"/><path d="M1 1h15v10h-5v2H6v-2H1z" fill="#0b0d10"/>
-          <path d="M4 3h9" stroke="#c8c9c4" stroke-width="3" stroke-dasharray=".9 1.1"/>
-        </g>
-        <symbol id="case-core" viewBox="0 0 240 216">
-          <path fill="#090a0b" d="M5 159v8l123 47 106-40v-8l-106 40z"/>
-          <g transform="matrix(1 .375 0 1 0 42)">
-            <rect width="128" height="120" rx="3" fill="url(#face)"/>
-            <path d="M1 4v112l125 1" fill="none" stroke="#e7e8e8" stroke-opacity=".55"/>
-            <rect x="10" y="10" width="70" height="25" rx="3" fill="#17191b"/>
-            <path d="M14 35h63" stroke="#d5d6d8" stroke-width=".9"/>
-            <circle cx="106" cy="22" r="8" fill="url(#drive)" stroke="#dadcdd"/>
-            <path d="M106 18v4m-3-2a4 4 0 1 0 6 0" stroke="currentColor" stroke-width="1.4" fill="none"/>
-            <use href="#bay" x="10" y="43"/><use href="#bay" x="10" y="68"/>
-            <rect x="10" y="96" width="108" height="15" rx="2" fill="url(#holes)"/>
-            <path d="M25 49h9m-9 25h9" stroke="currentColor" stroke-width="2" class="disk-lamp"/>
-            <path d="M6 5h1m114 0h1M6 114h1m114 0h1" stroke="#424547" stroke-width="2"/>
-          </g>
-          <g transform="matrix(1 -.375 0 1 128 90)">
-            <rect width="112" height="120" rx="2" fill="url(#side)"/>
-            <path d="M2 2v115M110 2v115" stroke="#77797b" stroke-width=".8"/>
-            <rect x="12" y="12" width="90" height="96" rx="3" fill="#252629" stroke="#636568"/>
-            <circle cx="57" cy="60" r="40" fill="#151619"/>
-            <g class="rotor">
-              <path id="blade" d="M57 60Q28 58 33 38q14-15 27-11Q45 38 57 60" fill="#444649"/>
-              <use href="#blade" transform="rotate(72 57 60)"/><use href="#blade" transform="rotate(144 57 60)"/>
-              <use href="#blade" transform="rotate(216 57 60)"/><use href="#blade" transform="rotate(288 57 60)"/>
-            </g>
-            <circle cx="57" cy="60" r="12" fill="#141517" stroke="#525456"/>
-            <rect x="15" y="15" width="85" height="90" fill="url(#holes)"/>
-            <path d="M18 20h1m76 0h1m-78 80h1m76 0h1" stroke="#797b7d" stroke-width="2"/>
-          </g>
-          <g transform="matrix(1 .375 1 -.375 0 42)">
-            <rect width="128" height="112" rx="3" fill="url(#lid)" stroke="#e9ebec"/>
-            <path d="M7 9h2m110 0h2M7 103h2m110 0h2" stroke="#797b7d" stroke-width="2"/>
-            <path d="M39 53h13l7 13 9-28 6 19h14" stroke="#494b50" stroke-width="4" fill="none"/>
-            <rect x="22" y="83" width="87" height="16" fill="url(#vents)" opacity=".62"/>
-          </g>
-        </symbol>
-        <symbol id="case-edge" viewBox="0 0 170 112">
-          <path fill="#090a0b" d="M5 71v8l80 30 80-30v-8l-80 30z"/>
-          <g transform="matrix(1 .375 0 1 0 38)">
-            <rect width="85" height="35" rx="2" fill="url(#face)"/>
-            <rect x="4" y="6" width="77" height="24" rx="2" fill="#333538"/>
-            <use href="#socket" x="58" y="10"/>
-            <path d="M10 11h15v5H10zm0 9h15v5H10zm21-9h15v5H31zm0 9h15v5H31z" fill="#0c0e10" stroke="#a8aaad"/>
-            <path d="M60 27h5m4 0h5" stroke="currentColor" stroke-width="1.6"/>
-          </g>
-          <g transform="matrix(1 -.375 0 1 85 70)">
-            <rect width="85" height="35" rx="2" fill="url(#side)"/>
-            <rect x="13" y="9" width="58" height="20" fill="url(#vents)"/>
-            <circle cx="7" cy="17" r="2" fill="currentColor" class="disk-lamp"/>
-          </g>
-          <g transform="matrix(1 .375 1 -.375 0 38)">
-            <rect width="85" height="85" rx="3" fill="url(#lid)" stroke="#e9ebec"/>
-            <path d="M6 7h2m69 0h2M6 78h2m69 0h2" stroke="#55585a" stroke-width="3"/>
-            <rect x="12" y="60" width="62" height="10" rx="2" fill="#28292e"/>
-            <path d="M16 65h54" stroke="#aeafb0" stroke-width="4" stroke-dasharray="2 2"/>
-          </g>
-          <path d="M45 39v7l44 16 36-13v-7" fill="#27292b"/>
-          <rect transform="matrix(1 .375 1 -.375 45 39)" width="44" height="36" fill="url(#fins)"/>
-        </symbol>
-      </defs>
     </svg>
     <a class="skip-link" href="#mainContent">Skip to content</a>
     <nav id="navigation" class="nav" aria-label="Main navigation">
@@ -190,26 +97,31 @@
         </div>
       </section>
 
-      <section id="pulse" class="section pulse-page" data-page-section hidden>
-        <div class="page-head">
-          <h1 class="page-title">Pulse</h1>
-          <div class="pulse-heading">
-            <span id="pulseRange" class="eyebrow">Last 24h</span>
-            <div id="pulseStatus" class="pulse-status" role="status">Loading…</div>
-          </div>
-          <div class="pulse-jump" id="pulseJump" role="group" aria-label="Jump to" hidden>
-            <button type="button" aria-controls="nodeTwins">Machines</button>
-            <button type="button" aria-controls="powerTicker">Power</button>
-            <button type="button" aria-controls="placementMap">Placement</button>
-            <button type="button" aria-controls="storageTanks">Storage</button>
+      <section id="pulse" class="section look" data-page-section hidden>
+        <h1 class="sr-only">Pulse</h1>
+        <div class="ridge-stage">
+          <div id="pulseRidge" class="ridge" role="slider" aria-label="CPU by workload over 24 hours" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></div>
+          <div class="ridge-side">
+            <p id="pulseStatus" role="status"></p>
+            <div id="pulseReadings" class="readings"></div>
           </div>
         </div>
-        <div id="pulseStrip" class="pulse-strip" role="slider" aria-label="Last 24 hours" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></div>
-        <div id="nodeTwins" class="pulse-block"></div>
-        <div id="powerTicker" class="pulse-block"></div>
-        <div id="placementMap" class="pulse-block"></div>
-        <div id="storageTanks" class="pulse-block"></div>
-
+        <div class="plate">
+          <div class="plate-head"><h2>Machines</h2></div>
+          <div id="pulseMachines" class="machines"></div>
+        </div>
+        <div class="plate">
+          <div class="plate-head"><h2>Power</h2><div id="powerReadings" class="figures"></div></div>
+          <div class="power-plots">
+            <div id="powerWeek" class="ridge week" role="slider" aria-label="Power over seven days" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></div>
+            <div id="powerMonths"></div>
+          </div>
+        </div>
+        <div class="plate">
+          <div class="plate-head"><h2>Storage</h2><div id="storageReadings" class="figures"></div></div>
+          <div id="storagePlot" class="spectrum" role="slider" aria-label="Volumes by how full they are" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></div>
+          <ol id="storageIndex" class="volumes"></ol>
+        </div>
       </section>
 
       <section id="activity" class="section feed-page" data-page-section hidden>

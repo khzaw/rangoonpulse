@@ -402,7 +402,7 @@ test('Overview and Pulse share pending metrics and drop readings on failure', as
   };
   vm.createContext(context);
   vm.runInContext(between('      let vitalsAt =', '      function vitalSeries(') +
-    between('      const pulseMetric =', '      const strip =') +
+    between('      const pulseMetric =', '      const pulseEl =') +
     between('      async function loadMetrics(', '      function renderOverview()'), context);
   const first = context.loadVitals();
   context.activePage = 'pulse';

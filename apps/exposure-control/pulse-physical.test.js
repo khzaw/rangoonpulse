@@ -13,7 +13,7 @@ function node(overrides = {}) {
   return {
     name: "talos-primary", arch: "amd64", roles: ["control-plane", "worker"],
     ready: 1, cpu: 0.25, mem: 0.5, watts: 40, reqCpu: 0.75, reqMem: 0.9,
-    pods: 51, kernel: "6.18.36", lowVoltage: 0, wattsSeries: history(25),
+    pods: 51, kernel: "6.18.36", lowVoltage: 0,
     ...overrides,
   };
 }
@@ -22,71 +22,45 @@ function close(actual, expected) {
   assert.ok(Math.abs(actual - expected) < 1e-9, `expected ${actual} to be approximately ${expected}`);
 }
 
-test("node silhouettes have distinct accessible hardware drawings with unscaled strokes", () => {
-  const tower = Pulse.silhouette("amd64");
-  const pi = Pulse.silhouette("arm64");
-  assert.notEqual(tower, pi);
-  assert.match(tower, /class="twin-silhouette is-tower"/);
-  assert.match(tower, /aria-label="Tower server with drive slots, ventilation and feet"/);
-  assert.match(pi, /class="twin-silhouette is-pi"/);
-  assert.match(pi, /aria-label="Raspberry Pi board with GPIO pins, processor and network sockets"/);
-  for (const svg of [tower, pi]) {
-    assert.match(svg, /viewBox="0 0 120 132" role="img"/);
-    assert.match(svg, /fill="none" stroke="currentColor" stroke-width="1"/);
-    const elements = [...svg.matchAll(/<(?:path|rect|circle)\b[^>]*>/g)];
-    assert.ok(elements.length > 4);
-    assert.ok(elements.every(([element]) => element.includes('vector-effect="non-scaling-stroke"')));
-  }
+test("a machine tells an actual zero from a missing reading", () => {
+  const html = Pulse.machine(node({ cpu: 0, mem: null, watts: 0, pods: 0 }));
+  assert.match(html, /data-state="ready"/);
+  assert.match(html, /<dt>CPU<\/dt><dd>0\u00a0%<\/dd>/);
+  assert.match(html, /<dt>Memory<\/dt><dd>—<\/dd>/);
+  assert.match(html, /<span>Control plane<\/span><span>0 pods<\/span><span>0\u00a0W<\/span>/);
+  assert.doesNotMatch(html, /role="status"/);
 });
 
-test("ready twin cards distinguish actual zero from unavailable readings", () => {
-  const html = Pulse.twinCard(node({ cpu: 0, mem: null, watts: 0, pods: 0 }));
-  assert.match(html, /class="node-twin"/);
-  assert.match(html, /class="twin-value">0\u00a0%<\/strong>/);
-  assert.match(html, /class="twin-value">—<\/strong>/);
-  assert.match(html, /class="twin-value">0\u00a0W<\/strong>/);
-  assert.match(html, /<span>0 pods<\/span>/);
-  assert.match(html, /class="twin-bar is-unavailable"/);
-  assert.match(html, /control-plane · worker/);
-  assert.doesNotMatch(html, /twin-alarm/);
+test("requests above capacity keep their figure while the scale stops at its end", () => {
+  const html = Pulse.machine(node({ reqCpu: 1.25, reqMem: 0, cpu: 1.2 }));
+  assert.match(html, /<dd>120\u00a0%<\/dd>/);
+  assert.match(html, /125\u00a0% requested/);
+  assert.match(html, /style="--used:100%;--asked:100%"/);
+  assert.match(html, /--asked:0%">0\u00a0% requested/);
+  assert.doesNotMatch(html, /--(?:used|asked):1[2-9]\d/);
 });
 
-test("requested commitments retain percentages above capacity while their markers clamp to the bar", () => {
-  const html = Pulse.twinCard(node({ reqCpu: 1.25, reqMem: 0, cpu: 1.2 }));
-  assert.match(html, /requested 125\u00a0%/);
-  assert.match(html, /class="twin-bar-request is-over" style="left:100.00%"/);
-  assert.match(html, /requested 0\u00a0%/);
-  assert.match(html, /class="twin-bar-request" style="left:0.00%"/);
-  assert.match(html, /class="twin-bar-fill danger" style="width:100.00%"/);
-  assert.match(html, /class="twin-value">120\u00a0%/);
-  assert.doesNotMatch(html, /(?:width|left):(?:125|120)\.00%/);
-});
-
-test("down and missing readiness suppress live values, request markers and charts", () => {
+test("a machine that is down or unread shows no live figures", () => {
   for (const ready of [0, false, null, undefined]) {
-    const html = Pulse.twinCard(node({ ready }));
-    assert.match(html, /class="node-twin is-down"/);
-    assert.equal((html.match(/class="twin-value">n\/a/g) || []).length, 3);
-    assert.match(html, /Node readings unavailable/);
-    assert.doesNotMatch(html, /class="twin-bar-request|<polyline/);
-    assert.match(html, ready === 0 || ready === false ? /class="twin-state">not ready/ : /class="twin-state">readiness unavailable/);
+    const html = Pulse.machine(node({ ready }));
+    assert.match(html, /data-state="trouble"/);
+    assert.equal((html.match(/<dd>—<\/dd>/g) || []).length, 2);
+    assert.doesNotMatch(html, /requested|pods|\u00a0W/);
+    assert.match(html, ready === 0 || ready === false ? /<strong role="status">Not ready/ : /<strong role="status">No reading/);
   }
 });
 
-test("the voltage alarm appears only for a currently alarming Raspberry Pi", () => {
-  assert.match(Pulse.twinCard(node({ arch: "arm64", lowVoltage: 1 })), /class="twin-alarm" role="status">low voltage/);
-  assert.match(Pulse.twinCard(node({ arch: "arm64", lowVoltage: true })), /class="twin-alarm" role="status">low voltage/);
+test("low voltage is reported only by a Raspberry Pi that has it now", () => {
+  for (const lowVoltage of [1, true]) assert.match(Pulse.machine(node({ arch: "arm64", roles: [], lowVoltage })), /Raspberry Pi.*<strong role="status">Low voltage/);
   for (const model of [node({ lowVoltage: 1 }), node({ arch: "arm64", lowVoltage: 0 }), node({ arch: "arm64", lowVoltage: null })]) {
-    assert.doesNotMatch(Pulse.twinCard(model), /twin-alarm/);
+    assert.doesNotMatch(Pulse.machine(model), /Low voltage/);
   }
 });
 
-test("node metadata is escaped in visible text and SVG accessible names", () => {
-  const html = Pulse.twinCard(node({ name: 'node"><script>x</script>', arch: '<img src=x>', roles: ['<b>admin</b>'], kernel: '" onmouseover="x' }));
-  assert.doesNotMatch(html, /<script>|<img src=x>|<b>admin<\/b>| onmouseover="/);
+test("machine names and versions are escaped", () => {
+  const html = Pulse.machine(node({ name: 'node"><script>x</script>', kernel: '" onmouseover="x' }));
+  assert.doesNotMatch(html, /<script>| onmouseover="/);
   assert.match(html, /node&quot;&gt;&lt;script&gt;x&lt;\/script&gt;/);
-  assert.match(html, /&lt;b&gt;admin&lt;\/b&gt;/);
-  assert.match(html, /kernel &quot; onmouseover=&quot;x/);
 });
 
 test("power uses separate timestamp-weighted daily and weekly windows", () => {
@@ -181,24 +155,4 @@ test("power sorts timestamps without mutating source data and retains invalid re
   assert.equal(result.nowWatts, 0);
   assert.equal(result.coverage24h.state, "unavailable");
   assert.equal(result.mean24h, null);
-});
-
-test("day ticks mark Singapore midnights independently of the browser time zone", () => {
-  const start = Date.parse("2026-09-13T12:00:00Z") / 1000;
-  const ticks = Pulse.dayTicks(history(3, 40, day, start));
-  assert.deepEqual(ticks.map(({ at, label }) => [new Date(at * 1000).toISOString(), label]), [
-    ["2026-09-13T16:00:00.000Z", "mon"],
-    ["2026-09-14T16:00:00.000Z", "tue"],
-  ]);
-  close(ticks[0].x, 1 / 12);
-  close(ticks[1].x, 7 / 12);
-  assert.ok(ticks.every(({ x }) => Number.isFinite(x) && x >= 0 && x <= 1));
-});
-
-test("day ticks handle empty, singleton and midnight-aligned histories", () => {
-  assert.deepEqual(Pulse.dayTicks(undefined), []);
-  assert.deepEqual(Pulse.dayTicks(history(1)), []);
-  const start = Date.parse("2026-09-13T16:00:00Z") / 1000;
-  const ticks = Pulse.dayTicks(history(2, null, day, start));
-  assert.deepEqual(ticks.map(({ x, label }) => [x, label]), [[0, "mon"], [1, "tue"]]);
 });
