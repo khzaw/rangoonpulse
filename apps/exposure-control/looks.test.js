@@ -97,3 +97,25 @@ test('a day of light fills an opening and each halving takes the same step', () 
   for (const step of steps) assert.ok(Math.abs(step - steps[0]) < 1e-9);
   for (const left of [1 / 12, 0, -3]) assert.equal(Looks.light(left), .08, 'the last minutes keep an ember');
 });
+
+test('gates are numbered in one run and a closed one says why', () => {
+  const target = (name, more) => ({ name, url: 'https://' + name + '.example.test', state: 'ready', statusCode: 200, detail: 'HTTP 200 matched.', ...more });
+  const wall = Looks.gates([
+    { name: 'Home <1>', targets: [target('nas'), target('router', { state: 'degraded', statusCode: 502, detail: 'HTTP 502 did not match.' })] },
+    { id: 'media', targets: [target('films', { state: 'blocked', statusCode: 0, detail: 'connect "refused"' })] },
+    { name: 'Empty' },
+  ]);
+  const gates = [...wall.matchAll(/<li><a href="([^"]*)"([^>]*)><b>(\d+)<\/b><span>([^<]*)(?:<small>([^<]*)<\/small>)?<\/span>/g)];
+  assert.deepEqual(gates.map(([, , , number, name, why]) => [number, name, why]), [['1', 'nas', undefined], ['2', 'router', 'HTTP 502'], ['3', 'films', 'connect &quot;refused&quot;']]);
+  assert.deepEqual(gates.map(([, , attributes]) => attributes.includes('data-closed')), [false, true, true]);
+  assert.match(gates[1][2], /aria-keyshortcuts="2" data-closed title="HTTP 502 did not match\."/);
+  assert.match(wall, /<h2>Home &lt;1&gt;<\/h2>.*<h2>media<\/h2>/);
+  assert.equal((wall.match(/--across:2/g) || []).length, 3, 'every band keeps the same columns');
+
+  const many = Looks.gates([{ name: 'All', targets: Array.from({ length: 11 }, (_, i) => target('t' + i)) }]);
+  assert.equal((many.match(/aria-keyshortcuts/g) || []).length, 9, 'a tenth gate has no key');
+  assert.match(many, /--across:4/);
+  const unlit = Looks.gates(null);
+  assert.equal((unlit.match(/<li aria-hidden="true"><a><b>\d<\/b>/g) || []).length, 9);
+  assert.doesNotMatch(unlit + Looks.gates([]), /href|undefined|Infinity/);
+});

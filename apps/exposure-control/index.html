@@ -30,7 +30,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Instrument+Sans:wdth,wght@75..100,400..600&family=Inter+Tight:wght@500..700&family=Martian+Mono:wdth,wght@75..100,300..700&family=DM+Mono:wght@400;500&family=Hanken+Grotesk:wght@400..600&family=Barlow+Semi+Condensed:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Instrument+Sans:wdth,wght@75..100,400..600&family=Inter+Tight:wght@500..700&family=Martian+Mono:wdth,wght@75..100,300..700&family=DM+Mono:wght@400;500&family=Hanken+Grotesk:wght@400..600&family=Public+Sans:wght@500..700&family=Barlow+Semi+Condensed:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
     <!-- Kosugi is a Japanese face: only the characters the sign uses are fetched. -->
@@ -202,40 +202,15 @@
         </details>
       </section>
 
-      <section id="travel" class="section" data-page-section hidden>
-        <div class="page-head">
-          <h1 class="page-title">Travel</h1>
-          <div id="travelSummary" class="page-meta">Loading…</div>
-          <div id="travelOverviewMeta" class="meta-line"></div>
+      <section id="travel" class="section look" data-page-section hidden>
+        <h1 class="sr-only">Travel <span id="travelSummary"></span></h1>
+        <div class="wf-sign">
+          <div id="travelPath" class="wf-plate"><b></b><span>Private path</span></div>
+          <div id="travelExit" class="wf-plate"><b></b><span>Exit node</span></div>
+          <div id="travelRoute" class="wf-plate" role="group" aria-label="Transmission route"><b><button id="travelDirectBtn" type="button" aria-pressed="false" disabled>Direct</button><button id="travelVpnBtn" type="button" aria-pressed="false" disabled>VPN</button></b><span>Transmission</span></div>
+          <div id="travelOpen" class="wf-plate"><b><a id="travelExposureLink" href="#exposure" aria-label="Public access"></a></b><span>Public</span><button id="travelDisablePublicBtn" type="button" hidden>Close all</button></div>
         </div>
-        <div id="travelOverviewStrip" class="facts"></div>
-        <div class="block-head"><h2 class="block-title">Links</h2><div id="travelBundlesMeta" class="page-meta"></div></div>
-        <div id="travelBundles" class="columns columns-3"></div>
-        <div class="block-head"><h2 class="block-title">Controls</h2></div>
-        <div class="travel-actions">
-          <div class="travel-action-group">
-            <span class="eyebrow">Transmission</span>
-            <div class="view-switch" role="group" aria-label="Transmission route">
-              <button id="travelDirectBtn" type="button">Direct</button>
-              <button id="travelVpnBtn" type="button">VPN</button>
-            </div>
-          </div>
-          <div class="travel-action-group">
-            <a id="travelExposureLink" class="link" href="#exposure">Public access<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-            <button id="travelDisablePublicBtn" class="danger" type="button">Disable all</button>
-          </div>
-        </div>
-        <div class="block-head"><h2 class="block-title">Access</h2><div id="travelNotesMeta" class="page-meta"></div></div>
-        <div class="columns columns-2">
-          <article class="column">
-            <div class="eyebrow">Public shares</div>
-            <div id="travelPublic" class="travel-public"></div>
-          </article>
-          <article class="column">
-            <div class="eyebrow">Notes</div>
-            <div id="travelNotes" class="travel-notes"></div>
-          </article>
-        </div>
+        <div id="travelBundles" class="wf-gates"></div>
       </section>
 
       <section id="tuning" class="section look" data-page-section hidden>

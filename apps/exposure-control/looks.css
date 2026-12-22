@@ -1075,3 +1075,86 @@
 :is(#exposure, .access-list).is-arriving [data-light="on"] { animation: apRise 2000ms cubic-bezier(.16, .75, .3, 1) calc(360ms + var(--i, 10) * 40ms) backwards; }
 @keyframes apRise { from { --level: 0; --lit: 0; } }
 .keyboard :is(.access-panel, .access-panel-body) { animation: none; }
+
+/* ============================================================== 9 Travel */
+
+/* Airport wayfinding: black on yellow by day, lit yellow on black by night. One
+   overhead sign for the way home, then every destination as a gate with its
+   number as large as the gate allows. */
+:root[data-page="travel"] {
+  --bg-base: light-dark(#ffcf00, #000);
+  --text-1: light-dark(#0c0c0c, #ffcf00);
+  --text-2: light-dark(#352b00, #dcb300);
+  --text-3: light-dark(#564500, #ab8b00);
+  --rule: var(--text-1);
+  --signal: var(--text-1);
+  --yellow: var(--text-1);
+  --red: light-dark(#a8000d, #ff5d66);
+  --closed: light-dark(#c2000f, #d9142a);
+  --font-sans: "Public Sans", "Frutiger", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: var(--font-sans);
+}
+#travel { --inset: clamp(11px, 1.5vw, 22px); container: travel / inline-size; display: flex; flex-direction: column; gap: clamp(12px, 3svh, 34px); padding: clamp(8px, 1.6svh, 18px) var(--edge) clamp(10px, 2.2svh, 26px); font: 600 15px/1.3 var(--font-sans); letter-spacing: -.005em; }
+
+/* The sign and the gates share one grid, so a gate is a plate that is not lit
+   until it is pointed at. */
+.wf-sign { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
+.wf-plate { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: clamp(7px, 1.3svh, 15px) var(--inset) clamp(8px, 1.5svh, 17px); background: var(--text-1); color: var(--bg-base); transition: background 260ms ease, color 260ms ease; }
+.wf-plate b, .wf-band h2 { font-size: clamp(21px, 2.6cqi, 46px); font-weight: 700; letter-spacing: -.035em; line-height: 1.15; }
+.wf-plate b { grid-column: 1 / -1; display: flex; gap: .5em; min-height: 1.15em; }
+.wf-plate[data-closed] { background: var(--closed); color: #fff; }
+#travel .wf-plate button { min-height: 0; padding: 0; color: inherit; font: inherit; letter-spacing: inherit; }
+#travel .wf-plate b button { opacity: .5; transition: opacity 200ms ease; }
+#travel .wf-plate b button[aria-pressed="true"] { opacity: 1; }
+#travelExposureLink::after { content: ""; position: absolute; inset: 0; }
+#travelDisablePublicBtn { z-index: 1; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+
+.wf-gates { flex: 1; display: grid; grid-auto-rows: minmax(min-content, 1fr); }
+.wf-band { display: grid; grid-template: minmax(0, 1fr) / repeat(4, minmax(0, 1fr)); gap: 3px; padding-top: 3px; background: linear-gradient(var(--rule) 0 0) 0 0 / 100% 3px no-repeat; }
+.wf-band h2 { padding: clamp(8px, 1.7svh, 20px) 0 0 var(--inset); }
+.wf-band a:not([href]) b { opacity: .16; }
+.wf-band ul { grid-column: 2 / -1; display: grid; grid-template-columns: repeat(var(--across), minmax(0, 1fr)); gap: 3px; list-style: none; }
+.wf-band li { container: gate / size; min-height: 76px; }
+.wf-band a { --pad: clamp(9px, 1.8svh, 22px); --name: 10.6cqw; --why: 0px; position: relative; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; padding: var(--pad) var(--inset); transition: background 180ms ease, color 180ms ease; }
+.wf-band b { font-size: min(calc((100cqh - 1.55 * var(--name) - var(--why) - 2 * var(--pad)) / .72), 112cqw); font-weight: 700; letter-spacing: -.05em; line-height: .72; }
+.wf-band span { overflow: hidden; margin-top: calc(.4 * var(--name)); font-size: var(--name); font-weight: 700; letter-spacing: -.035em; line-height: 1.15; text-overflow: ellipsis; white-space: nowrap; }
+.wf-band svg { position: absolute; top: var(--pad); right: var(--inset); width: 11cqw; height: 11cqw; stroke-width: 3.4; transition: translate 260ms var(--ease-out); }
+/* A closed gate is a red plate with the reason under its name. */
+.wf-band a[data-closed] { --why: max(15px, .62 * var(--name)); background: var(--closed); color: #fff; }
+.wf-band small { display: block; overflow: hidden; font-size: calc(.76 * var(--why)); font-weight: 600; letter-spacing: -.005em; line-height: calc(1em / .76); text-overflow: ellipsis; }
+.wf-band [data-closed] svg { display: none; }
+.wf-band a[href]:not([data-closed]):active { background: var(--text-1); color: var(--bg-base); }
+@media (hover: hover) and (pointer: fine) {
+  .wf-band a[href]:not([data-closed]):hover { background: var(--text-1); color: var(--bg-base); }
+  .wf-band a[href]:hover svg { translate: 3px -3px; }
+  #travel .wf-plate b button:not(:disabled):hover { opacity: 1; color: inherit; }
+}
+@container gate (min-aspect-ratio: 2.1) {
+  .wf-band a:not([data-closed]) { flex-direction: row; align-items: last baseline; justify-content: flex-start; gap: 5cqw; }
+  .wf-band a:not([data-closed]) b { font-size: min(118cqh, 42cqw); }
+  .wf-band a:not([data-closed]) span { margin: 0; font-size: 9.6cqw; }
+}
+
+/* Upright, the group names move above their gates and the gates grow. */
+@media (orientation: portrait) {
+  .wf-band { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); gap: 0; }
+  .wf-band h2 { min-height: calc(1.15em + 8px); padding: 6px 0 2px; font-size: clamp(15px, 2.4cqi, 24px); font-weight: 600; letter-spacing: -.01em; }
+  .wf-band ul { --col: clamp(12px, 2.4cqi, 28px); grid-column: 1; column-gap: var(--col); }
+  .wf-band li { min-height: 88px; }
+  .wf-band a { --pad: clamp(6px, 1.2svh, 16px); --name: 13.4cqw; margin-inline: calc(var(--col) / -2); padding-inline: calc(var(--col) / 2); }
+  .wf-band svg { right: calc(var(--col) / 2); width: 14cqw; height: 14cqw; }
+  .wf-band b { font-size: min(calc((100cqh - 1.55 * var(--name) - var(--why) - 2 * var(--pad)) / .72), 122cqw); }
+}
+@container travel (max-width: 520px) { .wf-sign { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* The sign unrolls, the rules follow it and the numbers come up behind them. */
+#travel.is-arriving .wf-plate { animation: wfUnroll 620ms cubic-bezier(.2, .8, .2, 1) calc(var(--i, 0) * 70ms) backwards; }
+#travel.is-arriving .wf-plate > * { animation: fade 420ms ease calc(260ms + var(--i, 0) * 70ms) backwards; }
+#travel.is-arriving .wf-band { animation: wfRule 760ms cubic-bezier(.2, .8, .2, 1) calc(140ms + var(--i, 0) * 80ms) backwards; }
+#travel.is-arriving .wf-band :is(h2, span, svg) { animation: fade 460ms ease calc(460ms + var(--i, 0) * 80ms) backwards; }
+#travel.is-arriving .wf-band b { animation: wfRise 620ms cubic-bezier(.2, .8, .2, 1) calc(260ms + (var(--i, 0) + var(--n, 0)) * 60ms) backwards; }
+@keyframes wfUnroll { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes wfRule { from { background-size: 0% 3px; } }
+@keyframes wfRise { from { clip-path: inset(-4% -10% 105%); translate: 0 100%; } to { clip-path: inset(-4% -10%); translate: 0 0; } }
+.wf-plate:nth-child(2), .wf-band:nth-child(2) { --i: 1; } .wf-plate:nth-child(3), .wf-band:nth-child(3) { --i: 2; } .wf-plate:nth-child(4), .wf-band:nth-child(4) { --i: 3; }
+.wf-band li:nth-child(2) { --n: 1; } .wf-band li:nth-child(3) { --n: 2; } .wf-band li:nth-child(4) { --n: 3; }

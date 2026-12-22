@@ -1,14 +1,8 @@
       const fx = window.Fx;
       const loadStateEl = document.getElementById('loadState');
       const overviewDigestEl = document.getElementById('overviewDigest');
-      const travelSummaryEl = document.getElementById('travelSummary');
-      const travelOverviewStripEl = document.getElementById('travelOverviewStrip');
-      const travelOverviewMetaEl = document.getElementById('travelOverviewMeta');
-      const travelBundlesMetaEl = document.getElementById('travelBundlesMeta');
+      const travelEl = document.getElementById('travel');
       const travelBundlesEl = document.getElementById('travelBundles');
-      const travelNotesMetaEl = document.getElementById('travelNotesMeta');
-      const travelSharesEl = document.getElementById('travelPublic');
-      const travelNotesEl = document.getElementById('travelNotes');
       const tuningView = window.Tuning.createView(document.getElementById('tuning'));
       const exposureClient = window.ExposureClient.createExposureClient({ request });
       const jobsSummaryEl = document.getElementById('jobsSummary');
@@ -553,19 +547,6 @@
         const normalized = String(state || '').toLowerCase();
         if (!normalized) return 'unknown';
         return normalized;
-      }
-
-      function travelStatusPill(state) {
-        const tone = { status: 'ok', warning: 'warning', danger: 'danger' }[travelTone(state)] || 'neutral';
-        return '<span class="pill" data-tone="' + tone + '">' + escapeHtml(travelStateLabel(state)) + '</span>';
-      }
-
-      // Targets inside a bundle: a quiet lamp when ready, a pill only when something deviates.
-      function travelTargetMark(state) {
-        if (String(state || '').toLowerCase() === 'ready') {
-          return '<span class="lamp status" title="ready"><span class="sr-only">Ready</span></span>';
-        }
-        return travelStatusPill(state);
       }
 
       // A telemetry refresh can arrive while someone is tabbing through
@@ -1428,98 +1409,45 @@
         }
       }
 
+      // The way home as an overhead sign: four plates, and a plate that fails turns
+      // red and says why. The gates below it are drawn by looks.js.
+      let travelDrawn = false;
       function renderTravel(travel) {
-        const travelData = travel || null;
-        const activeServices = (dashboardState.services || []).filter((svc) => svc.enabled && !isAgent(svc));
-        if (!travelData) {
-          travelSummaryEl.textContent = 'unavailable';
-          travelSummaryEl.title = '';
-          travelOverviewStripEl.innerHTML = '';
-          travelOverviewMetaEl.innerHTML = '';
-          travelBundlesMetaEl.textContent = '';
-          travelBundlesEl.innerHTML = '<div class="empty-state">Travel data unavailable.</div>';
-          travelNotesMetaEl.textContent = '';
-          travelSharesEl.innerHTML = '<p class="empty-line">—</p>';
-          travelNotesEl.innerHTML = '<p class="empty-line">—</p>';
-          if (travelDirectBtn) travelDirectBtn.disabled = true;
-          if (travelVpnBtn) travelVpnBtn.disabled = true;
-          if (travelDisableSharesBtn) travelDisableSharesBtn.disabled = true;
-          return;
+        const { summary = {}, connector = {}, privateAccess = {}, exitNode = {}, transmission = {}, exposures = {}, bundles = [] } = travel || {};
+        const plate = (id, value, label, closed) => {
+          const node = document.getElementById(id);
+          if (value !== null) fx.swapText(node.querySelector('a') || node.querySelector('b'), value);
+          node.querySelector('span').textContent = label;
+          node.toggleAttribute('data-closed', Boolean(closed));
+        };
+        document.getElementById('travelSummary').textContent = travel ? travelStateLabel(summary.state) : 'unavailable';
+
+        const targets = bundles.flatMap((bundle) => bundle.targets || []);
+        const down = targets.filter((target) => target.state !== 'ready').length;
+        const missing = (connector.missingRoutes || []).length;
+        const path = !travel ? 'Unavailable' : connector.state === 'blocked' ? 'Closed' : down ? targets.length - down + ' of ' + targets.length : { ready: 'Open', degraded: 'Limited' }[privateAccess.state] || 'Unknown';
+        plate('travelPath', path, 'Private path' + (missing ? ', ' + missing + (missing === 1 ? ' route' : ' routes') + ' missing' : ''), path !== 'Open');
+        document.getElementById('travelPath').title = travel ? (connector.advertisedRoutes || []).length + ' routes through ' + (connector.name || 'no connector') : '';
+        plate('travelExit', !travel ? '' : { ready: 'On', degraded: 'Off', blocked: 'Down' }[exitNode.state] || 'Unknown', 'Exit node', travel && exitNode.state !== 'ready');
+
+        const mode = transmission.desiredMode;
+        const switching = transmission.rolloutPending || mode !== transmission.effectiveMode;
+        const unready = mode === 'vpn' && transmission.placeholderConfig;
+        plate('travelRoute', null, 'Transmission' + (!travel ? '' : unready ? ', not configured' : switching ? ', switching' : ''), unready);
+        for (const [button, value] of [[travelDirectBtn, 'direct'], [travelVpnBtn, 'vpn']]) {
+          button.setAttribute('aria-pressed', String(mode === value));
+          button.disabled = !travel || mutationInFlight > 0 || mode === value;
         }
 
-        const connector = travelData.connector || {};
-        const privateAccess = travelData.privateAccess || {};
-        const exitNode = travelData.exitNode || {};
-        const transmission = travelData.transmission || {};
-        const exposures = travelData.exposures || { activeCount: 0, items: [] };
-        const bundles = Array.isArray(travelData.bundles) ? travelData.bundles : [];
-        const notes = Array.isArray(travelData.notes) ? travelData.notes : [];
-        const activeShareCount = Number(exposures.activeCount || 0);
+        const services = dashboardState.services || [];
+        const open = services.length ? services.filter((svc) => svc.enabled && !isAgent(svc)).length : Number(exposures.activeCount || 0);
+        plate('travelOpen', travel || services.length ? String(open) : '', 'Public');
+        travelDisableSharesBtn.hidden = !open;
+        travelDisableSharesBtn.disabled = mutationInFlight > 0;
 
-        // An open fact: label, a lamp with its reading, and one line of detail.
-        function fact(label, value, detail, tone) {
-          return '<div class="fact"><div class="eyebrow">' + label + '</div>' +
-            '<div class="fact-value">' + (tone && tone !== 'neutral' ? '<span class="lamp ' + tone + '"></span>' : '') + escapeHtml(value) + '</div>' +
-            '<div class="fact-sub">' + escapeHtml(detail) + '</div></div>';
-        }
-
-        travelSummaryEl.innerHTML = travelStatusPill(travelData.summary ? travelData.summary.state : '');
-        travelSummaryEl.title = travelData.summary && travelData.summary.headline ? travelData.summary.headline : '';
-        travelOverviewStripEl.innerHTML =
-          fact('Private path', travelStateLabel(privateAccess.state), String(privateAccess.ready || 0) + ' ready' + (privateAccess.degraded ? ' · ' + privateAccess.degraded + ' degraded' : ''), travelTone(privateAccess.state)) +
-          fact('Exit node', travelStateLabel(exitNode.state), connector.name || 'connector', travelTone(exitNode.state)) +
-          fact('Transmission', transmission.desiredMode || 'unknown', [(transmission.desiredMode !== transmission.effectiveMode ? 'running ' + (transmission.effectiveMode || 'unknown') : ''), (transmission.placeholderConfig ? 'VPN unconfigured' : '')].filter(Boolean).join(' · '), transmission.rolloutPending || transmission.desiredMode === 'vpn' ? 'warning' : 'status') +
-          fact('Public access', String(activeShareCount), activeShareCount ? 'public now' : 'all private', activeShareCount > 0 ? 'warning' : 'status');
-        travelOverviewMetaEl.innerHTML =
-          '<span>checked ' + fmtAgo(travelData.checkedAt) + '</span>' +
-          '<span>' + String((connector.advertisedRoutes || []).length) + ' routes</span>';
-        travelBundlesMetaEl.textContent = '';
-        travelBundlesEl.innerHTML = bundles.map((bundle) => {
-          const targets = Array.isArray(bundle.targets) ? bundle.targets : [];
-          const items = targets.length
-            ? targets.map((target) =>
-              '<li class="row">' +
-                '<a class="row-main" href="' + escapeHtml(target.url || '#') + '" target="_blank" rel="noreferrer">' + escapeHtml(target.name || target.id || 'target') + '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg></a>' +
-                travelTargetMark(target.state) +
-                (target.state !== 'ready' ? '<div class="travel-target-meta">' + escapeHtml(target.detail || 'Probe unavailable') + '</div>' : '') +
-              '</li>'
-            ).join('')
-            : '<li class="row"><span class="muted">Empty</span></li>';
-          return (
-            '<section class="column travel-card">' +
-              '<div class="column-head"><h3 class="card-title">' + escapeHtml(bundle.name || bundle.id || 'bundle') + '</h3>' + travelStatusPill(bundle.state) + '</div>' +
-              '<ul class="rows">' + items + '</ul>' +
-            '</section>'
-          );
-        }).join('');
-
-        travelNotesMetaEl.textContent = '';
-        travelSharesEl.innerHTML = activeServices.length
-          ? '<ul class="rows">' + activeServices.map((svc) =>
-            '<li class="row">' +
-              '<a class="row-main" href="' + escapeHtml(svc.publicUrl || '#') + '" target="_blank" rel="noreferrer">' + escapeHtml(svc.name || svc.id || 'service') + '</a>' +
-              '<span class="row-sub">' + escapeHtml(svc.authMode || 'none') + ' · ' + escapeHtml(fmtExpiry(svc.expiresAt, svc.enabled).text) + '</span>' +
-            '</li>'
-          ).join('') + '</ul>'
-          : '<p class="empty-line">All private</p>';
-        travelNotesEl.innerHTML = notes.length
-          ? notes.map((note) =>
-            '<div class="travel-note-item"><span class="lamp ' + (note.level === 'warn' ? 'warning' : 'status') + '"></span>' +
-              '<span>' + escapeHtml(note.message || '') + '</span></div>'
-          ).join('')
-          : '<p class="empty-line">None</p>';
-
-        if (travelDirectBtn) {
-          travelDirectBtn.disabled = mutationInFlight > 0 || transmission.desiredMode === 'direct';
-          travelDirectBtn.classList.toggle('mode-active', transmission.desiredMode === 'direct');
-        }
-        if (travelVpnBtn) {
-          travelVpnBtn.disabled = mutationInFlight > 0 || transmission.desiredMode === 'vpn';
-          travelVpnBtn.classList.toggle('mode-active', transmission.desiredMode === 'vpn');
-        }
-        if (travelDisableSharesBtn) {
-          travelDisableSharesBtn.disabled = mutationInFlight > 0 || activeShareCount === 0;
-        }
+        paintLinks(travelBundlesEl, window.Looks.gates(travel ? bundles : null));
+        if (travel && !travelDrawn && activePage === 'travel') fx.arrive(travelEl);
+        travelDrawn ||= Boolean(travel);
       }
 
       // Direct leaves through the home connection, so its light is warm like an
@@ -3388,11 +3316,14 @@
         } else if (event.key === '/' && plain) {
           event.preventDefault();
           commandPalette.open();
+        } else if (plain && !event.repeat && activePage === 'travel' && /^[1-9]$/.test(event.key) && !document.querySelector('dialog[open]')) {
+          travelBundlesEl.querySelector('[aria-keyshortcuts="' + event.key + '"]')?.click();
         }
       });
 
       renderVitals();
       renderSign([]);
+      paintLinks(travelBundlesEl, window.Looks.gates(null));
       renderUpdatesPage();
       applyThemeMode(storedThemeMode());
       setActivePage(window.location.hash || '#overview', { replace: true });

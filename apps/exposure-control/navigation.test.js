@@ -291,6 +291,52 @@ test('the audit names what changed and tells an unreadable log from an empty one
   assert.match(context.auditRowsEl.innerHTML, /<time><\/time>/);
 });
 
+test('the Travel sign turns red for what fails and claims nothing it has not read', () => {
+  const nodes = {};
+  const node = (id) => nodes[id] ||= { value: { textContent: '' }, label: {}, closed: false,
+    querySelector(selector) { return selector === 'a' ? null : selector === 'b' ? this.value : this.label; }, toggleAttribute(_name, on) { this.closed = on; } };
+  const button = () => Object.assign(element(), { disabled: false });
+  const context = vm.createContext({
+    document: { getElementById: node }, window: { Looks: { gates: (bundles) => bundles ? 'gates:' + bundles.length : 'unlit' } }, fx: { swapText(target, text) { target.textContent = text; }, arrive() { context.arrivals += 1; } },
+    arrivals: 0, activePage: 'travel', mutationInFlight: 0, dashboardState: { services: [] }, travelEl: {}, travelBundlesEl: {},
+    travelDirectBtn: button(), travelVpnBtn: button(), travelDisableSharesBtn: button(),
+    isAgent: (service) => service.kind === 'agent', paintLinks(region, markup) { region.markup = markup; },
+  });
+  vm.runInContext(between('      function travelStateLabel(', '      // A telemetry refresh can arrive while') + between('      // The way home as an overhead sign', '      // Direct leaves through the home connection'), context);
+  const sign = (travel) => { context.renderTravel(travel); return ['travelPath', 'travelExit', 'travelRoute', 'travelOpen'].map((id) => [nodes[id].value.textContent, nodes[id].label.textContent, nodes[id].closed ? 'red' : ''].filter(Boolean).join(' | ')); };
+
+  assert.deepEqual(sign(null), ['Unavailable | Private path | red', 'Exit node', 'Transmission', 'Public']);
+  assert.equal(context.travelBundlesEl.markup, 'unlit');
+  assert.equal(context.arrivals, 0);
+  assert.equal(context.travelVpnBtn.disabled, true);
+
+  const target = (state) => ({ state });
+  const travel = {
+    summary: { state: 'ready' }, connector: { name: 'router', state: 'ready', advertisedRoutes: ['a', 'b'], missingRoutes: [] }, privateAccess: { state: 'ready' }, exitNode: { state: 'ready' },
+    transmission: { desiredMode: 'direct', effectiveMode: 'direct', placeholderConfig: true }, exposures: { activeCount: 0 }, bundles: [{ targets: [target('ready'), target('ready')] }, { targets: [target('ready')] }],
+  };
+  assert.deepEqual(sign(travel), ['Open | Private path', 'On | Exit node', 'Transmission', '0 | Public']);
+  assert.equal(nodes.travelPath.title, '2 routes through router');
+  assert.equal(context.travelBundlesEl.markup, 'gates:2');
+  assert.equal(context.travelDisableSharesBtn.hidden, true);
+  assert.deepEqual([context.travelDirectBtn.disabled, context.travelVpnBtn.disabled], [true, false]);
+  context.renderTravel(travel);
+  assert.equal(context.arrivals, 1, 'only the first reading plays the entrance');
+
+  assert.deepEqual(sign({ ...travel, privateAccess: { state: 'blocked' }, bundles: [{ targets: [target('blocked'), target('degraded'), target('ready')] }] })[0], '1 of 3 | Private path | red');
+  assert.deepEqual(sign({ ...travel, privateAccess: { state: 'degraded' }, connector: { ...travel.connector, state: 'degraded', missingRoutes: ['c'] } })[0], 'Limited | Private path, 1 route missing | red');
+  assert.deepEqual(sign({ ...travel, privateAccess: { state: 'blocked' }, connector: { state: 'blocked' }, exitNode: { state: 'blocked' } }).slice(0, 2), ['Closed | Private path | red', 'Down | Exit node | red']);
+  assert.equal(sign({ ...travel, transmission: { desiredMode: 'vpn', effectiveMode: 'direct', rolloutPending: true } })[2], 'Transmission, switching');
+  assert.equal(sign({ ...travel, transmission: { desiredMode: 'vpn', effectiveMode: 'vpn', placeholderConfig: true } })[2], 'Transmission, not configured | red');
+
+  // The live list wins over a snapshot that may be a minute old, and agents are not shares.
+  context.dashboardState.services = [{ enabled: true }, { enabled: false }, { enabled: true, kind: 'agent' }];
+  assert.equal(sign(travel)[3], '1 | Public');
+  assert.equal(context.travelDisableSharesBtn.hidden, false);
+  context.dashboardState.services = [];
+  assert.equal(sign({ ...travel, exposures: { activeCount: 3 } })[3], '3 | Public');
+});
+
 test('Overview binds machines by role and never marks partial readiness as healthy', () => {
   const entry = (node, value) => ({ labels: { node }, values: [[0, value]] });
   const metrics = {

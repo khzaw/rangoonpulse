@@ -208,5 +208,23 @@
   // expiry never sets.
   const light = (hoursLeft) => hoursLeft === null ? 1 : Math.max(.08, Math.min(1, Math.log(Math.max(hoursLeft, .01) * 12) / Math.log(24 * 12)));
 
-  return { escape, hours, field, cron, cronRuns, cronNext, cronWords, turnOf, dial, light };
+  // Travel's destinations as numbered gates, one band per group and one run of
+  // numbers. The first nine open with their number key. A closed gate says why.
+  // Without data the bands hang unlit with only their numbers up.
+  function gates(bundles) {
+    const groups = bundles || Array.from({ length: 3 }, () => ({ targets: [{}, {}, {}] }));
+    const across = Math.min(4, Math.max(1, ...groups.map((group) => (group.targets || []).length)));
+    let number = 0;
+    const gate = (target) => {
+      number += 1;
+      if (!bundles) return '<li aria-hidden="true"><a><b>' + number + '</b><span>&nbsp;</span></a></li>';
+      const why = target.state === 'ready' ? '' : target.statusCode ? 'HTTP ' + target.statusCode : target.detail || 'no answer';
+      return '<li><a href="' + escape(target.url || '#') + '" target="_blank" rel="noreferrer"' + (number < 10 ? ' aria-keyshortcuts="' + number + '"' : '') + (why ? ' data-closed title="' + escape(target.detail || why) + '"' : '') + '>' +
+        '<b>' + number + '</b><span>' + escape(target.name || target.id) + (why ? '<small>' + escape(why) + '</small>' : '') + '</span>' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 20 4M7 4h13v13"/></svg></a></li>';
+    };
+    return groups.map((group) => '<section class="wf-band"><h2>' + escape(group.name || group.id) + '</h2><ul style="--across:' + across + '">' + (group.targets || []).map(gate).join('') + '</ul></section>').join('');
+  }
+
+  return { escape, hours, field, cron, cronRuns, cronNext, cronWords, turnOf, dial, light, gates };
 });
