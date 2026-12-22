@@ -35,7 +35,7 @@ spec:
           main:
             image:
               repository: lscr.io/linuxserver/transmission
-              tag: 4.1.5-r0-ls376
+              tag: 4.1.5-r0-ls377
             env:
               TZ: "${TIMEZONE}"
               PUID: "1000"
