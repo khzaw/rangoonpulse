@@ -19,6 +19,8 @@ configMapGenerator:
       - feed.js
       - fx.js
       - jellyfin.js
+      - looks.css
+      - looks.js
       - pulse.js
       - power-ledger.js
       - tuning.js

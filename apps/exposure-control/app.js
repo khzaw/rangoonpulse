@@ -1,6 +1,5 @@
       const fx = window.Fx;
       const loadStateEl = document.getElementById('loadState');
-      const overviewMetaEl = document.getElementById('overviewMeta');
       const overviewDigestEl = document.getElementById('overviewDigest');
       const travelSummaryEl = document.getElementById('travelSummary');
       const travelOverviewStripEl = document.getElementById('travelOverviewStrip');
@@ -40,7 +39,8 @@
       const controlActivityEl = document.getElementById('controlActivity');
       const controlActivityOrbEl = document.getElementById('controlActivityOrb');
       const controlActivityLabelEl = document.getElementById('controlActivityLabel');
-      const themeModeButtons = Array.from(document.querySelectorAll('[data-theme-mode]'));
+      const themeBtn = document.getElementById('themeBtn');
+      const looks = window.Looks;
       const vpnSwitch = document.getElementById('vpnSwitch');
       const vpnToggleLabels = Array.from(document.querySelectorAll('[data-vpn-label]'));
       const travelDirectBtn = document.getElementById('travelDirectBtn');
@@ -70,83 +70,20 @@
       const feedRefreshBtn = document.getElementById('feedRefreshBtn');
       const feedListEl = document.getElementById('feedList');
       const pageSections = Array.from(document.querySelectorAll('[data-page-section]'));
-      // Quick navigation reuses the rail's icons and destinations. Only the rail
-      // supplies commands, so each route occurs once in search.
-      const navLinks = Array.from(document.querySelectorAll('[data-page-link]'));
-      const dockMenu = document.getElementById('dockMenuBtn');
-      const shortcuts = navLinks.slice(0, 4).map((source) => {
-        const link = document.createElement('a');
-        link.href = source.getAttribute('href');
-        link.dataset.pageTitle = source.dataset.pageTitle;
-        link.append(source.querySelector('svg').cloneNode(true), source.dataset.pageTitle);
-        dockMenu.before(link);
-        return link;
-      });
-      const pageLinks = navLinks.concat(shortcuts);
+      const pageLinks = Array.from(document.querySelectorAll('[data-page-link]'));
+      const navTabs = document.getElementById('navTabs');
 
       // Keyboard navigation is immediate, including commands that trigger clicks.
       document.addEventListener('keydown', () => document.documentElement.classList.add('keyboard'), true);
       document.addEventListener('pointerdown', () => document.documentElement.classList.remove('keyboard'), true);
 
-      const navigation = document.getElementById('navigation');
-      const navMenuBtn = document.getElementById('navMenuBtn');
-      const mobileNavigation = window.matchMedia('(max-width: 980px)');
       const sharesSearch = document.getElementById('accessSearch');
       const shareViewButtons = Array.from(document.querySelectorAll('[data-share-view]'));
       let shareView = 'all';
 
-      // Native modal semantics provide focus containment, Escape, and restoration.
-      function syncNavigation() {
-        navigation.close();
-        if (!mobileNavigation.matches) navigation.setAttribute('open', '');
-        navMenuBtn.setAttribute('aria-expanded', String(!mobileNavigation.matches && !navFolded()));
-      }
-
-      // Wide screens remember the folded rail. Small screens use a modal menu.
-      function navFolded() {
-        return document.documentElement.dataset.nav === 'folded';
-      }
-
-      function setNavFolded(folded) {
-        if (folded) {
-          document.documentElement.dataset.nav = 'folded';
-          localStorage.setItem('rp-nav', 'folded');
-        } else {
-          delete document.documentElement.dataset.nav;
-          localStorage.removeItem('rp-nav');
-        }
-        navMenuBtn.setAttribute('aria-expanded', String(!folded));
-        // Charts are drawn to the content width, which the rail just changed.
-        window.dispatchEvent(new Event('resize'));
-      }
-
-      function toggleNavigation(event) {
-        if (!mobileNavigation.matches) {
-          setNavFolded(!navFolded());
-          return;
-        }
-        // Tapped buttons don't take focus in WebKit. Give the dialog a
-        // return target before opening it from either navigation control.
-        event?.currentTarget?.focus({ preventScroll: true });
-        navigation.showModal();
-        navMenuBtn.setAttribute('aria-expanded', 'true');
-        navigation.querySelector('[aria-current="page"]')?.focus();
-      }
-      navMenuBtn.onclick = toggleNavigation;
-      dockMenu.onclick = toggleNavigation;
-      document.getElementById('navCloseBtn').onclick = () => navigation.close();
-      navigation.addEventListener('close', () => {
-        if (mobileNavigation.matches) navMenuBtn.setAttribute('aria-expanded', 'false');
-      });
-      mobileNavigation.addEventListener('change', syncNavigation);
-      syncNavigation();
       document.querySelector('.skip-link').onclick = (event) => {
         event.preventDefault();
         document.getElementById('mainContent').focus();
-      };
-      document.querySelector('.brand-link').onclick = (event) => {
-        event.preventDefault();
-        setActivePage('overview', { focus: true });
       };
 
       let mutationInFlight = 0;
@@ -203,13 +140,18 @@
           document.documentElement.dataset.theme = nextMode;
           localStorage.setItem('rp-theme-mode', nextMode);
         }
-        const resolved = resolvedThemeMode(nextMode);
-        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', resolved === 'dark' ? '#000000' : '#ffffff');
-        themeModeButtons.forEach((button) => {
-          const active = button.dataset.themeMode === nextMode;
-          button.classList.toggle('active', active);
-          button.setAttribute('aria-pressed', active ? 'true' : 'false');
-        });
+        const name = { system: 'Auto', light: 'Light', dark: 'Dark' }[nextMode];
+        themeBtn.textContent = name;
+        themeBtn.setAttribute('aria-label', 'Theme: ' + name.toLowerCase());
+        fx.tint();
+      }
+
+      // The new theme opens from the control that chose it, but only when the
+      // page will actually change colour.
+      function switchTheme(mode, origin) {
+        const same = resolvedThemeMode(mode) === resolvedThemeMode(storedThemeMode());
+        if (same || !origin) applyThemeMode(mode);
+        else fx.reveal(origin, () => applyThemeMode(mode));
       }
 
       // Transient feedback is one toast per area, updated in place.
@@ -218,11 +160,11 @@
       }
 
       function setLoadState(text, isError) {
-        loadStateEl.textContent = isError && /^unavailable\.?$/i.test(text) ? 'Retry' : text || '';
+        loadStateEl.textContent = isError ? 'Retry' : text || '';
         loadStateEl.classList.toggle('is-error', Boolean(isError));
+        refreshAllBtn.title = isError ? text : 'Refresh';
         if (isError) {
-          fx.swapText(document.getElementById('overviewHeadline'), 'Unavailable');
-          loadStateEl.closest('.hero').dataset.tone = 'warning';
+          setHeadline('Offline', 'warning');
         }
       }
 
@@ -282,20 +224,20 @@
         syncPlayback();
         if (nextPage === 'pulse' && previousPage !== 'pulse') loadPulse({ silent: true });
         if ((nextPage === 'activity' || nextPage === 'updates') && previousPage !== nextPage) loadActivity();
+        document.documentElement.dataset.page = nextPage;
         pageSections.forEach((section) => {
           section.hidden = section.id !== nextPage;
-          section.classList.toggle('page-active', section.id === nextPage);
+          if (section.id === nextPage && (previousPage !== nextPage || replace)) fx.arrive(section);
         });
         pageLinks.forEach((link) => {
-          const target = normalizePage(link.getAttribute('href'));
-          link.classList.toggle('active', target === nextPage);
-          if (target === nextPage) link.setAttribute('aria-current', 'page');
-          else link.removeAttribute('aria-current');
+          if (normalizePage(link.getAttribute('href')) === nextPage) {
+            link.setAttribute('aria-current', 'page');
+            document.title = link.dataset.pageTitle + ' · rangoonpulse';
+          } else {
+            link.removeAttribute('aria-current');
+          }
         });
-        const title = pageLinks.find((link) => link.classList.contains('active'))?.dataset.pageTitle || 'Overview';
-        document.getElementById('currentPageName').textContent = title;
-        document.title = title + ' · rangoonpulse';
-        if (mobileNavigation.matches && navigation.open) navigation.close();
+        fx.tint();
         if (requestedPage === 'audit') document.getElementById('auditDisclosure').open = true;
         if (options?.focus) {
           const heading = document.getElementById(nextPage).querySelector('h1');
@@ -335,7 +277,10 @@
         list.innerHTML = inventorySkeleton(page);
         try {
           await load({ force: refresh });
-          if (dashboardState[key]) fx.replay(list, 'is-revealing');
+          if (dashboardState[key]) {
+            fx.replay(list, 'is-revealing');
+            fx.arrive(list);
+          }
         } finally {
           list.removeAttribute('aria-busy');
           button.disabled = false;
@@ -657,73 +602,53 @@
       }
 
       // Keep action items ahead of held versions, as on Updates.
-      function renderOverviewDigest(services, updateItems, helmUpdateItems) {
+      function renderOverviewDigest(services) {
         if (!overviewDigestEl) return;
         const activeServices = services.filter((svc) => svc.enabled && !isAgent(svc));
-        const images = updateItems.filter((item) => item && item.status === 'update');
-        const charts = helmUpdateItems.filter((item) => item && item.status === 'update');
         const model = window.UpdatesView.buildModel({
           images: dashboardState.updates,
           charts: dashboardState.helmUpdates,
           renovate: dashboardState.renovate,
         });
-        const pending = model.lanes.flatMap((lane) => lane.rows).map((row) => ({
-          name: row.name,
-          detail: window.UpdatesView.changeLabel({ currentVersion: row.from, latestVersion: row.to }),
-        }));
+        const pending = model.lanes.flatMap((lane) => lane.rows).map((row) => {
+          const change = window.UpdatesView.changeLabel({ currentVersion: row.from, latestVersion: row.to });
+          return { name: row.name, title: change, detail: change.split(/ → | · /).pop() };
+        });
         const reportsAvailable = Boolean(dashboardState.updates && dashboardState.helmUpdates && !dashboardState.updates.error && !dashboardState.helmUpdates.error);
         const preview = tuningView.preview;
         const proposals = preview && Array.isArray(preview.selected) ? preview.selected : [];
-        const audit = (dashboardState.audit || []).slice(0, 4);
 
-        function list(items, empty) {
-          if (!items.length) return empty ? '<p class="empty-line">' + escapeHtml(empty) + '</p>' : '';
-          return '<ul class="rows">' + items.map((item) =>
-            '<li class="row"' + (item.title ? ' title="' + attrText(item.title) + '"' : '') + '>' +
+        function list(items) {
+          return !items.length ? '' : '<ul class="rows">' + items.map((item) =>
+            '<li class="row" title="' + attrText(item.title || '') + '">' +
               (item.href ? '<a class="row-main" href="' + escapeHtml(item.href) + '" target="_blank" rel="noreferrer">' + escapeHtml(item.name) + '</a>' : '<span class="row-main">' + escapeHtml(item.name) + '</span>') +
-              '<span class="row-sub" title="' + attrText(item.detail) + '">' + escapeHtml(item.detail) + '</span>' +
+              '<span class="row-sub">' + escapeHtml(item.detail) + '</span>' +
             '</li>'
           ).join('') + '</ul>';
         }
 
-        function column(title, href, figure, sub, body, more = 0) {
+        // The line under a count appears only when the count cannot be trusted.
+        function column(title, href, figure, caveat, body, more = 0) {
           return '<section class="digest-part">' +
-            '<a class="digest-head" href="' + href + '"><h2>' + title + '</h2>' +
-            '<span class="count" data-roll="' + attrText(figure) + '">' + figure + '</span>' +
-            '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg></a>' +
-            '<div class="digest-sub">' + sub + '</div>' + body +
-            (more > 0 ? '<a class="digest-extra" href="' + href + '">+' + more + ' more</a>' : '') + '</section>';
+            '<a class="digest-head" href="' + href + '"><span class="count" data-roll="' + attrText(figure) + '">' + figure + '</span><h2>' + title + '</h2></a>' +
+            (caveat ? '<div class="digest-sub">' + caveat + '</div>' : '') + body +
+            (more > 0 ? '<a class="digest-extra" href="' + href + '">+' + more + '</a>' : '') + '</section>';
         }
 
-        // Zero kinds drop out of the breakdown: "4 images", not "4 images · 0 charts".
-        const updateParts = [[images.length, 'image'], [charts.length, 'chart']]
-          .filter(([count]) => count)
-          .map(([count, noun]) => count + ' ' + noun + (count === 1 ? '' : 's'));
-        const recent = audit.map((entry) => ({
-          name: (entry.serviceId ? entry.serviceId + ' · ' : '') + ({ enable: 'opened', disable: 'closed' }[entry.action] || entry.action || ''),
-          detail: fmtAgo(entry.ts),
-          title: fmtDateTime(entry.ts),
-        }));
-        // Rows start on the same line in every column; history only needs a
-        // label when live shares are listed above it.
-        const accessBody = activeServices.length
-          ? list(activeServices.map((svc) => ({
-              name: svc.publicHost || svc.name || svc.id,
-              href: svc.publicUrl,
-              detail: (svc.authMode === 'cloudflare-access' ? 'cf-access' : (svc.authMode || 'none')) + ' · ' + fmtExpiry(svc.expiresAt, svc.enabled).text,
-            })), '') + (recent.length ? '<div class="eyebrow digest-kicker">Recent</div>' + list(recent, '') : '')
-          : list(recent, '');
-
-        if (model.counts.unchecked) updateParts.push(model.counts.unchecked + ' unchecked');
         paintLinks(overviewDigestEl,
-          column('Updates', '#updates',
+          column(pending.length === 1 ? 'update' : 'updates', '#updates',
             reportsAvailable ? String(pending.length) : (pending.length ? pending.length + '+' : '—'),
-            !reportsAvailable ? 'partial' : updateParts.length ? updateParts.join(' · ') : 'up to date',
-            list(pending.slice(0, 4), ''), pending.length - 4) +
-          column('Public access', '#exposure', String(activeServices.length), activeServices.length ? 'live' : 'all private', accessBody) +
-          column('Tuning', '#tuning',
+            reportsAvailable ? '' : 'partial',
+            list(pending.slice(0, 4)), pending.length - 4) +
+          column('public', '#exposure', String(activeServices.length), '', list(activeServices.map((svc) => ({
+            name: svc.name || svc.id,
+            href: svc.publicUrl,
+            title: svc.publicHost,
+            detail: fmtExpiry(svc.expiresAt, svc.enabled).text,
+          })))) +
+          column('to tune', '#tuning',
             preview ? String(Number(preview.selectedCount ?? proposals.length)) : '—',
-            !preview ? 'no preview' : preview.hardFitOk === false ? 'fit blocked' : 'proposed',
+            preview && preview.hardFitOk === false ? 'does not fit' : '',
             list(proposals.slice(0, 4).map((row) => {
               const current = (row.current && row.current.requests) || {};
               const next = (row.recommended && row.recommended.requests) || {};
@@ -731,25 +656,21 @@
                 return { name: row.workload || row.release || 'workload', detail: 'limits only' };
               }
               const resource = current.memory !== next.memory ? 'memory' : 'cpu';
-              return { name: row.workload || row.release || 'workload', detail: (current[resource] || '?') + ' → ' + (next[resource] || '?') };
-            }), ''), proposals.length - 4));
+              return { name: row.workload || row.release || 'workload', title: (current[resource] || '?') + ' → ' + (next[resource] || '?'), detail: next[resource] || '?' };
+            })), proposals.length - 4));
       }
 
-      // Compact posture under the sidebar nav, visible from every page.
-      function renderNavHealth(state) {
-        const el = document.getElementById('navHealth');
-        if (!el) return;
-        function row(label, value, tone, href) {
-          return '<a href="' + href + '" class="nav-health-row' + (tone ? ' ' + tone : '') + '"><span>' + label + '</span><span>' + escapeHtml(String(value)) + '</span></a>';
-        }
-        paintLinks(el,
-          row('Route', state.route, state.route === 'unknown' ? 'warning' : '', '#transmission') +
-          row('Travel', state.travel, state.travel === 'ready' ? '' : 'warning', '#travel'));
-        for (const [page, count] of [['exposure', state.shares], ['updates', state.updates]]) {
+      // Counts ride beside their own names, and trouble beside Overview's, so
+      // both are visible from every page.
+      function renderNavBadges({ shares, updates, tone }) {
+        for (const [page, count] of [['exposure', shares], ['updates', updates]]) {
           const badge = document.querySelector('[data-nav-count="' + page + '"]');
           badge.hidden = !count;
           fx.swapText(badge, count ? String(count) : '', 'is-popping');
         }
+        const flag = document.querySelector('[data-nav-health]');
+        flag.hidden = tone !== 'warning' && tone !== 'danger';
+        flag.dataset.tone = tone;
       }
 
       function playbackTime(seconds) {
@@ -827,6 +748,7 @@
         if (html !== playbackMarkup || summary.textContent !== label) {
           document.getElementById('playbackCount').textContent = message ? '—' : String(sessions.length);
           summary.textContent = label;
+          summary.hidden = !message || message === 'Checking streams…';
           document.getElementById('playbackList').innerHTML = html;
           playbackMarkup = html;
         }
@@ -882,48 +804,15 @@
         return { core, edge, nodeCount, nodeTone, incomplete };
       }
 
-      const machines = document.querySelectorAll('[data-machine]');
-      const readout = document.getElementById('machineReadout');
-      let selectedMachine = null;
-      function renderMachines(nodes) {
-        const P = window.Pulse;
-        const detail = document.getElementById('machineDetail');
-        document.getElementById('checkSummary').hidden = Boolean(selectedMachine);
-        readout.hidden = !selectedMachine;
-        for (const button of machines) {
-          const node = nodes[button.dataset.machine];
-          const active = selectedMachine === button;
-          const state = node.ready === 1 ? 'Ready' : node.ready === 0 ? 'Not ready' : 'Unavailable';
-          button.dataset.tone = node.ready === 1 ? 'status' : node.ready === 0 ? 'danger' : 'neutral';
-          button.setAttribute('aria-pressed', String(active));
-          button.title = button.getAttribute('aria-label') + ' · ' + state;
-          if (!active) continue;
-          const cpu = P.fmt.pct(node.ready === 1 ? P.last(node.cpu) : null);
-          const memory = P.fmt.pct(node.ready === 1 ? P.last(node.memory) : null);
-          detail.innerHTML = '<div class="hero-label eyebrow">' + state + '</div>' +
-            '<strong>' + escapeHtml(node.name || button.getAttribute('aria-label')) + '</strong>' +
-            '<div class="machine-vitals"><span>CPU <b>' + cpu + '</b></span><span>Memory <b>' + memory + '</b></span></div>';
-        }
+      const overviewEl = document.getElementById('overview');
+      const headlineEl = document.getElementById('overviewHeadline');
+      function setHeadline(text, tone) {
+        fx.swapText(headlineEl, text);
+        // Sized to its own width, so a longer count steps down instead of wrapping.
+        headlineEl.style.setProperty('--breadth', text.replace(/[\s1.fijlrt]/g, '').length * .45 + text.length * .55);
+        overviewEl.dataset.tone = tone;
       }
-      for (const button of machines) {
-        fx.tilt(button);
-        button.onclick = () => {
-          button.focus({ preventScroll: true });
-          selectedMachine = selectedMachine === button ? null : button;
-          renderMachines(overviewNodes());
-        };
-      }
-      function closeReadout() {
-        selectedMachine?.focus({ preventScroll: true });
-        selectedMachine = null;
-        renderMachines(overviewNodes());
-      }
-      document.getElementById('closeReadout').onclick = closeReadout;
-      document.querySelector('.hero').addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && selectedMachine) closeReadout();
-      });
 
-      let heroField = null;
       let vitalsAt = 0;
       let vitalsPending = null;
 
@@ -962,41 +851,79 @@
           label: caption + ', ' + (live ? 'S$ ' + figure + ' so far' : 'cost unavailable') + ', ' + P.fmt.watts(watts) + ' now · Pulse',
           title: detail + ' · ' + P.fmt.watts(watts) + ' now',
           value: '<span class="vital-value vital-money' + (live ? '' : ' is-empty') + '" data-roll="' + attrText(figure) + '">' + figure + '</span>' +
-            '<span class="vital-aux"><i>now</i>' + (P.numeric(watts) ? P.number(watts) + '<span>W</span>' : '—') + '</span>',
+            (P.numeric(watts) ? '<span class="vital-aux"><i>now</i>' + P.number(watts) + '<span>W</span></span>' : ''),
         };
       }
 
       function renderVitals() {
         const P = window.Pulse;
         const nodes = overviewNodes();
-        renderMachines(nodes);
         // Cost covers every monitored host, so its wattage must too (Pulse's strip keeps Kubernetes only).
         const cells = vitalSeries(nodes).map((cell) => cell[0] === 'Power' ? ['Power', pulseMetric('homelab_watts')?.series?.[0], P.fmt.watts, Infinity] : cell);
         const vitals = document.getElementById('overviewVitals');
-        const { histories } = P.alignSeries(cells.map(([, series]) => series));
+        const { times, histories } = P.alignSeries(cells.map(([, series]) => series));
+        // The figure is the control plane's; the Raspberry Pi reads beside it.
+        const second = (series) => nodes.edge.ready === 0 ? 'Pi down' : nodes.edge.ready === 1 && P.numeric(P.last(series)) ? 'Pi ' + percent(P.last(series)) : '';
+        const beside = { CPU: second(nodes.edge.cpu), Memory: second(nodes.edge.memory) };
         cells.forEach(([label, series, format, threshold], index) => {
-          const history = histories[index];
-          const value = format(P.last(series));
+          const hours = looks.hours(histories[index]);
+          const peak = Math.max(0, ...hours);
+          const current = P.last(series);
+          const value = format === P.fmt.pct && P.numeric(current) ? percent(current) : format(current);
           let link = vitals.children[index];
           if (!link) {
             link = document.createElement('a');
             link.className = 'vital';
             link.href = '#pulse';
+            link.style.setProperty('--i', index);
             vitals.appendChild(link);
           }
-          link.dataset.tone = P.last(series) > threshold ? 'warning' : 'neutral';
+          link.dataset.tone = current > threshold ? 'warning' : 'neutral';
           const power = label === 'Power' ? powerVital(series) : null;
-          const caption = power ? power.caption : label === 'Restarts' ? 'Restarts · 1h' : label;
-          link.classList.toggle('vital-cost', Boolean(power));
-          link.setAttribute('aria-label', power ? power.label : caption + ' ' + value + ' · Pulse');
-          if (power) link.title = power.title;
-          link.innerHTML = '<span class="vital-label"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-' + label.toLowerCase() + '"/></svg>' + caption +
-            '<svg class="vital-link" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg></span>' +
-            (power ? power.value : '<span class="vital-value" data-roll="' + attrText(value) + '">' + value + '</span>') +
-            '<span class="vital-spark">' + (history.some(P.numeric) ? P.sparkline(history, { width: 240, height: 36, dot: true, fill: true, label: label + ', 24 hours' }) : '') + '</span>';
+          const caption = power ? power.caption : label;
+          link.setAttribute('aria-label', power ? power.label : caption + ' ' + value + (beside[label] ? ', ' + beside[label] : '') + ' · Pulse');
+          link.title = power ? power.title : label === 'Restarts' ? 'Last hour' : 'Last 24 h';
+          // Utilization fills the column at 100%; the other two have no
+          // ceiling, so their peak stops short of the figure.
+          const full = threshold < 1 && threshold > 0 ? 1 : label === 'Restarts' ? Math.max(4, peak * 1.7) : peak * 1.8;
+          link.day = { times, hours, full, format: format === P.fmt.pct ? percent : format };
+          link.innerHTML = (power ? power.value : '<span class="vital-value" data-roll="' + attrText(value) + '">' + value + '</span>' +
+              (beside[label] ? '<span class="vital-aux">' + beside[label] + '</span>' : '')) +
+            '<span class="vital-label">' + caption + '</span>' +
+            '<span class="vital-read" aria-hidden="true"></span><span class="vital-when" aria-hidden="true"></span>' +
+            looks.field(hours, { full });
         });
-        const load = nodes.core.ready === 1 ? P.last(nodes.core.cpu) : null;
-        heroField?.setVitals({ load, live: P.numeric(load) });
+        if (dashboardState.metrics['node_ready|24h']) enter(vitals);
+      }
+      const percent = (value) => window.Pulse.number(value * 100, 1) + '%';
+
+      // Under a pointer a field reads any hour of its day in the figure's place.
+      const hourStamp = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Singapore', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+      function peekVital(event) {
+        const vital = event.target.closest('.vital');
+        const box = vital?.getBoundingClientRect();
+        const day = vital?.day;
+        const column = day && event.type === 'pointermove' ? Math.min(day.hours.length - 1, Math.max(0, Math.floor((event.clientX - box.left) / box.width * day.hours.length))) : -1;
+        const value = column < 0 ? null : day.hours[column];
+        document.querySelectorAll('.vital.is-peeking').forEach((node) => { if (node !== vital || value === null) node.classList.remove('is-peeking'); });
+        if (value === null) return;
+        vital.classList.add('is-peeking');
+        vital.style.setProperty('--at', column);
+        vital.style.setProperty('--level', Math.min(1, Math.max(.006, value / (day.full || 1))));
+        vital.querySelector('.vital-read').textContent = day.format(value);
+        vital.querySelector('.vital-when').textContent = hourStamp.format(day.times[Math.floor(column * day.times.length / day.hours.length)] * 1000);
+      }
+      if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+        for (const type of ['pointermove', 'pointerleave']) document.getElementById('overviewVitals').addEventListener(type, peekVital);
+      }
+
+      // The first data in a region moves in; later repaints stay still. Regions
+      // filled off screen enter with their page instead.
+      const entered = new WeakSet();
+      function enter(region) {
+        if (entered.has(region)) return;
+        entered.add(region);
+        if (region.getClientRects().length) fx.arrive(region);
       }
 
       // The two views share one in-flight request. A late response from
@@ -1055,8 +982,11 @@
 
         const { nodeCount, nodeTone, incomplete } = overviewNodes();
         const travelChipTone = travelState === 'ready' ? 'status' : travelTone(travelState) === 'danger' ? 'danger' : 'warning';
+        // A check appears only when it says more than "fine".
         function chip(label, value, href, tone, detail, external) {
-          return '<a class="chip" href="' + escapeHtml(href) + '"' + (external ? ' target="_blank" rel="noreferrer"' : '') + ' data-tone="' + tone + '" title="' + attrText(detail) + '">' + label + ' <strong>' + escapeHtml(value) + '</strong></a>';
+          if (tone === 'status' && /^(ready|live)$/.test(value)) return '';
+          return '<a class="chip" href="' + escapeHtml(href) + '"' + (external ? ' target="_blank" rel="noreferrer"' : '') + ' data-tone="' + tone + '" title="' + attrText(detail) + '">' + label +
+            ' <strong>' + escapeHtml(value) + '</strong></a>';
         }
         // Cloudflare caps records per zone; amber from 80% of the quota, red from 95%.
         const dns = dashboardState.dns && dashboardState.dns.state !== 'unconfigured' ? dashboardState.dns : null;
@@ -1070,7 +1000,7 @@
         paintLinks(checks,
           chip('Nodes', nodeCount, '#pulse', nodeTone, incomplete ? 'Missing machine data' : 'Kubernetes nodes ready') +
           chip('Travel', travelState, '#travel', travelChipTone, travelHeadline) +
-          chip('Route', runningMode, '#transmission', runningMode === 'unknown' ? 'warning' : 'status', 'Transmission · desired ' + desiredMode) +
+          chip('Route', { direct: 'Direct', vpn: 'VPN' }[runningMode] || runningMode, '#transmission', runningMode === 'unknown' ? 'warning' : 'status', 'Transmission · desired ' + desiredMode) +
           chip('Advisor', fetchState === 'live' ? 'live' : 'offline', '#tuning', fetchState === 'live' ? 'status' : 'warning', fetchDetail) +
           (dns ? chip('DNS', dnsKnown ? (dns.state === 'stale' ? 'stale' : dns.records + (dns.quota ? '/' + dns.quota : '')) : 'offline', dns.dashboardUrl || '#overview', dnsTone, dnsDetail, Boolean(dns.dashboardUrl)) : ''));
 
@@ -1078,23 +1008,11 @@
         const attention = checks.querySelectorAll('[data-tone="warning"], [data-tone="danger"]').length;
         const waiting = !pulseMetric('node_ready');
         const offline = loadStateEl.classList.contains('is-error');
-        checks.parentElement.dataset.tone = offline ? 'warning' : waiting ? 'neutral' : checks.querySelector('[data-tone="danger"]') ? 'danger' : attention ? 'warning' : 'status';
-        fx.swapText(document.getElementById('overviewHeadline'), offline ? 'Unavailable' : waiting ? 'Checking…' : attention ? attention + ' to check' : 'All clear');
-
-        const meta = [];
-        if (tuning && tuning.fetch) meta.push('<span>advisor ' + fmtAgo(tuning.fetch.lastRunAt) + '</span>');
-        if (updates && updates.checkedAt) meta.push('<span>images ' + fmtAgo(updates.checkedAt) + '</span>');
-        if (helmUpdates && helmUpdates.checkedAt) meta.push('<span>charts ' + fmtAgo(helmUpdates.checkedAt) + '</span>');
-        if (travel && travel.checkedAt) meta.push('<span>travel ' + fmtAgo(travel.checkedAt) + '</span>');
-        if (dns && dns.checkedAt) meta.push('<span>dns ' + fmtAgo(dns.checkedAt) + '</span>');
-        overviewMetaEl.innerHTML = meta.join('');
-        renderOverviewDigest(services, updateItems, helmUpdateItems);
-        renderNavHealth({
-          shares: activeExposures,
-          updates: updateCount,
-          route: desiredMode,
-          travel: travelState,
-        });
+        const tone = offline ? 'warning' : waiting ? 'neutral' : checks.querySelector('[data-tone="danger"]') ? 'danger' : attention ? 'warning' : 'status';
+        setHeadline(offline ? 'Offline' : waiting ? 'Checking' : attention ? attention + ' to check' : 'All clear', tone);
+        renderOverviewDigest(services);
+        enter(overviewDigestEl);
+        renderNavBadges({ shares: activeExposures, updates: updateCount, tone });
         exposureMetaEl.textContent = activeExposures + ' public';
       }
 
@@ -3087,9 +3005,9 @@
         renderActivity({ swap: true });
         feedFiltersEl.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
         // A shorter list must start under the filter bar: bring a bar that has
-        // scrolled away back under the top bar, or the list up to a pinned one.
+        // scrolled away back to where it pins, or the list up to a pinned one.
         const bar = feedFiltersEl.parentElement.getBoundingClientRect();
-        const ceiling = document.querySelector('.topbar').getBoundingClientRect().bottom;
+        const ceiling = parseFloat(getComputedStyle(feedFiltersEl.parentElement).top) || 0;
         const top = feedListEl.getBoundingClientRect().top;
         if (bar.top < ceiling - 1) window.scrollBy({ top: bar.top - ceiling, behavior: 'auto' });
         else if (top < bar.bottom) window.scrollBy({ top: top - bar.bottom, behavior: 'auto' });
@@ -3102,7 +3020,7 @@
         if (activePage === 'activity' || activePage === 'updates') void loadActivity();
         const silent = Boolean(options && options.silent);
         if (!silent) {
-          setLoadState('…');
+          setLoadState('');
           setBtnLoading(refreshAllBtn, true);
           if (!hasLoadedDashboard) {
             rowsEl.setAttribute('aria-busy', 'true');
@@ -3185,7 +3103,7 @@
             if (travelData && !silent) setTravelMsg(travelData.reason.message, true);
           }
           dashboardState.dns = dnsData.status === 'fulfilled' ? dnsData.value : { state: 'unavailable', detail: dnsData.reason.message };
-          setLoadState('Updated ' + fmtTime(new Date()));
+          setLoadState(fmtTime(new Date()).slice(0, 5));
           renderOverview();
           hasLoadedDashboard = true;
           if (!silent) setMsg('');
@@ -3243,15 +3161,11 @@
         if (empty) secretKeyRowsEl.innerHTML = '';
         secretKeyRowsEl.insertAdjacentHTML('beforeend', secretKeyRowHtml('', ''));
       };
-      themeModeButtons.forEach((button) => {
-        button.addEventListener('click', (event) => {
-          const next = button.dataset.themeMode;
-          const apply = () => applyThemeMode(next);
-          // Reveal only when the page will actually change colour.
-          if (!event.detail || resolvedThemeMode(next) === resolvedThemeMode(storedThemeMode())) apply();
-          else window.Fx.reveal(button, apply);
-        });
-      });
+      // From auto, the first press goes to the other theme, then around.
+      themeBtn.onclick = (event) => {
+        const order = ['system', resolvedThemeMode('system') === 'dark' ? 'light' : 'dark', resolvedThemeMode('system')];
+        switchTheme(order[(order.indexOf(storedThemeMode()) + 1) % 3], event.detail ? themeBtn : null);
+      };
       if (themeMedia) {
         themeMedia.addEventListener('change', () => {
           if (storedThemeMode() === 'system') applyThemeMode('system');
@@ -3417,12 +3331,12 @@
           const target = normalizePage(link.getAttribute('href'));
           if (!target) return;
           event.preventDefault();
-          setActivePage(target, { focus: true });
+          fx.turn(() => setActivePage(target, { focus: true }));
         });
       });
 
       window.addEventListener('hashchange', () => {
-        setActivePage(window.location.hash, { replace: true, focus: true });
+        fx.turn(() => setActivePage(window.location.hash, { replace: true, focus: true }));
       });
 
       let pulseResizeTimer;
@@ -3450,10 +3364,14 @@
 
       /* ------------------------------------------------- presentation */
 
-      heroField = fx.field(document.getElementById('heroField'));
       document.querySelectorAll('.search-shell input').forEach(fx.clearable);
       fx.spotlight('.tile');
-      fx.glide(document.getElementById('navRail'), document.querySelector('.nav-indicator'), '[aria-current="page"]', 'y');
+      fx.glide(navTabs, navTabs.querySelector('.nav-indicator'), '[aria-current="page"]', 'x');
+      // Where the names run wider than the screen, the current one comes to the middle.
+      new MutationObserver(() => {
+        const tab = navTabs.querySelector('[aria-current="page"]');
+        if (tab && navTabs.scrollWidth > navTabs.clientWidth) navTabs.scrollTo({ left: tab.offsetLeft - (navTabs.clientWidth - tab.offsetWidth) / 2, behavior: document.documentElement.classList.contains('is-opening') ? 'auto' : 'smooth' });
+      }).observe(navTabs, { subtree: true, attributes: true, attributeFilter: ['aria-current'] });
       document.querySelectorAll('.view-switch').forEach((group) => {
         const thumb = group.querySelector('.glide-thumb');
         if (thumb) fx.glide(group, thumb, '[aria-selected="true"], [aria-pressed="true"]', 'x');
@@ -3512,10 +3430,10 @@
       // Everything reachable by pointer is reachable from the palette.
       const commandPalette = fx.palette({
         getCommands() {
-          const commands = navLinks.map((link) => ({
+          const commands = pageLinks.map((link) => ({
             group: 'Go to',
             label: link.dataset.pageTitle,
-            run: () => setActivePage(link.getAttribute('href'), { focus: true }),
+            run: () => fx.turn(() => setActivePage(link.getAttribute('href'), { focus: true })),
           }));
           commands.push({ group: 'Run', label: 'Refresh', hint: 'all data', run: () => refreshAllBtn.click() });
           if (!renovateRunBtn.disabled) commands.push({ group: 'Run', label: 'Run Renovate', run: () => runRenovate() });
@@ -3528,9 +3446,8 @@
             commands.push({ group: 'Run', label: 'Route Transmission ' + next, hint: 'asks first', run: () => setTransmissionVpnMode(next) });
           }
           commands.push({ group: 'Run', label: 'Stop all public access', hint: 'asks first', danger: true, run: () => emergencyBtn.click() });
-          commands.push({ group: 'View', label: 'Toggle sidebar', hint: '[', keywords: 'fold collapse navigation', run: toggleNavigation });
           for (const mode of ['system', 'light', 'dark']) {
-            commands.push({ group: 'Theme', label: mode[0].toUpperCase() + mode.slice(1), keywords: 'theme appearance', run: () => themeModeButtons.find((button) => button.dataset.themeMode === mode)?.click() });
+            commands.push({ group: 'Theme', label: mode === 'system' ? 'Auto' : mode[0].toUpperCase() + mode.slice(1), keywords: 'theme appearance system', run: () => switchTheme(mode) });
           }
           for (const service of dashboardState.services || []) {
             if (isAgent(service)) {
@@ -3569,7 +3486,7 @@
         },
       });
       const paletteBtn = document.getElementById('paletteBtn');
-      if (!/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) paletteBtn.querySelector('kbd').textContent = 'Ctrl K';
+      paletteBtn.title = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘K' : 'Ctrl K';
       paletteBtn.onclick = () => commandPalette.open();
       document.addEventListener('keydown', (event) => {
         const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName) || event.target.isContentEditable;
@@ -3580,9 +3497,6 @@
         } else if (event.key === '/' && plain) {
           event.preventDefault();
           commandPalette.open();
-        } else if (event.key === '[' && plain) {
-          event.preventDefault();
-          toggleNavigation();
         }
       });
 
@@ -3591,3 +3505,4 @@
       applyThemeMode(storedThemeMode());
       setActivePage(window.location.hash || '#overview', { replace: true });
       loadDashboard();
+      setTimeout(() => document.documentElement.classList.remove('is-opening'), 1800);

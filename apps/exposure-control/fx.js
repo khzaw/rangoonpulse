@@ -100,18 +100,6 @@
     replay(input, 'is-shaking');
   }
 
-  // The case and its display tilt together inside a stationary hit target.
-  function tilt(button) {
-    const pointer = window.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
-    button.addEventListener('pointermove', (event) => {
-      if (!pointer.matches || event.pointerType !== 'mouse') return;
-      const x = event.offsetX / button.clientWidth - .5;
-      const y = event.offsetY / button.clientHeight - .5;
-      button.style.setProperty('--pitch', (-y * 10).toFixed(1) + 'deg');
-      button.style.setProperty('--yaw', (x * 14).toFixed(1) + 'deg');
-    });
-  }
-
   /* --------------------------------------------------------- digit roll */
 
   // Each digit is a ten-row strip moved by --d; `from` supplies the digits a
@@ -191,113 +179,32 @@
     return plan.length;
   }
 
-  /* -------------------------------------------------------- signal field */
+  /* ------------------------------------------------------------- pages */
 
-  // One heartbeat over u in [0, 1): P wave, QRS spike, T wave.
-  function ecg(u) {
-    const bump = (center, width) => Math.exp(-(((u - center) / width) ** 2));
-    return 0.13 * bump(0.2, 0.045) - 0.16 * bump(0.335, 0.014) + bump(0.37, 0.016) - 0.26 * bump(0.405, 0.016) + 0.27 * bump(0.6, 0.06);
+  // Whatever should move in together keys off one class for one beat: a page
+  // when it comes on screen, a region when its first data lands.
+  const ARRIVAL = 2600;
+  const arrivals = new WeakMap();
+  function arrive(node) {
+    if (!window || reducedMotion() || window.document.documentElement.classList.contains('keyboard')) return;
+    window.clearTimeout(arrivals.get(node));
+    node.classList.add('is-arriving');
+    arrivals.set(node, window.setTimeout(() => node.classList.remove('is-arriving'), ARRIVAL));
   }
 
-  function sweep(x, o) {
-    const loop = o.width + o.gap;
-    const age = (((o.head - x) % loop) + loop) % loop;
-    return age < o.tail ? (1 - age / o.tail) ** 1.6 : 0;
+  // Pages change over while the navigation holds still.
+  function turn(update) {
+    const document = window.document;
+    const root = document.documentElement;
+    if (!document.startViewTransition || reducedMotion() || root.classList.contains('keyboard')) { update(); return; }
+    root.classList.add('is-turning');
+    document.startViewTransition(update).finished.finally(() => root.classList.remove('is-turning'));
   }
 
-  // Measure to the whole segment so a steep spike stays continuous.
-  function fieldLevel(x, y, o) {
-    const at = (px) => o.mid - o.amp * (o.flat ? 0 : ecg((((px / o.period) % 1) + 1) % 1));
-    const a = at(x - o.step);
-    const b = at(x);
-    const distance = Math.max(0, Math.min(a, b) - y, y - Math.max(a, b)) / o.sigma;
-    return sweep(x, o) * Math.exp(-distance * distance);
-  }
-
-  // The tiny front-panel display has a fixed pixel grid. The case scales it
-  // with the rest of the drawing, without remeasuring on every frame.
-  function field(canvas) {
-    if (!canvas?.getContext || !window) return { setVitals() {}, destroy() {} };
-    const context = canvas.getContext('2d');
-    const width = 70;
-    const height = 24;
-    const step = 1.5;
-    canvas.width = width * 2;
-    canvas.height = height * 2;
-    context.scale(2, 2);
-    const signal = { width, step, gap: 0, head: width * .8, tail: width, period: width, amp: 12, mid: 16, sigma: 1.1, flat: true };
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let visible = true;
-    let frame = 0;
-    let last = 0;
-    let bpm = 0;
-
-    // Only brightness changes between frames. Rasterize each shape once
-    // and skip dark pixels, including the empty space above the trace.
-    function trace(flat) {
-      const columns = [];
-      for (let x = 1; x < width; x += step) {
-        const cells = [];
-        const peak = { ...signal, flat, head: x };
-        for (let y = 1; y < height; y += step) {
-          const level = fieldLevel(x, y, peak);
-          if (level >= .05) cells.push({ y, level });
-        }
-        columns.push({ x, cells });
-      }
-      return columns;
-    }
-    const baseline = trace(true);
-    const heartbeat = trace(false);
-
-    function draw() {
-      context.clearRect(0, 0, width, height);
-      for (const { x, cells } of signal.flat ? baseline : heartbeat) {
-        const brightness = .44 + sweep(x, signal) * .56;
-        for (const { y, level } of cells) {
-          context.globalAlpha = level * brightness;
-          context.fillRect(x - .65, y - .65, 1.3, 1.3);
-        }
-      }
-    }
-
-    function tick(now) {
-      const elapsed = Math.min(80, now - last);
-      if (elapsed >= 40) {
-        last = now;
-        signal.head = (signal.head + width * bpm * elapsed / 60000) % width;
-        draw();
-      }
-      frame = window.requestAnimationFrame(tick);
-    }
-
-    function sync() {
-      window.cancelAnimationFrame(frame);
-      context.fillStyle = window.getComputedStyle(canvas).color;
-      draw();
-      if (visible && !window.document.hidden && !signal.flat && !motion.matches) frame = window.requestAnimationFrame(tick);
-    }
-
-    const observer = window.IntersectionObserver ? new window.IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
-      sync();
-    }) : null;
-    observer?.observe(canvas);
-    motion.addEventListener('change', sync);
-    window.document.addEventListener('visibilitychange', sync);
-    return {
-      setVitals({ load, live }) {
-        signal.flat = !live;
-        bpm = live && Number.isFinite(load) ? 46 + Math.max(0, Math.min(1, load)) * 94 : 0;
-        sync();
-      },
-      destroy() {
-        window.cancelAnimationFrame(frame);
-        observer?.disconnect();
-        motion.removeEventListener('change', sync);
-        window.document.removeEventListener('visibilitychange', sync);
-      },
-    };
+  // Browser chrome follows the page's own canvas colour.
+  function tint() {
+    const document = window.document;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', window.getComputedStyle(document.documentElement).backgroundColor);
   }
 
   /* ----------------------------------------------------------- spotlight */
@@ -348,8 +255,8 @@
     }
     new window.MutationObserver(sync).observe(container, { subtree: true, attributes: true, attributeFilter: ['aria-current', 'aria-selected', 'aria-pressed', 'open'] });
     if (window.ResizeObserver) {
-      // Changing the rail can also change the window's scrollbar. Measure
-      // after the current layout settles, outside the observer callback.
+      // A new width can also change the window's scrollbar. Measure after the
+      // current layout settles, outside the observer callback.
       new window.ResizeObserver(() => window.requestAnimationFrame(sync)).observe(container);
     }
     window.document.fonts?.ready.then(sync);
@@ -697,5 +604,5 @@
     transition.finished.finally(() => document.documentElement.classList.remove('is-theming'));
   }
 
-  return { escape, score, rank, replay, swapText, clearable, fieldError, tilt, rollMarkup, roll, tickPlan, tick, ecg, fieldLevel, field, spotlight, glide, toast, dismiss, palette, scrub, reveal };
+  return { escape, score, rank, replay, swapText, clearable, fieldError, rollMarkup, roll, tickPlan, tick, arrive, turn, tint, spotlight, glide, toast, dismiss, palette, scrub, reveal };
 });

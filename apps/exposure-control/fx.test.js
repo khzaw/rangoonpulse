@@ -98,31 +98,12 @@ test('live ticks move only changed glyphs and carry from the right like an odome
   assert.equal(Fx.tick(null, '12'), 0);
 });
 
-test('the topbar clock ticks on whole seconds and catches up when the tab returns', () => {
+test('the clock ticks on whole seconds and catches up when the tab returns', () => {
   const app = read('app.js');
   assert.match(app, /second: '2-digit'/);
   assert.match(app, /setTimeout\(\(\) => \{ tickClock\(true\); scheduleClock\(\); \}, 1000 - \(Date\.now\(\) % 1000\)/);
   assert.match(app, /if \(document\.hidden\) return;\s+tickClock\(false\);/);
   assert.doesNotMatch(app, /setInterval\(tickClock/);
-});
-
-test('the signal trace is brightest at the sweep head, fades behind it and flattens without a reading', () => {
-  const base = { width: 800, step: 8, gap: 120, tail: 500, period: 340, amp: 80, mid: 140, sigma: 5, flat: true, head: 400 };
-  const onLine = (x, extra = {}) => Fx.fieldLevel(x, base.mid, { ...base, ...extra });
-  assert.ok(onLine(396) > 0.9);
-  assert.ok(onLine(300) < onLine(396));
-  assert.equal(onLine(404), 0, 'cells ahead of the head stay dark until the sweep reaches them');
-  assert.ok(Fx.fieldLevel(396, base.mid - 60, base) < 1e-6, 'cells far from the stroke stay dark');
-
-  // A live trace leaves the baseline at the QRS spike and keeps the stroke continuous.
-  const spikeX = 0.37 * base.period;
-  const live = { ...base, flat: false, head: spikeX + 40 };
-  assert.ok(Fx.fieldLevel(spikeX, base.mid - base.amp * 0.6, live) > 0.4);
-  assert.ok(Fx.fieldLevel(spikeX, base.mid - base.amp * 0.6, { ...live, flat: true }) < 1e-6);
-
-  assert.equal(onLine(400), 1, 'the cached trace uses each column at peak brightness');
-  assert.ok(onLine(790, { head: 10, gap: 0 }) > 0.9, 'the sweep wraps at the right edge');
-  assert.ok(Math.abs(Fx.ecg(0.37) - 1) < 0.05);
 });
 
 test('the chart cursor stays on its original trace during a drag and supports touch and keys', () => {
@@ -174,6 +155,16 @@ test('browser scripts keep their JavaScript variables through Flux substitution'
   }
 });
 
+test('the looks are delivered as versioned assets the application can rely on', () => {
+  const html = read('index.html');
+  assert.ok(html.indexOf('/assets/looks.css') > html.indexOf('/assets/styles.css'));
+  assert.ok(html.indexOf('/assets/looks.js') < html.indexOf('/assets/app.js'));
+  for (const file of ['looks.css', 'looks.js']) {
+    assert.ok(read('server.js').includes('"/assets/' + file + '"'), file + ' is not served');
+    assert.ok(read('kustomization.yaml').includes('- ' + file), file + ' is not in the ConfigMap');
+  }
+});
+
 test('fx is delivered as a versioned asset ahead of the application script', () => {
   const html = read('index.html');
   assert.ok(html.indexOf('/assets/fx.js') > html.indexOf('/assets/pulse.js'));
@@ -195,35 +186,41 @@ test('motion has a reduced-motion fallback and state is never colour alone', () 
   assert.doesNotMatch(fx, /innerHTML = [^;]*command\.label(?![^;]*escape)/);
 });
 
-test('the rail folds from one control and the choice is restored before first paint', () => {
+test('the bar names every page in text, and what it hides stays in search', () => {
   const html = read('index.html');
-  assert.match(html, /localStorage\.getItem\('rp-nav'\) === 'folded'/);
-  assert.match(html, /id="navMenuBtn"[^>]*aria-controls="navigation"/);
-  const app = read('app.js');
-  assert.match(app, /localStorage\.setItem\('rp-nav', 'folded'\)/);
-  assert.match(app, /if \(!mobileNavigation\.matches\) \{\s+setNavFolded\(!navFolded\(\)\);/, 'narrow screens keep the modal menu');
   const css = read('styles.css');
-  const wide = css.slice(css.indexOf('@media (min-width: 981px)'));
-  assert.match(wide, /:root\[data-nav="folded"\] \{ --sidebar-w: 56px; \}/);
-  // Folded labels stay in the accessibility tree; they are moved, not removed.
-  assert.doesNotMatch(wide.slice(0, wide.indexOf('.nav-count')), /\.nav-pill > span[^{]*\{[^}]*display: none/);
+  const tabs = [...html.matchAll(/<a class="tab" data-page-link data-page-title="([^"]+)" href="#(\w+)" style="--i:(\d)">([A-Z][a-z]+)/g)];
+  assert.equal(tabs.length, 10);
+  assert.deepEqual(tabs.map(([, , , index]) => Number(index)), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  for (const [, , id] of tabs) assert.match(html, new RegExp('<section id="' + id + '" class="section[^"]*" data-page-section'));
+  // Narrow screens drop the theme button; the palette still sets the theme.
+  assert.match(css, /@media \(max-width: 820px\) \{[^\n]*#themeBtn \{ display: none; \}/);
+  assert.match(read('app.js'), /group: 'Theme'/);
 });
 
-test('the panel uses open layouts, square controls and pure backgrounds', () => {
+test('every page has a look of its own, on true black in dark mode', () => {
   const html = read('index.html');
-  const section = (id) => {
-    const start = html.indexOf('<section id="' + id + '"');
-    return html.slice(start, html.indexOf('</section>\n\n', start));
-  };
-  const classTokens = (source) => [...source.matchAll(/class="([^"]*)"/g)].flatMap((match) => match[1].split(/\s+/));
-  for (const id of ['overview', 'pulse', 'activity', 'exposure', 'deploy', 'updates', 'travel', 'tuning', 'jobs', 'secrets']) {
-    const tokens = classTokens(section(id));
-    assert.ok(tokens.length > 0, id + ' section was not found');
-    for (const boxed of ['box', 'panel']) assert.ok(!tokens.includes(boxed), id + ' must not use ' + boxed);
+  const css = read('looks.css');
+  const pages = [...html.matchAll(/<section id="(\w+)" class="([^"]*)" data-page-section/g)];
+  assert.equal(pages.length, 10);
+  const canvases = new Map();
+  const faces = new Map();
+  for (const [, id, classes] of pages) {
+    if (!classes.split(' ').includes('look')) continue;
+    const block = css.match(new RegExp(':root\\[data-page="' + id + '"\\] \\{([^}]*)\\}'))?.[1];
+    assert.ok(block, id + ' has no look');
+    const canvas = block.match(/--bg-base: light-dark\((#[0-9a-f]{3,6}), (#[0-9a-f]{3,6})\)/);
+    assert.ok(canvas, id + ' does not set its canvas');
+    assert.equal(canvas[2], '#000', id + ' is not true black in dark mode');
+    assert.ok(!canvases.has(canvas[1]), id + ' shares its light canvas with ' + canvases.get(canvas[1]));
+    canvases.set(canvas[1], id);
+    const face = block.match(/--font-sans: "([^"]+)"/)?.[1];
+    assert.ok(face, id + ' does not set its typeface');
+    assert.ok(!faces.has(face), id + ' shares its typeface with ' + faces.get(face));
+    faces.set(face, id);
+    assert.ok(html.includes('family=' + face.replaceAll(' ', '+')), face + ' is not loaded');
   }
-  const css = read('styles.css');
-  assert.match(css, /--bg-base: light-dark\(#fff, #000\)/);
-  assert.doesNotMatch(css, /\.(?:panel|box)\b|border-radius:(?! 0;)/);
+  assert.ok(canvases.size);
 });
 
 test('no class or id looks like a social or ad widget to content blockers', () => {
@@ -232,9 +229,9 @@ test('no class or id looks like a social or ad widget to content blockers', () =
   // hid its Share buttons. Name hooks after what they do, never "share".
   const bait = /share|social|sponsor|advert|promo|banner|newsletter|subscribe|cookie|consent|popup/i;
   const tokens = new Set();
-  for (const match of read('styles.css').matchAll(/[.#]([A-Za-z_][\w-]*)/g)) tokens.add(match[1]);
+  for (const file of ['styles.css', 'looks.css']) for (const match of read(file).matchAll(/[.#]([A-Za-z_][\w-]*)/g)) tokens.add(match[1]);
   for (const match of read('index.html').matchAll(/\b(?:class|id)="([^"]*)"/g)) match[1].split(/\s+/).forEach((token) => tokens.add(token));
-  for (const file of ['app.js', 'fx.js', 'feed.js', 'pulse.js', 'tuning.js', 'updates-view.js']) {
+  for (const file of ['app.js', 'fx.js', 'looks.js', 'feed.js', 'pulse.js', 'tuning.js', 'updates-view.js']) {
     const source = read(file);
     for (const match of source.matchAll(/\b(?:class|className)\s*=\s*\\?["']([^"'\\]*)/g)) match[1].split(/\s+/).forEach((token) => tokens.add(token));
     for (const match of source.matchAll(/classList\.(?:add|remove|toggle|contains)\(\s*'([^']+)'/g)) tokens.add(match[1]);

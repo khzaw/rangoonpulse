@@ -10,7 +10,7 @@ last_reviewed: 2026-12-21
 
 The `pulse` page at `https://controlpanel.khzaw.dev/#pulse` provides read-only
 cluster telemetry within the existing operator cockpit. It uses the same private
-access boundary, monochrome IBM Plex theme, and ConfigMap asset delivery.
+access boundary and ConfigMap asset delivery.
 
 ## Data boundary
 
@@ -27,7 +27,8 @@ render as unavailable; a failed refresh does not present old readings as live.
 
 Overview reads seven of the same named queries (`node_cpu`, `node_mem`,
 `cluster_watts`, `homelab_watts`, `restarts_1h`, `node_role`, `node_ready`) for
-its four readings and machine details, plus the month-to-date power cost below.
+its four readings, plus the month-to-date power cost below. CPU and memory lead
+with the control plane and show the Raspberry Pi beside it.
 Overview reuses a live result for 30 seconds unless manually refreshed. Both
 pages share an in-flight request for these reads so switching pages cannot
 overwrite a newer sample. Other pages do not poll metrics.
@@ -46,8 +47,8 @@ samples contribute no Iris watts or cost, without a CPU/idle fallback.
 
 ## Overview playback
 
-Now playing uses the same heading, count and row dividers as the other Overview
-columns. Posters retain their original colors in both themes.
+Playback is the fourth Overview column, beside updates, public access and
+tuning. Posters retain their original colors in both themes.
 Episodes use the series poster and premiere year, with the episode title and
 season/episode number beneath. The elapsed clock advances once per second
 between live position reports and stops when paused. Hover for client and
@@ -70,8 +71,10 @@ has no effect on the system checks.
 ## Overview power
 
 Overview's Power reading leads with the Singapore calendar month's estimated
-homelab electricity cost so far. The current `homelab_watts` draw sits at the
-right of the same baseline, above the 24-hour plot's live point. Both cover the
+homelab electricity cost so far. The current `homelab_watts` draw sits opposite
+its label. Overview plots each reading's last 24 hours as hourly means on a zero
+baseline, with the current hour highlighted; hover to read any hour. CPU and
+memory fill their column at 100%. Cost and draw both cover the
 Kubernetes nodes, Iris and TrueNAS. Pulse's top strip keeps its Kubernetes-only
 `cluster_watts` plot.
 

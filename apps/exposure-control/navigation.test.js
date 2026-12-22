@@ -26,24 +26,22 @@ function routing() {
     node.querySelector = () => node.heading;
     return [id, node];
   }));
-  nodes.currentPageName = element();
   nodes.auditDisclosure = element();
   const loads = [];
   const context = {
-    document: { getElementById: (id) => nodes[id] },
+    document: { documentElement: { dataset: {} }, getElementById: (id) => nodes[id] },
     window: { location: { hash: '#overview' }, scrollTo() {} },
     history: { pushState(_a, _b, hash) { context.window.location.hash = hash; }, replaceState(_a, _b, hash) { context.window.location.hash = hash; } },
     pageSections: Object.values(nodes).filter((node) => pages.includes(node.id)),
     pageLinks: pages.map((id) => { const link = element(id, { href: '#' + id }); link.dataset.pageTitle = id === 'exposure' ? 'Public access' : id; return link; }),
     activePage: 'overview', hasLoadedDashboard: true, dashboardState: {},
-    mobileNavigation: { matches: true }, navigation: { open: true, close() { this.open = false; } },
     transmissionPanelEl: element(), auditPanelEl: element(),
     syncPlayback: () => { if (context.activePage === 'overview') loads.push('playback'); },
     jobsListEl: element(), jobsSummaryEl: element(), jobsRefreshBtn: element(),
     siteDeployListEl: element(), siteDeploySummaryEl: element(), siteDeployRefreshBtn: element(),
     secretsListEl: element(), secretsSummaryEl: element(), secretsRefreshBtn: element(),
     loadVitals: () => loads.push('vitals'), loadPulse: () => loads.push('pulse'), loadActivity: () => loads.push('activity'), loadJobs: () => loads.push('jobs'), loadSecrets: () => loads.push('secrets'), loadSiteDeployments: () => loads.push('deploy'),
-    fx: { replay(node, name) { node.classList.toggle(name, true); } },
+    fx: { replay(node, name) { node.classList.toggle(name, true); }, arrive(node) { node.arrivals = (node.arrivals || 0) + 1; }, tint() {} },
   };
   vm.createContext(context);
   const inventories = vm.runInContext(between('      function normalizePage(', '      const dateTimeFormatter') +
@@ -51,17 +49,27 @@ function routing() {
   return { context, nodes, loads, inventories };
 }
 
-test('navigation shows one page, marks the current link, closes the mobile menu and focuses the heading', () => {
+test('navigation shows one page in its own look, marks the current link and focuses the heading', () => {
   const { context, nodes } = routing();
   context.setActivePage('exposure', { focus: true });
   assert.deepEqual(context.pageSections.filter((node) => !node.hidden).map((node) => node.id), ['exposure']);
   assert.deepEqual(context.pageLinks.filter((node) => node.getAttribute('aria-current') === 'page').map((node) => node.id), ['exposure']);
   assert.equal(context.document.title, 'Public access · rangoonpulse');
   assert.equal(context.window.location.hash, '#exposure');
-  assert.equal(context.navigation.open, false);
+  assert.equal(context.document.documentElement.dataset.page, 'exposure');
   assert.equal(nodes.exposure.heading.focused, true);
   context.setActivePage('overview');
   assert.equal(context.pageLinks.find((node) => node.id === 'exposure').getAttribute('aria-current'), undefined);
+});
+
+test('a page plays its entrance when it comes on screen, not when it is chosen again', () => {
+  const { context, nodes } = routing();
+  context.setActivePage('travel');
+  context.setActivePage('travel');
+  assert.equal(nodes.travel.arrivals, 1);
+  context.setActivePage('overview');
+  context.setActivePage('travel');
+  assert.equal(nodes.travel.arrivals, 2);
 });
 
 test('legacy deep links still reveal and scroll to audit or Transmission', () => {
@@ -270,7 +278,7 @@ test('Overview binds machines by role and never marks partial readiness as healt
   };
   const context = { window: { Pulse: require('./pulse') }, pulseMetric: (name) => metrics[name] };
   vm.createContext(context);
-  vm.runInContext(between('      function overviewNodes()', '      const machines ='), context);
+  vm.runInContext(between('      function overviewNodes()', '      const overviewEl ='), context);
   const nodes = context.overviewNodes();
   assert.equal(nodes.nodeCount, '2/2');
   assert.equal(nodes.nodeTone, 'status');
@@ -440,6 +448,6 @@ test('Overview Power leads with the month-to-date cost and keeps the live draw s
   const missing = context.powerVital({ values: [] });
   assert.match(missing.caption, /^Power · [A-Z][a-z]{2}$/);
   assert.match(missing.value, /vital-money is-empty" data-roll="—">—</);
-  assert.match(missing.value, /<i>now<\/i>—<\/span>$/);
+  assert.doesNotMatch(missing.value, /vital-aux/, 'no draw, no second dash');
   assert.match(missing.label, /cost unavailable/);
 });
