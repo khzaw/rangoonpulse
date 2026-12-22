@@ -3,7 +3,7 @@ title: Live TV Services
 summary: Current Nodecast TV and Tunarr deployment, storage, hardware access, and exposure contracts.
 status: active
 owner: homelab
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-22
 ---
 
 # Live TV Services
@@ -103,6 +103,13 @@ both Intel low-power encoders disabled. Low-power H.264 lacks bitrate control
 with this firmware configuration. Standard H.264 and HEVC encoding work.
 Wait for Jellyfin's `/health` to return `Healthy` before running commands as
 `abc`. An active process can prevent the image from assigning UID 1000 at startup.
+
+Keep **VPP tone mapping** enabled in Jellyfin under Dashboard > Playback >
+Transcoding. The setting lives in `/config/encoding.xml` on the `jellyfin` PVC,
+not in Git, so enable it again after rebuilding that volume. The image has no
+Intel OpenCL runtime, and without VPP every HDR to SDR conversion fails,
+including trickplay thumbnails. VPP needs an HDR10 base layer. Dolby Vision
+profile 5 files still direct play on supported devices but cannot be converted.
 
 Tunarr's HLS Direct v2 can bypass acceleration temporarily when clients can
 decode the source formats. Verify that the master playlist lists a playable
