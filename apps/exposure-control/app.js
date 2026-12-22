@@ -435,13 +435,6 @@
         }
       }
 
-      function withUnitSpace(value) {
-        const text = String(value || '');
-        const match = text.match(/^([+-]?\\d+(?:\\.\\d+)?)([A-Za-z]+)$/);
-        if (!match) return text || '\\u2014';
-        return match[1] + ' ' + match[2];
-      }
-
       function escapeHtml(value) {
         return String(value || '')
           .replace(/&/g, '&amp;')
@@ -655,10 +648,10 @@
           '<div class="stream-info">' +
             '<div class="stream-viewer"><i class="lamp ' + (paused ? 'off' : 'status') + '" aria-hidden="true"></i>' +
               (paused ? 'Paused · ' : '<span class="sr-only">Playing · </span>') + escapeHtml(viewer || client || 'Jellyfin') + '</div>' +
-            '<h3 class="card-title">' + escapeHtml(title) + '</h3>' +
-            '<div class="stream-detail"><span>' + escapeHtml(subtitle) + '</span><span class="mono">' + escapeHtml(episode) + '</span></div>' +
+            '<h3>' + escapeHtml(title) + '</h3>' +
+            '<div class="stream-detail"><span>' + escapeHtml(subtitle) + '</span><span>' + escapeHtml(episode) + '</span></div>' +
             '<div class="stream-track twin-bar" aria-hidden="true"><i class="twin-bar-fill"></i></div>' +
-            '<div class="stream-times mono"><span></span><span>' + (duration ? playbackTime(duration) : '') + '</span></div>' +
+            '<div class="stream-times"><span></span><span>' + (duration ? playbackTime(duration) : '') + '</span></div>' +
           '</div></li>';
       }
 
@@ -1668,7 +1661,7 @@
       // One segmented choice; the shared glide thumb follows the pressed option.
       function segmented(label, options, current, onPick, key) {
         const group = document.createElement('div');
-        group.className = 'view-switch access-switch';
+        group.className = 'access-switch';
         group.setAttribute('role', 'group');
         group.setAttribute('aria-label', label);
         const thumb = document.createElement('span');
@@ -3238,24 +3231,23 @@
       document.querySelectorAll('.search-shell input').forEach(fx.clearable);
       fx.glide(navTabs, navTabs.querySelector('.nav-indicator'), '[aria-current="page"]', 'x');
       // Where the names run wider than the screen, the current one comes to the
-      // middle: on a page change, a fold or turn of the device, and a late font.
+      // middle: on a page change, a fold or turn of the device, a late font, and
+      // a count that widens one of them.
       function centreCurrentTab() {
         const tab = navTabs.querySelector('[aria-current="page"]');
         if (tab && navTabs.scrollWidth > navTabs.clientWidth) navTabs.scrollTo({ left: tab.offsetLeft - (navTabs.clientWidth - tab.offsetWidth) / 2, behavior: document.documentElement.classList.contains('is-opening') ? 'auto' : 'smooth' });
       }
       new MutationObserver(centreCurrentTab).observe(navTabs, { subtree: true, attributes: true, attributeFilter: ['aria-current'] });
-      new ResizeObserver(centreCurrentTab).observe(navTabs);
+      const navSizes = new ResizeObserver(centreCurrentTab);
+      [navTabs, ...navTabs.querySelectorAll('.tab')].forEach((node) => navSizes.observe(node));
       document.fonts?.ready.then(centreCurrentTab);
-      document.querySelectorAll('.view-switch').forEach((group) => {
-        const thumb = group.querySelector('.glide-thumb');
-        if (thumb) fx.glide(group, thumb, '[aria-selected="true"], [aria-pressed="true"]', 'x');
-      });
 
       // Figures roll to a new value and stay still when it has not changed.
       const rolledFigures = new Map();
       function rollFigures() {
         document.querySelectorAll('[data-roll]:not([data-rolled])').forEach((node) => {
-          const key = (node.closest('[id]')?.id || '') + '|' + (node.parentElement.querySelector('.tile-label, .eyebrow, .vital-label, h2')?.textContent || '');
+          const label = node.closest('.digest-head, .vital, .figure, dl > div')?.querySelector('h2, .vital-label, strong + span, dt');
+          const key = (node.closest('[id]')?.id || '') + '|' + (label?.textContent || '');
           node.dataset.rolled = '1';
           fx.roll(node, node.dataset.roll, rolledFigures.get(key));
           rolledFigures.set(key, node.dataset.roll);

@@ -30,7 +30,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Geist+Mono:wght@400..600&family=Instrument+Sans:wdth,wght@75..100,400..600&family=Inter+Tight:wght@500..700&family=Martian+Mono:wdth,wght@75..100,300..700&family=DM+Mono:wght@400;500&family=Hanken+Grotesk:wght@400..600&family=Public+Sans:wght@500..700&family=Barlow+Semi+Condensed:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Geist+Mono:wght@400..600&family=Instrument+Sans:wdth,wght@75..100,400..600&family=Inter+Tight:wght@500..700&family=Martian+Mono:wdth,wght@75..100,300..700&family=DM+Mono:wght@400;500&family=Hanken+Grotesk:wght@400..600&family=Public+Sans:wght@500..700&family=Barlow+Semi+Condensed:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
     <!-- Kosugi is a Japanese face: only the characters the sign uses are fetched. -->
@@ -43,16 +43,7 @@
       <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 5v5h-5M4 19v-5h5"/><path d="M19 10a7.5 7.5 0 0 0-13-3.4M5 14a7.5 7.5 0 0 0 13 3.4"/></symbol>
       <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></symbol>
       <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
-      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m8 10 4 4 4-4"/></symbol>
-      <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14"/><path d="M9 9h6v6H9zM9 2v3m6-3v3m4 4h3m-3 6h3M9 19v3m6-3v3M2 9h3m-3 6h3"/></symbol>
-      <symbol id="i-memory" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="11"/><path d="M6 10v3m4-3v3m4-3v3m4-3v3M6 17v2m4-2v2m4-2v2m4-2v2"/></symbol>
-      <symbol id="i-power" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></symbol>
-      <symbol id="i-restarts" viewBox="0 0 24 24"><path d="M3 4v6h6M3.5 10a9 9 0 1 1 1.8 8"/></symbol>
-      <symbol id="i-time" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
       <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
-      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></symbol>
-      <symbol id="i-play" viewBox="0 0 24 24"><path d="m7 5 11 7-11 7z"/></symbol>
-      <symbol id="i-launch" viewBox="0 0 24 24"><path d="M12 17V3m-6 6 6-6 6 6M4 16v4h16v-4"/></symbol>
     </svg>
     <a class="skip-link" href="#mainContent">Skip to content</a>
     <nav id="navigation" class="nav" aria-label="Main navigation">
@@ -78,7 +69,7 @@
       <span id="controlActivityLabel" class="sr-only"></span>
     </div>
     <main id="mainContent" tabindex="-1">
-      <section id="overview" class="section look" data-page-section data-tone="neutral">
+      <section id="overview" class="section" data-page-section data-tone="neutral">
         <h1 class="sr-only">Overview</h1>
         <div class="ov-head">
           <div id="overviewHeadline" class="ov-headline" role="status">Checking</div>
@@ -96,7 +87,7 @@
         </div>
       </section>
 
-      <section id="pulse" class="section look" data-page-section hidden>
+      <section id="pulse" class="section" data-page-section hidden>
         <h1 class="sr-only">Pulse</h1>
         <div class="ridge-stage">
           <div id="pulseRidge" class="ridge" role="slider" aria-label="CPU by workload over 24 hours" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></div>
@@ -123,7 +114,7 @@
         </div>
       </section>
 
-      <section id="activity" class="section look" data-page-section hidden>
+      <section id="activity" class="section" data-page-section hidden>
         <div id="feedState" class="feed-state">
           <h1 id="feedHeadline">Activity</h1>
           <button id="feedRefreshBtn" class="feed-refresh" type="button" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh"/></svg></button>
@@ -142,7 +133,7 @@
         </div>
       </section>
 
-      <section id="exposure" class="section look" data-page-section hidden>
+      <section id="exposure" class="section" data-page-section hidden>
         <div class="ap-head">
           <h1><span class="sr-only">Public access</span> <span id="exposureMeta"></span></h1>
           <button id="emergencyBtn" type="button">Stop all</button>
@@ -168,8 +159,8 @@
         </details>
       </section>
 
-      <section id="deploy" class="section look" data-page-section hidden>
-        <h1 class="page-title">Deployments</h1>
+      <section id="deploy" class="section" data-page-section hidden>
+        <h1 class="sr-only">Deployments</h1>
         <div class="dp-canopy">
           <div class="dp-bar">
             <div id="siteDeploySummary" class="dp-summary"></div>
@@ -184,7 +175,7 @@
         <div class="dp-wall"><div id="siteDeployList" class="deploy-list"></div></div>
       </section>
 
-      <section id="updates" class="section look" data-page-section hidden>
+      <section id="updates" class="section" data-page-section hidden>
         <h1 class="sr-only">Updates</h1>
         <div class="up-bar">
           <div><span id="updatesCounts"></span><span id="renovateStrip" aria-live="polite"></span></div>
@@ -202,7 +193,7 @@
         </details>
       </section>
 
-      <section id="travel" class="section look" data-page-section hidden>
+      <section id="travel" class="section" data-page-section hidden>
         <h1 class="sr-only">Travel <span id="travelSummary"></span></h1>
         <div class="wf-sign">
           <div id="travelPath" class="wf-plate"><b></b><span>Private path</span></div>
@@ -213,7 +204,7 @@
         <div id="travelBundles" class="wf-gates"></div>
       </section>
 
-      <section id="tuning" class="section look" data-page-section hidden>
+      <section id="tuning" class="section" data-page-section hidden>
         <h1 class="sr-only">Tuning</h1>
         <div class="tn-cross" aria-hidden="true"><i></i><i></i></div>
         <div id="tuningSummary"></div>
@@ -262,7 +253,7 @@
         </details>
       </section>
 
-      <section id="jobs" class="section look" data-page-section hidden>
+      <section id="jobs" class="section" data-page-section hidden>
         <h1 class="sr-only">Jobs</h1>
         <div class="dial-stand">
           <div class="dial">
@@ -277,7 +268,7 @@
         </div>
       </section>
 
-      <section id="secrets" class="section look" data-page-section hidden>
+      <section id="secrets" class="section" data-page-section hidden>
         <h1 class="sr-only">Secrets</h1>
         <div class="cf-bar">
           <div id="secretsSummary" role="status"></div>

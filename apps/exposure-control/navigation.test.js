@@ -275,6 +275,19 @@ test('a failed first inventory load leaves a retryable error and no false snapsh
   assert.equal(list.getAttribute('aria-busy'), undefined);
 });
 
+test('a figure rolls from its own last value, not from its neighbour in the strip', () => {
+  const rolls = [];
+  const strip = { id: 'pulseReadings' };
+  const figure = (label, value) => ({ dataset: { roll: value }, closest: (selector) => (selector === '[id]' ? strip : { querySelector: () => ({ textContent: label }) }) });
+  let figures = [figure('CPU', '24'), figure('Memory', '61')];
+  const context = vm.createContext({ document: { querySelectorAll: () => figures }, fx: { roll: (_node, value, from) => rolls.push([value, from]) } });
+  vm.runInContext(between('      // Figures roll to a new value', '      new MutationObserver(rollFigures)'), context);
+  context.rollFigures();
+  figures = [figure('CPU', '25'), figure('Memory', '60')];
+  context.rollFigures();
+  assert.deepEqual(rolls, [['24', undefined], ['61', undefined], ['25', '24'], ['60', '61']]);
+});
+
 test('the audit names what changed and tells an unreadable log from an empty one', () => {
   const context = vm.createContext({ auditMetaEl: element(), auditRowsEl: element(), dashboardState: { services: [{ id: 'reader', name: 'Book <library>' }] } });
   vm.runInContext(between('      const dateTimeFormatter', '      function fmtTime(') + between('      function fmtShareHours(', '      const untilFormatter') +

@@ -466,9 +466,9 @@
     dialog.setAttribute('aria-label', 'Command palette');
     dialog.innerHTML =
       '<div class="palette-content">' +
-        '<div class="palette-field"><span class="palette-prompt" aria-hidden="true">›</span>' +
+        '<div class="palette-field">' +
         '<input class="palette-input" aria-label="Search commands" type="text" role="combobox" aria-expanded="true" aria-controls="paletteList" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="' + escape(placeholder || 'Search commands') + '" />' +
-        '<button type="button" class="palette-close icon-btn" aria-label="Close search"><kbd>esc</kbd><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button></div>' +
+        '<button type="button" class="palette-close" aria-label="Close search"><kbd>esc</kbd><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button></div>' +
         '<div id="paletteList" class="palette-list" role="listbox" aria-label="Commands"></div>' +
       '</div>';
     document.body.appendChild(dialog);

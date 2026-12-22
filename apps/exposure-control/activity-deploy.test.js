@@ -96,7 +96,7 @@ function harness(fetch) {
   };
   vm.createContext(context);
   vm.runInContext([
-    functionsBetween('      function describeRequestActivity(', '      function withUnitSpace('),
+    functionsBetween('      function describeRequestActivity(', '      function escapeHtml('),
     functionsBetween('      function escapeHtml(', '      function setBtnLoading('),
     functionsBetween('      function conditionLabel(', '      async function saveJobConfig('),
   ].join('\n'), context);
