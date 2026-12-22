@@ -30,7 +30,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Inter+Tight:wght@500..700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
     <!-- Kosugi is a Japanese face: only the characters the sign uses are fetched. -->
@@ -301,27 +301,22 @@
         <div class="dp-wall"><div id="siteDeployList" class="deploy-list"></div></div>
       </section>
 
-      <section id="updates" class="section" data-page-section hidden>
-        <div class="page-head">
-          <div>
-            <h1 class="page-title">Updates</h1>
-            <div id="renovateStrip" class="upd-renovate" aria-live="polite"></div>
-          </div>
-          <div class="page-actions">
-            <button id="updatesRefreshBtn" type="button" title="Check registries and chart repositories now">Check</button>
-            <button id="renovateRunBtn" class="primary" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-play"/></svg>Run Renovate</button>
-          </div>
+      <section id="updates" class="section look" data-page-section hidden>
+        <h1 class="sr-only">Updates</h1>
+        <div class="up-bar">
+          <div><span id="updatesCounts"></span><span id="renovateStrip" aria-live="polite"></span></div>
+          <div><button id="updatesRefreshBtn" type="button">Check <span id="updatesMeta"></span></button><button id="renovateRunBtn" type="button">Run Renovate</button></div>
         </div>
-        <div id="updatesFigures" class="upd-figures"></div>
-        <div class="toolbar upd-toolbar">
-          <div class="search-shell">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
-            <input id="updatesSearchInput" type="search" aria-label="Search updates" autocomplete="off" placeholder="Search" />
+        <div id="updatesBody"></div>
+        <details id="updatesAll" class="up-block up-index" hidden>
+          <summary><h2>Tracked <span id="updatesTracked"></span></h2></summary>
+          <div class="up-find">
+            <div class="search-shell"><input id="updatesSearchInput" type="search" aria-label="Find" autocomplete="off" placeholder="Find" /></div>
+            <button type="button" data-updates-kind="image" aria-pressed="true">Images <span id="updatesImageCount"></span></button>
+            <button type="button" data-updates-kind="chart" aria-pressed="false">Charts <span id="updatesChartCount"></span></button>
           </div>
-          <div class="view-switch" role="group" aria-label="Kind"><span class="glide-thumb" aria-hidden="true"></span><button type="button" data-updates-kind="all" aria-pressed="true">All</button><button type="button" data-updates-kind="image" aria-pressed="false">Images<span id="updatesImageCount"></span></button><button type="button" data-updates-kind="chart" aria-pressed="false">Charts<span id="updatesChartCount"></span></button></div>
-          <div id="updatesMeta" class="page-meta toolbar-end"></div>
-        </div>
-        <div id="updatesBody" class="upd-body"></div>
+          <div id="updatesIndex"></div>
+        </details>
       </section>
 
       <section id="travel" class="section" data-page-section hidden>

@@ -27,7 +27,8 @@
       const agentAccessEl = document.getElementById('agentAccess');
       const auditRowsEl = document.getElementById('auditRows');
       const updatesBodyEl = document.getElementById('updatesBody');
-      const updatesFiguresEl = document.getElementById('updatesFigures');
+      const updatesCountsEl = document.getElementById('updatesCounts');
+      const updatesIndexEl = document.getElementById('updatesIndex');
       const updatesSearchInputEl = document.getElementById('updatesSearchInput');
       const updatesKindButtons = Array.from(document.querySelectorAll('[data-updates-kind]'));
       const renovateStripEl = document.getElementById('renovateStrip');
@@ -100,7 +101,7 @@
         'aria-label': 'Control panel activity',
       });
       // Filter and disclosure state outlive a repaint of the Updates page.
-      const updatesUi = { query: '', kind: 'all', open: { unchecked: false, current: false }, painted: {} };
+      const updatesUi = { query: '', kind: 'image', painted: {} };
       let dashboardState = {
         services: [],
         audit: null,
@@ -2219,13 +2220,12 @@
 
       // The older of the two reports sets the visible age; both sit in the tooltip.
       function updatesFreshness() {
-        const reports = [['images', dashboardState.updates], ['charts', dashboardState.helmUpdates]].filter(([, payload]) => payload && payload.checkedAt);
+        const reports = [['Images', dashboardState.updates], ['Charts', dashboardState.helmUpdates]].filter(([, payload]) => payload && payload.checkedAt);
         if (!reports.length) return { text: '', title: '' };
         const oldest = reports.map(([, payload]) => payload.checkedAt).sort()[0];
-        const busy = reports.some(([, payload]) => payload.refreshInProgress);
         const title = reports.map(([label, payload]) => label + ' ' + fmtDateTime(payload.checkedAt) +
-          (payload.stale ? ' (stale)' : '') + ' · next ' + (payload.nextCheckAt ? fmtDateTime(payload.nextCheckAt) : '?')).join('\n');
-        return { text: (busy ? 'checking · ' : '') + 'checked ' + fmtAgo(oldest), title };
+          (payload.stale ? ' (stale)' : '') + (payload.nextCheckAt ? ', next ' + fmtDateTime(payload.nextCheckAt) : '')).join('\n');
+        return { text: window.UpdatesView.ago(oldest), title };
       }
 
       function renderUpdatesPage() {
@@ -2242,21 +2242,21 @@
           query: updatesUi.query,
           now,
         });
-        const c = model.counts;
-        paintUpdates(renovateStripEl, 'renovate', V.renovateMarkup(renovate, now));
-        paintUpdates(updatesFiguresEl, 'figures', V.figuresMarkup(model));
-        paintUpdates(updatesBodyEl, 'body', V.bodyMarkup(model, { now, open: updatesUi.open }));
-
-        for (const button of updatesFiguresEl.querySelectorAll('[data-updates-jump]')) {
-          const target = document.getElementById(button.dataset.updatesJump);
-          button.disabled = !target;
-          if (target) target.tabIndex = -1;
-        }
-        fx.swapText(document.getElementById('updatesImageCount'), c.images ? String(c.images) : '', 'is-popping');
-        fx.swapText(document.getElementById('updatesChartCount'), c.charts ? String(c.charts) : '', 'is-popping');
+        const first = model.reportsLoaded && !updatesUi.loaded;
+        paintUpdates(updatesCountsEl, 'counts', V.countsMarkup(model));
+        paintUpdates(renovateStripEl, 'renovate', V.renovateMarkup(renovate));
+        paintUpdates(renovateRunBtn, 'run', V.renovateLabel(renovate, now));
+        paintUpdates(updatesBodyEl, 'body', V.bodyMarkup(model));
+        paintUpdates(updatesIndexEl, 'index', V.indexMarkup(model));
+        document.getElementById('updatesAll').hidden = !model.reportsLoaded || !model.counts.tracked;
+        document.getElementById('updatesTracked').textContent = model.counts.tracked;
+        document.getElementById('updatesImageCount').textContent = model.counts.images;
+        document.getElementById('updatesChartCount').textContent = model.counts.charts;
         const freshness = updatesFreshness();
         updatesMetaEl.textContent = freshness.text;
-        updatesMetaEl.title = freshness.title;
+        updatesRefreshBtn.title = freshness.title;
+        // The poster is set in motion once, when the reports first arrive.
+        if (first) { updatesUi.loaded = true; fx.arrive(updatesBodyEl); }
       }
 
       // Kept as the entry points the rest of the panel calls.
@@ -3056,13 +3056,13 @@
           }
           dashboardState.audit = auditData.status === 'fulfilled' ? auditData.value.entries || [] : null;
           renderAudit(dashboardState.audit);
-          if (svcData.status !== 'fulfilled') {
-            if (!hasLoadedDashboard) rowsEl.innerHTML = '<li class="access-empty">Services unavailable.</li>';
-            throw svcData.reason;
+          if (svcData.status === 'fulfilled') {
+            dashboardState.services = svcData.value.services || [];
+            renderRows(dashboardState.services);
+            if (!hasLoadedDashboard) fx.replay(rowsEl, 'is-revealing');
+          } else if (!hasLoadedDashboard) {
+            rowsEl.innerHTML = '<li class="access-empty">Services unavailable.</li>';
           }
-          dashboardState.services = svcData.value.services || [];
-          renderRows(dashboardState.services);
-          if (!hasLoadedDashboard) fx.replay(rowsEl, 'is-revealing');
           if (vpnData.status === 'fulfilled') {
             dashboardState.vpn = vpnData.value;
             renderTransmissionVpn(dashboardState.vpn);
@@ -3107,6 +3107,8 @@
             if (travelData && !silent) setTravelMsg(travelData.reason.message, true);
           }
           dashboardState.dns = dnsData.status === 'fulfilled' ? dnsData.value : { state: 'unavailable', detail: dnsData.reason.message };
+          // Every other region has what it could get before this one fails the load.
+          if (svcData.status !== 'fulfilled') throw svcData.reason;
           setLoadState(fmtTime(new Date()).slice(0, 5));
           renderOverview();
           hasLoadedDashboard = true;
@@ -3132,7 +3134,7 @@
       });
       updatesKindButtons.forEach((button) => {
         button.onclick = () => {
-          updatesUi.kind = button.dataset.updatesKind || 'all';
+          updatesUi.kind = button.dataset.updatesKind;
           updatesKindButtons.forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
           renderUpdatesPage();
         };
@@ -3220,21 +3222,12 @@
           window.setTimeout(finishRemoval, 220);
         }
       });
-      // A disclosure remembers being open across repaints; toggle does not
-      // bubble, so it is caught on the way down.
-      updatesBodyEl.addEventListener('toggle', (event) => {
-        const key = event.target && event.target.dataset ? event.target.dataset.updatesDisclosure : '';
-        if (key) updatesUi.open[key] = event.target.open;
-      }, true);
-      // Each figure jumps to the list it counts, opening it when folded.
-      updatesFiguresEl.onclick = (event) => {
-        const tile = event.target.closest('[data-updates-jump]');
-        if (!tile) return;
-        const target = document.getElementById(tile.dataset.updatesJump);
+      // Each count jumps to its list.
+      updatesCountsEl.onclick = (event) => {
+        const target = document.getElementById(event.target.closest('[data-updates-jump]')?.dataset.updatesJump || '');
         if (!target) return;
-        const folded = target.closest('details');
-        if (folded && !folded.open) folded.open = true;
-        target.scrollIntoView({ behavior: 'auto', block: 'start' });
+        target.tabIndex = -1;
+        target.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
         target.focus({ preventScroll: true });
       };
       siteDeployListEl.onclick = async (event) => {
@@ -3445,6 +3438,8 @@
           }));
           commands.push({ group: 'Run', label: 'Refresh', hint: 'all data', run: () => refreshAllBtn.click() });
           if (!renovateRunBtn.disabled) commands.push({ group: 'Run', label: 'Run Renovate', run: () => runRenovate() });
+          const renovateIssue = dashboardState.renovate && dashboardState.renovate.dashboardIssueUrl;
+          if (renovateIssue) commands.push({ group: 'Run', label: 'Open Renovate dashboard', hint: 'GitHub', run: () => window.open(renovateIssue, '_blank', 'noopener') });
           commands.push(
             { group: 'Run', label: 'Check for updates', hint: 'registries + charts', run: () => { setActivePage('updates'); checkRegistries(); } },
             { group: 'Run', label: 'Deploy all sites', hint: 'flux reconcile', run: () => { setActivePage('deploy'); runAllSiteDeployments(siteDeployAllBtn); } },
@@ -3511,6 +3506,7 @@
       renderPulseStrip();
       renderVitals();
       renderSign([]);
+      renderUpdatesPage();
       applyThemeMode(storedThemeMode());
       setActivePage(window.location.hash || '#overview', { replace: true });
       loadDashboard();

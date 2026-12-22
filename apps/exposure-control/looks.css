@@ -131,6 +131,112 @@
 @keyframes ovSay { from { clip-path: inset(100% -5% -20%); transform: translateY(-.34em); } to { clip-path: inset(-20% -5%); } }
 @keyframes ovRise { from { transform: scaleY(0); } }
 
+/* ============================================================= 4 Updates */
+
+/* A Swiss poster: one colour, one ink, everything flush left. The type is as
+   large as the sheet allows, and only what changed is picked out. */
+:root[data-page="updates"] {
+  --bg-base: light-dark(#ff3b1d, #000);
+  --text-1: light-dark(#160300, #fff);
+  --text-2: light-dark(#390801, #a8a8a8);
+  --text-3: light-dark(#450a01, #8f8f8f);
+  --yellow: light-dark(#fff, #ffb02e);
+  --red: light-dark(#fff, #ff3b1d);
+  --fresh: light-dark(#fff, #ff3b1d);
+  --kept: light-dark(#160300, #fff);
+  --was: light-dark(#160300, #8f8f8f);
+  --nav-rest: 82%;
+  --font-sans: "Inter Tight", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: var(--font-sans);
+}
+#updates { container: updates / inline-size; padding: 0 var(--edge) 56px; font: 500 15px/1.45 var(--font-sans); letter-spacing: -.012em; }
+#updates :is(h2, h3) { font: inherit; letter-spacing: inherit; outline: none; }
+#updates button { gap: .4em; min-height: 44px; padding: 0; font: inherit; font-weight: 600; letter-spacing: inherit; }
+#updates button:disabled { opacity: 1; color: var(--text-3); }
+#updates a { text-decoration: underline transparent; text-decoration-thickness: 1px; text-underline-offset: .22em; transition: text-decoration-color 160ms ease; }
+@media (hover: hover) and (pointer: fine) { #updates :is(a, .up-bar button:not(:disabled), .up-find button[aria-pressed="false"]):hover { background: none; color: inherit; text-decoration: underline 1px currentColor; text-underline-offset: .22em; } }
+
+.up-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 32px; padding-top: 12px; font-weight: 600; }
+.up-bar > div, .up-bar > div > span { display: flex; flex-wrap: wrap; align-items: center; gap: 0 22px; min-height: 44px; }
+.up-bar button span, .up-find button span { color: var(--text-3); font-weight: 500; }
+
+/* The type fills its measure across or its share of the sheet, whichever is less. */
+.up-rows { --rows: var(--n); list-style: none; }
+.up-row { padding-top: clamp(10px, 2.2svh, 24px); }
+.up-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 20px; font-size: clamp(15px, 1.35cqi, 19px); line-height: 1.5; letter-spacing: -.018em; }
+#updates .up-head h2 { font-weight: 650; }
+.up-head a { position: relative; }
+.up-head a::before { content: ""; position: absolute; inset: -11px -8px; }
+.up-links { display: flex; gap: 0 20px; margin-left: auto; }
+.up-type { display: flex; align-items: baseline; justify-content: space-between; margin-left: calc(var(--hang) * -1em); color: var(--kept); font-size: min(calc(100cqi / var(--breadth)), max(clamp(54px, 7cqi, 92px), calc(((100svh - var(--top) - var(--foot) - 74px) / var(--rows, 1) - 54px) / .87))); font-weight: 700; line-height: .87; letter-spacing: -.045em; white-space: nowrap; }
+.up-type b { position: relative; display: inline-block; color: var(--fresh); font-weight: inherit; }
+.up-type i { display: inline-block; font-style: normal; }
+.up-from { color: var(--was); font-size: .3em; letter-spacing: -.03em; }
+.up-row[data-lane="held"] .up-to b { color: inherit; }
+.up-type:is(.is-clear, .is-down, .is-waiting) { padding-top: clamp(10px, 2.2svh, 24px); }
+.up-type.is-clear { color: var(--fresh); }
+.up-type.is-waiting { opacity: .2; animation: upWait 1.6s ease-in-out infinite alternate; }
+@keyframes upWait { to { opacity: .07; } }
+.up-error { width: fit-content; margin-top: 12px; padding: 10px 14px; background: var(--text-1); color: var(--bg-base); font-weight: 600; overflow-wrap: anywhere; }
+
+.up-block { padding-top: clamp(46px, 8svh, 84px); }
+#updates .up-block h2 { font-size: clamp(30px, 3.4cqi, 48px); font-weight: 700; line-height: 1; letter-spacing: -.05em; scroll-margin-top: calc(var(--top) + 28px); }
+.up-block h2 span { font-weight: 500; }
+.up-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 26px 20px; padding-top: 22px; }
+.up-block ul { list-style: none; }
+#updates h3 { margin-bottom: 4px; font-weight: 700; }
+.up-day li { padding: 2px 0; line-height: 1.32; overflow-wrap: anywhere; }
+.up-day li > span, .up-index li > :last-child { font-variant-numeric: tabular-nums; }
+.up-day a, .up-reasons a { font-weight: 650; }
+.up-day .is-pending a { padding: 0 .3em; margin-left: -.3em; background: var(--text-1); color: var(--bg-base); }
+.up-reasons { display: grid; grid-template-columns: minmax(140px, 1fr) 4fr; gap: 10px 20px; padding-top: 22px; }
+.up-reasons dt { overflow-wrap: anywhere; }
+.up-reasons dd { display: flex; flex-wrap: wrap; gap: 0 20px; min-width: 0; overflow-wrap: anywhere; }
+
+.up-index > summary { display: flex; align-items: center; justify-content: space-between; min-height: 48px; cursor: pointer; list-style: none; }
+.up-index > summary::-webkit-details-marker { display: none; }
+.up-index > summary::after { content: ""; width: 24px; height: 24px; background: linear-gradient(currentColor 0 0) center / 100% 3px no-repeat, linear-gradient(currentColor 0 0) center / 3px 100% no-repeat; transition: rotate 260ms var(--ease-out); }
+.up-index[open] > summary::after { rotate: 45deg; }
+.up-find { display: flex; flex-wrap: wrap; align-items: center; gap: 0 22px; padding: 14px 0 18px; }
+.up-find .search-shell { flex: 0 1 320px; padding: 0; border: 0; background: none; box-shadow: inset 0 -2px var(--text-1); color: inherit; }
+.up-find input { width: 100%; padding: 0; color: inherit; font: 600 17px/1 var(--font-sans); letter-spacing: -.02em; }
+.up-find input::placeholder { color: var(--text-3); opacity: 1; }
+.up-find button[aria-pressed="true"] { background: linear-gradient(currentColor 0 0) 0 calc(50% + .85em) / 100% 2px no-repeat; }
+.up-index ul { columns: 5 210px; column-gap: 28px; font-size: 14px; }
+.up-index li { display: flex; justify-content: space-between; gap: 14px; padding: 2.5px 0; line-height: 1.4; break-inside: avoid; }
+.up-index li > :first-child { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.up-index li > :last-child { flex: none; }
+
+@container updates (min-width: 900px) {
+  .up-rows.is-many { --rows: var(--half); display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; }
+  .up-rows.is-many .up-type { font-size: min(calc((50cqi - 20px) / var(--breadth)), max(clamp(54px, 7cqi, 92px), calc(((100svh - var(--top) - var(--foot) - 74px) / var(--rows, 1) - 54px) / .87))); }
+}
+@container updates (max-width: 500px) {
+  .up-bar > div:first-child { flex: 1 0 100%; min-height: 40px; }
+}
+@container updates (max-width: 620px) {
+  .up-bar { padding-top: 6px; }
+  .up-bar > div, .up-bar > div > span { gap: 0 18px; }
+  .up-days { grid-template-columns: 1fr 1fr; }
+  .up-reasons { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .up-reasons dt:not(:first-of-type) { padding-top: 14px; }
+  .up-find .search-shell { flex: 1 0 100%; }
+  .up-index ul { columns: 1; }
+  .up-index li { padding: 6px 0; font-size: 15px; }
+}
+
+/* The sheet is set line by line, then the old digits roll over to the new. */
+#updates.is-arriving :is(.up-bar, .up-block), #updatesBody.is-arriving .up-block { animation: fade 800ms ease 520ms backwards; }
+.is-arriving .up-head { animation: fade 600ms ease backwards; animation-delay: calc(min(var(--i), 8) * 85ms + 160ms); }
+.is-arriving :is(.up-to, .up-from) { animation: upSet 900ms var(--ease-out) backwards; animation-delay: calc(min(var(--i, 0), 8) * 85ms); }
+.is-arriving .up-row .up-to b { clip-path: inset(0 -.08em -.04em); }
+.is-arriving .up-row .up-to b i { animation: upNew 720ms cubic-bezier(.7, 0, .2, 1) backwards; animation-delay: calc(min(var(--i), 8) * 85ms + 620ms); }
+.is-arriving .up-row .up-to b::before { content: attr(data-was); position: absolute; left: 0; top: 0; color: var(--kept); transform: translateY(-105%); animation: upOld 720ms cubic-bezier(.7, 0, .2, 1) backwards; animation-delay: inherit; animation-delay: calc(min(var(--i), 8) * 85ms + 620ms); }
+.is-arriving .up-row[data-lane="held"] .up-to b::before { color: inherit; }
+@keyframes upSet { from { clip-path: inset(0 -5% 100%); transform: translateY(.42em); } to { clip-path: inset(-10% -5% -30%); } }
+@keyframes upNew { from { transform: translateY(105%); } }
+@keyframes upOld { from { transform: none; } }
+
 /* ========================================================= 5 Deployments */
 
 /* A lit sign under a metal ceiling: black rules, wide Japanese gothic letters

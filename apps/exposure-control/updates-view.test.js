@@ -55,9 +55,15 @@ function model(overrides) {
       { id: "commit:a", at: "2026-11-27T03:00:00Z", kind: "commit", actor: { name: "renovate" }, text: "Update Helm release kube-prometheus-stack to v93.11.1", area: "monitoring", tags: [["state", "applied"]], links: [{ label: "abc1234", href: "https://github.com/owner/repo/commit/abc" }, { label: "#5", href: "https://github.com/owner/repo/pull/5" }] },
       { id: "commit:b", at: "2026-11-27T02:00:00Z", kind: "commit", actor: { name: "flux" }, text: "Update blog image", detail: "111 → 222", area: "blog", tags: [["state", "pending"]], links: [] },
       { id: "commit:c", at: "2026-11-27T01:00:00Z", kind: "commit", actor: { name: "operator", kind: "person" }, text: "docs: tidy", tags: [], links: [] },
+      { id: "commit:d", at: "2026-11-26T22:00:00Z", kind: "commit", actor: { name: "operator", kind: "person" }, text: "chore(deps): update adguard/adguardhome docker tag to v1.0.3 (adguard primary)", tags: [["state", "applied"]], links: [] },
+      { id: "commit:e", at: "2026-11-26T21:00:00Z", kind: "commit", actor: { name: "operator", kind: "person" }, text: "Update vaultwarden/server Docker tag to v1.38.0", tags: [["state", "applied"]], links: [] },
+      { id: "commit:f", at: "2026-11-26T20:00:00Z", kind: "commit", actor: { name: "operator", kind: "person" }, text: "Update dependency linuxserver/docker-jackett to v0.25.232", tags: [], links: [] },
+      { id: "commit:g", at: "2026-11-26T19:00:00Z", kind: "commit", actor: { name: "operator", kind: "person" }, text: "Update dependency linuxserver/docker-jackett to v0.25.225", tags: [], links: [] },
+      { id: "commit:h", at: "2026-11-26T18:00:00Z", kind: "commit", actor: { name: "operator", kind: "person" }, text: "docs: update backups to weekly", tags: [], links: [] },
       { id: "rollout:x", at: "2026-11-27T01:00:00Z", kind: "rollout", actor: { name: "flux" }, text: "Rolled out x", tags: [], links: [] },
     ] },
     now: NOW,
+    timeZone: "UTC",
     ...overrides,
   });
 }
@@ -108,8 +114,8 @@ test("shows a rebuilt floating tag as a build with its new digest", () => {
   const postgres = model().lanes.flatMap((lane) => lane.rows).find((row) => row.name === "postgres");
   assert.equal(postgres.bump, "build");
   assert.equal(postgres.toDigest, "bbbbbbb");
-  const html = View.bodyMarkup(model(), { now: NOW });
-  assert.match(html, /<span class="upd-tag">16<\/span><span class="upd-digest" [^>]*>bbbbbbb<\/span><span class="upd-bump" data-bump="build">/);
+  const html = View.bodyMarkup(model());
+  assert.match(html, /16, new build bbbbbbb<\/span><span class="up-to" aria-hidden="true">16<\/span><span class="up-from" aria-hidden="true"><b>bbbbbbb<\/b><\/span>/);
   assert.equal(View.changeLabel({ currentVersion: "16", latestVersion: "16" }), "16 · new build");
   assert.equal(View.changeLabel({ currentVersion: "1.0", latestVersion: "2.0" }), "1.0 → 2.0");
 });
@@ -122,25 +128,47 @@ test("names how far a version moves", () => {
   assert.equal(View.bump("pg16", "pg17"), "");
 });
 
-test("filters every list by kind and search text", () => {
-  const charts = model({ kind: "chart" });
-  assert.deepEqual(charts.lanes.flatMap((lane) => lane.rows).map((row) => row.name), ["podinfo"]);
-  assert.deepEqual(charts.landed.map((row) => row.name), ["kube-prometheus-stack"]);
-  assert.equal(charts.current.length, 0);
-
-  const searched = model({ query: "VALKEY" });
-  assert.deepEqual(searched.lanes.flatMap((lane) => lane.rows).map((row) => row.name), ["valkey"]);
-  assert.equal(searched.counts.available, 6, "counts describe the whole report, not the filter");
+test("picks out exactly what changed between two versions", () => {
+  const read = (from, to) => View.diff(from, to).map((part) => part.was === undefined ? part.text : "[" + part.was + ">" + part.text + "]").join("");
+  assert.equal(read("v1.0.2", "1.0.3"), "1.0.[2>3]");
+  assert.equal(read("0.25.221", "0.25.232"), "0.25.[221>232]");
+  assert.equal(read("4.3.1", "4.4.0"), "4.[3.1>4.0]");
+  assert.equal(read("16.4-alpine3.20", "16.6-alpine3.21"), "16.[4>6]-alpine3.[20>21]");
+  assert.equal(read("v0.22.14", "v0.23.0-beta.2"), "0.[22.14>23.0-beta.2]");
+  assert.equal(read("1.2.3-rc1", "1.2.3"), "1.2.3");
+  assert.equal(read("", "5"), "[>5]");
+  const html = View.bodyMarkup(model());
+  assert.match(html, /<span class="sr-only">9\.1-alpine to 9\.2-alpine<\/span><span class="up-to" aria-hidden="true">9\.<b data-was="1"><i>2<\/i><\/b>-alpine<\/span>/);
 });
 
-test("recent changes come from Renovate and image automation commits only", () => {
-  const landed = model().landed;
-  assert.deepEqual(landed.map((row) => [row.name, row.kind, row.to, row.state, row.by]), [
-    ["kube-prometheus-stack", "chart", "v93.11.1", "applied", "renovate"],
-    ["blog", "image", "", "pending", "image automation"],
+test("a build tag reads by its commit", () => {
+  assert.equal(View.shortVersion("1797861349-ffa910fde340ff07a9fc2b27f9d0e8688a76278a"), "ffa910f");
+  assert.equal(View.shortVersion("sha-2472c1710bf1ee46e8099a0b9e73d5ba8fd2a699"), "2472c17");
+  assert.equal(View.shortVersion("v3.17.0-distroless"), "3.17.0-distroless");
+});
+
+test("the index filters by kind and search text while the rest of the page holds still", () => {
+  const charts = model({ kind: "chart" });
+  assert.deepEqual(charts.index.map((row) => row.name), ["podinfo"]);
+  assert.equal(charts.counts.available, 6);
+
+  const searched = model({ query: "VALKEY" });
+  assert.deepEqual(searched.index.map((row) => row.name), ["valkey"]);
+  assert.deepEqual([searched.counts.images, searched.counts.charts, searched.counts.tracked], [1, 0, 8]);
+  assert.equal(searched.lanes.flatMap((lane) => lane.rows).length, 6);
+  assert.match(View.indexMarkup(model({ query: "nothing here" })), /No match/);
+});
+
+test("landed holds what Renovate and image automation changed, whoever merged it", () => {
+  const { days, counts } = model();
+  assert.deepEqual(days.map((day) => [day.title, day.rows.map((row) => row.name + " " + row.to)]), [
+    ["Today", ["kube-prometheus-stack 93.11.1", "blog 222"]],
+    ["Thu 26", ["adguard primary 1.0.3", "vaultwarden 1.38.0", "jackett 0.25.232"]],
   ]);
-  assert.equal(landed[1].change, "222");
-  assert.equal(model().counts.landedPending, 1);
+  assert.equal(counts.landed, 5, "a name counts once a day, at the version it ended on");
+  const html = View.bodyMarkup(model());
+  assert.match(html, /<li class="is-pending">blog <span>222<\/span><span class="sr-only">, rolling out<\/span>/);
+  assert.match(html, /href="https:\/\/github\.com\/owner\/repo\/commit\/abc"[^>]*>kube-prometheus-stack</);
 });
 
 test("links each image to where its releases are published", () => {
@@ -167,10 +195,10 @@ test("markup escapes report text and opens outside links in a new tab", () => {
     renovate,
     activity: { events: [] },
   });
-  const html = View.bodyMarkup(m, { open: { unchecked: true } });
+  const html = View.bodyMarkup(m) + View.indexMarkup(m);
+  assert.match(html, /&lt;b&gt;x&lt;\/b&gt;/);
   assert.ok(!html.includes("<b>x</b>"));
   assert.ok(!html.includes("<script>"));
-  assert.match(html, /data-updates-disclosure="unchecked" open/);
   for (const anchor of html.match(/<a [^>]*href="https?:[^>]*>/g) || []) {
     assert.match(anchor, /target="_blank" rel="noreferrer"/);
   }
@@ -185,23 +213,34 @@ test("an unchecked registry cannot make the report look current", () => {
 });
 
 test("reports a failed report instead of claiming everything is current", () => {
-  const m = View.buildModel({ images: { items: [], error: "registry down" }, charts: { items: [] }, renovate, activity: null });
-  const html = View.bodyMarkup(m, {});
-  assert.match(html, /Images: registry down/);
-  assert.doesNotMatch(html, /All current/);
-  assert.match(html, /Loading…/);
+  const half = View.buildModel({ images: { items: [], error: "registry down" }, charts: { items: [] }, renovate, activity: null });
+  assert.match(View.bodyMarkup(half), /Images: registry down/);
+  assert.doesNotMatch(View.bodyMarkup(half), /All current|Landed/);
+
+  const down = View.buildModel({ images: { items: [], error: "no answer" }, charts: { items: [], error: "no answer" } });
+  assert.equal(View.bodyMarkup(down).match(/no answer/g).length, 1);
+  assert.match(View.bodyMarkup(down), /Unavailable/);
+  assert.equal(View.countsMarkup(down), "", "a failed report is not zero updates");
+
+  assert.match(View.bodyMarkup(View.buildModel({})), /Loading…/);
 });
 
-test("Renovate status is one line with its run, PRs and dashboard", () => {
-  const idle = View.renovateMarkup(renovate, NOW);
-  assert.match(idle, /Renovate ok 1h ago/);
-  assert.match(idle, />#7</);
-  assert.match(idle, />1 PR</);
-  assert.match(idle, />Dashboard</);
-  const running = View.renovateMarkup({ ...renovate, activeRun: { runNumber: 8, createdAt: "2026-11-27T05:58:00Z", url: "https://x/8" } }, NOW);
-  assert.match(running, /Renovate running 2m/);
-  assert.match(running, /lamp pending/);
-  assert.match(View.renovateMarkup({ configured: false }, NOW), /Renovate off/);
+test("the unchecked list gives each reason once", () => {
+  const html = View.bodyMarkup(model({ images: { items: ["b", "a"].map((name) => image(name, { status: "unknown", detail: "Could not fetch repo index from https://charts.example.test/." })) }, charts: { items: [] } }));
+  assert.equal(html.match(/<dt>Could not fetch repo index<\/dt>/g).length, 1);
+  assert.match(html, />a<.*>b</);
+});
+
+test("Renovate shows its age, and links its PRs, its run and a failure", () => {
+  assert.equal(View.renovateLabel(renovate, NOW), "Run Renovate <span>1h</span>");
+  assert.match(View.renovateMarkup(renovate), />1 PR</);
+  assert.doesNotMatch(View.renovateMarkup(renovate), /Run #/, "a good run needs no words");
+  const running = { ...renovate, activeRun: { runNumber: 8, createdAt: "2026-11-27T05:58:00Z", url: "https://x/8" } };
+  assert.equal(View.renovateLabel(running, NOW), "Renovating <span>2m</span>");
+  assert.match(View.renovateMarkup(running), /href="https:\/\/x\/8"[^>]*>Run #8</);
+  assert.match(View.renovateMarkup({ ...renovate, lastRun: { ...renovate.lastRun, conclusion: "failure" } }), />Run #7 failure</);
+  assert.equal(View.renovateLabel({ configured: false }, NOW), "Renovate off");
+  assert.equal(View.renovateLabel({ configured: false, error: "x" }, NOW), "Renovate unavailable");
 });
 
 test("the control panel serves the view after the policy it reads", () => {

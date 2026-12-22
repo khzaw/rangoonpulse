@@ -27,13 +27,15 @@ Do not infer Renovate failure from the control panel update count. The control p
 
 ### Control Panel Updates
 
-[Control Panel Updates](https://controlpanel.khzaw.dev/#updates) merges the image report, the chart report, Renovate status, and the Activity feed. [`update-policy.js`](../apps/exposure-control/update-policy.js) classifies each available update and [`updates-view.js`](../apps/exposure-control/updates-view.js) places it in one lane:
+[Control Panel Updates](https://controlpanel.khzaw.dev/#updates) merges the image report, the chart report, Renovate status, and the Activity feed. [`update-policy.js`](../apps/exposure-control/update-policy.js) classifies each available update and [`updates-view.js`](../apps/exposure-control/updates-view.js) orders them by what moves them on, with the state beside the name:
 
-- **Needs action**: Renovate has no PR for it (run Renovate) or a Renovate PR is open (review and merge).
-- **In flight**: queued behind the PR limit, already pinned in Git but not yet rolled out by Flux, or covered by a Renovate run in progress.
-- **Held back**: shipped by a parent chart or operator, or kept on its line by Renovate policy.
+1. **Needs action**: `No PR` or `New` (run Renovate), `Review PR` (review and merge), or `Manual` when Renovate is not connected.
+2. **In flight**: `Queued` behind the PR limit, `Rolling out` when Git already pins it, or `Renovating` while a run is in progress.
+3. **Held**: `Via chart` when a parent chart or operator ships it, or `Pinned` by Renovate policy.
 
-A floating tag whose digest moved (`latest`, `pg16`) shows as a new build, not as a version change. Recently landed lists Renovate and Flux image-automation commits from the Activity window with their applied or pending rollout state. Could not check lists rows whose registry or chart lookup failed; they carry no update verdict.
+Only the part of a version that changed is highlighted, and a held update has no highlight. A floating tag whose digest moved (`latest`, `pg16`) is a new build: the tag stays plain and its new digest is highlighted.
+
+Landed lists by day what Renovate and Flux image automation changed in the Activity window, each name once a day at the version it ended on, with a name that is still rolling out marked. A merged Renovate PR is recognised by its commit message, because the commit carries the name of whoever merged it. Unchecked groups rows whose registry or chart lookup failed by reason; they carry no update verdict. Tracked is the index of every image and chart at its current version.
 
 ## Versioning Constraints
 

@@ -48,6 +48,42 @@
     return '';
   }
 
+  // A version as it is read aloud: no leading v, and a build tag by its commit.
+  function shortVersion(value) {
+    const text = String(value || '');
+    const build = text.match(/^(?:\d{9,}|sha)-([0-9a-f]{7})[0-9a-f]*$/i);
+    return build ? build[1] : text.replace(/^v(?=\d)/, '');
+  }
+
+  // The new version in parts; one that changed carries what it was. Whole
+  // segments count, so 0.25.221 to 0.25.232 changes 232, and a dot between two
+  // changed numbers goes with them.
+  function diff(from, to) {
+    const split = (value) => shortVersion(value).split(/([.+_-])/);
+    const was = split(from);
+    const now = split(to);
+    const parts = [];
+    const add = (text, old) => {
+      const last = parts[parts.length - 1];
+      if (!text) return;
+      if (!last || (last.was === undefined) !== (old === undefined)) parts.push(old === undefined ? { text } : { text, was: old });
+      else { last.text += text; if (old !== undefined) last.was += old; }
+    };
+    if (was.length === now.length) {
+      const moved = now.map((text, index) => text !== was[index]);
+      now.forEach((text, index) => add(text, moved[index] || (text === '.' && moved[index - 1] && moved[index + 1]) ? was[index] : undefined));
+      return parts;
+    }
+    let head = 0;
+    while (head < now.length && head < was.length && now[head] === was[head]) head += 1;
+    let tail = 0;
+    while (tail < now.length - head && tail < was.length - head && now[now.length - 1 - tail] === was[was.length - 1 - tail]) tail += 1;
+    add(now.slice(0, head).join(''));
+    add(now.slice(head, now.length - tail).join(''), was.slice(head, was.length - tail).join(''));
+    add(now.slice(now.length - tail).join(''));
+    return parts;
+  }
+
   function shortDigest(value) {
     const match = String(value || '').match(/sha256:([0-9a-f]{7})/i);
     return match ? match[1].toLowerCase() : '';
@@ -186,32 +222,61 @@
     return !filter.query || searchText(row).includes(filter.query);
   }
 
-  // What Renovate and Flux image automation landed in Git, newest first.
+  // What Renovate and Flux image automation landed in Git, newest first. A
+  // merged Renovate PR carries the name of whoever merged it, so its message
+  // decides, not its author.
+  const RENOVATE = /^(?:(?:chore|fix)\(deps\): )?update (?:(?:dependency|helm release) )?(\S+)(?: (?:monorepo|action|docker (?:tag|digest)|image tag))? to (\S*\d\S*)(?: \(([^#)][^)]*)\))?$/i;
+
+  // vaultwarden/server is vaultwarden, linuxserver/docker-jackett is jackett.
+  function projectName(subject) {
+    const parts = subject.split('/');
+    const last = parts.pop().replace(/^docker-/, '');
+    return parts.length && /^(?:server|app|web|api)$/.test(last) ? parts.pop() : last;
+  }
+
   function landedFrom(activity) {
     const events = activity && Array.isArray(activity.events) ? activity.events : [];
-    return events
-      .filter((event) => event && event.kind === 'commit' && event.actor && ['renovate', 'flux'].includes(event.actor.name))
-      .map((event) => {
-        const text = String(event.text || '');
-        const match = text.match(/^update\s+(?:(?:dependency|helm release)\s+)?(.+?)(?:\s+(?:docker tag|image tag|action))?\s+to\s+(\S+)$/i);
-        const image = text.match(/^update\s+(\S+)\s+image$/i);
-        const subject = match ? match[1] : image ? image[1] : text;
-        const state = (event.tags || []).find(([key]) => key === 'state');
-        return {
-          id: event.id,
-          at: event.at,
-          kind: /helm release|chart/i.test(text) ? 'chart' : event.actor.name === 'flux' ? 'image' : /action/i.test(text) ? 'action' : 'image',
-          name: subject.split('/').pop(),
-          source: subject.includes('/') ? subject : '',
-          to: match ? match[2] : '',
-          change: image ? String(event.detail || '').split('→').pop().trim() : '',
-          by: event.actor.name === 'flux' ? 'image automation' : 'renovate',
-          area: String(event.area || ''),
-          state: state ? state[1] : '',
-          links: Array.isArray(event.links) ? event.links : [],
-          title: text,
-        };
-      });
+    return events.flatMap((event) => {
+      if (!event || event.kind !== 'commit' || !event.actor) return [];
+      const text = String(event.text || '');
+      const flux = event.actor.name === 'flux';
+      const update = text.match(RENOVATE);
+      const image = flux && text.match(/^update (\S+) image$/i);
+      if (!update && !flux && event.actor.name !== 'renovate') return [];
+      const subject = update ? update[1] : image ? image[1] : text;
+      const state = (event.tags || []).find(([key]) => key === 'state');
+      return [{
+        id: event.id,
+        at: event.at,
+        kind: /helm release|chart/i.test(text) ? 'chart' : !flux && / action /i.test(text) ? 'action' : 'image',
+        name: update && update[3] || projectName(subject),
+        to: shortVersion(update ? update[2] : image ? String(event.detail || '').split('→').pop().trim() : ''),
+        by: flux ? 'image automation' : 'renovate',
+        state: state ? state[1] : '',
+        links: Array.isArray(event.links) ? event.links : [],
+        title: text,
+      }];
+    });
+  }
+
+  // Those by day, each name once a day at the version it ended on.
+  function landedDays(rows, options) {
+    const { now = Date.now(), timeZone } = options || {};
+    const date = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+    const title = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'short', day: 'numeric' });
+    const today = date.format(now);
+    const days = new Map();
+    for (const row of rows) {
+      const at = ms(row.at);
+      if (at === null) continue;
+      const key = date.format(at);
+      if (!days.has(key)) days.set(key, { key, title: key === today ? 'Today' : title.format(at), rows: [] });
+      const day = days.get(key);
+      if (!day.rows.some((other) => other.name === row.name)) day.rows.push(row);
+    }
+    // Upgrades read before the builds of our own sites.
+    for (const day of days.values()) day.rows.sort((a, b) => (a.by === 'renovate' ? 0 : 1) - (b.by === 'renovate' ? 0 : 1));
+    return [...days.values()];
   }
 
   function buildModel(input) {
@@ -231,14 +296,12 @@
     const available = [];
     const unchecked = [];
     const current = [];
-    const totals = { image: 0, chart: 0 };
     for (const [kind, payload] of sources) {
       const items = payload && Array.isArray(payload.items) ? payload.items : [];
       for (const item of items) {
         if (!item) continue;
         const row = baseRow(item, kind, context);
         if (item.status === 'update') {
-          totals[kind] += 1;
           const workflow = kind === 'chart'
             ? policy.classifyHelmUpdate(item, renovate, payload.checkedAt)
             : policy.classifyImageUpdate(item, renovate, payload.checkedAt);
@@ -259,202 +322,160 @@
     current.sort((a, b) => a.name.localeCompare(b.name));
     unchecked.sort((a, b) => a.name.localeCompare(b.name));
 
-    const landed = landedFrom(options.activity);
-    const visible = (rows) => rows.filter((row) => matches(row, filter));
-    const lanes = LANES.map((lane) => ({ ...lane, rows: visible(available.filter((row) => row.lane === lane.id)) }));
+    const days = landedDays(landedFrom(options.activity), options);
+    const lanes = LANES.map((lane) => ({ ...lane, rows: available.filter((row) => row.lane === lane.id) }));
     const laneCount = (id) => available.filter((row) => row.lane === id).length;
-    const checkedAt = [options.images, options.charts].map((payload) => payload && payload.checkedAt).filter(Boolean);
+    const all = [...available, ...unchecked, ...current].sort((a, b) => a.name.localeCompare(b.name));
+    const found = (kind) => all.filter((row) => matches(row, { ...filter, kind })).length;
+
+    const failed = [['Images', options.images], ['Charts', options.charts]].filter(([, payload]) => payload && payload.error);
+    const down = failed.length === 2 && !all.length;
 
     return {
       filter,
       lanes,
-      unchecked: visible(unchecked),
-      current: visible(current),
-      landed: visible(landed),
+      unchecked,
+      days,
+      index: all.filter((row) => matches(row, filter)),
       counts: {
         available: available.length,
         action: laneCount('action'),
         flight: laneCount('flight'),
         held: laneCount('held'),
-        images: totals.image,
-        charts: totals.chart,
         unchecked: unchecked.length,
         current: current.length,
-        tracked: available.length + unchecked.length + current.length,
-        landed: landed.length,
-        landedPending: landed.filter((row) => row.state === 'pending').length,
+        tracked: all.length,
+        images: found('image'),
+        charts: found('chart'),
+        landed: days.reduce((sum, day) => sum + day.rows.length, 0),
       },
       reportsLoaded: Boolean(options.images && options.charts),
-      errors: [['Images', options.images], ['Charts', options.charts]]
-        .filter(([, payload]) => payload && payload.error)
-        .map(([label, payload]) => label + ': ' + payload.error),
-      activityLoaded: Boolean(options.activity),
-      activityWindowHours: Number(options.activity && options.activity.windowHours) || 168,
-      checkedAt: checkedAt.length ? checkedAt.sort()[0] : null,
+      down,
+      errors: failed.map(([label, payload]) => (down ? '' : label + ': ') + payload.error),
     };
   }
 
   /* -------------------------------------------------------------- markup */
 
-  const ARROW = '<svg class="ext-arrow" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg>';
-
-  function linkMarkup(link) {
-    if (!link || !link.href) return '';
-    return '<a class="ext-link' + (link.primary ? ' is-primary' : '') + '" href="' + escape(link.href) + '" target="_blank" rel="noreferrer"' +
-      (link.title ? ' title="' + escape(link.title) + '"' : '') + '>' + escape(link.label) + ARROW + '<span class="sr-only"> (new tab)</span></a>';
+  function linkMarkup(link, label) {
+    return '<a href="' + escape(link.href) + '" target="_blank" rel="noreferrer"' + (link.title ? ' title="' + escape(link.title) + '"' : '') + '>' +
+      escape(label || link.label) + '<span class="sr-only"> (new tab)</span></a>';
   }
 
-  function kindTag(kind) {
-    return '<span class="upd-kind" data-kind="' + escape(kind) + '">' + escape(kind) + '</span>';
+  // Type set to its measure: how wide a line runs, in em, in Inter Tight Bold
+  // tracked -.045em, and the bare side of its first glyph, which hangs outside.
+  const NARROW = { ' ': .2, '.': .31, '-': .44, 1: .4, 2: .6, 5: .62, 7: .56, f: .36, i: .24, j: .24, l: .24, r: .38, t: .36, a: .56, c: .56, e: .57, s: .53, m: .89, w: .82, M: .89, W: 1.01 };
+  const FLUSH = '17acdegoqs';
+  function breadth(text) {
+    return [...String(text)].reduce((sum, char) => sum + (NARROW[char] ?? .66) - .045, 0);
+  }
+  function setting(text, beside) {
+    const total = breadth(text) + (beside ? .3 * breadth(beside) + .32 : 0);
+    const bearing = /[tfvwxyTVWXY]/.test(text[0]) ? 0 : FLUSH.includes(text[0]) ? .016 : .031;
+    return '--breadth:' + total.toFixed(2) + ';--hang:' + bearing;
   }
 
-  function nameMarkup(row, title) {
-    return '<div class="upd-what"><div class="upd-name"' + (title ? ' title="' + escape(title) + '"' : '') + '>' + escape(row.name) + kindTag(row.kind) + '</div>' +
-      (row.source ? '<div class="upd-source" title="' + escape(row.source) + '">' + escape(row.source) + '</div>' : '') + '</div>';
-  }
-
-  function versionMarkup(row) {
-    const badge = row.bump ? '<span class="upd-bump" data-bump="' + row.bump + '">' + row.bump + '</span>' : '';
-    if (row.bump === 'build') {
-      return '<div class="upd-version"><span class="upd-tag">' + escape(row.to || row.from) + '</span>' +
-        (row.toDigest ? '<span class="upd-digest" title="' + escape(row.detail) + '">' + escape(row.toDigest) + '</span>' : '') + badge + '</div>';
-    }
-    return '<div class="upd-version"><span class="upd-from-to">' +
-      '<span class="upd-tag is-from">' + escape(row.from || '—') + '</span><span class="upd-arrow" aria-label="to">→</span>' +
-      '<span class="upd-tag is-to">' + escape(row.to || '—') + '</span></span>' + badge + '</div>';
-  }
-
-  function statusMarkup(tone, label, why) {
-    return '<span class="upd-status" data-tone="' + escape(tone) + '"' + (why ? ' title="' + escape(why) + '"' : '') + '>' + escape(label) + '</span>';
-  }
-
-  function availableRow(row) {
-    return '<li class="upd-row" data-lane="' + escape(row.lane) + '">' +
-      nameMarkup(row) +
-      versionMarkup(row) +
-      '<div class="upd-state">' + statusMarkup(row.state.tone, row.state.label, row.state.why) + row.state.links.map(linkMarkup).join('') + '</div>' +
-      '<div class="upd-links">' + row.refs.map(linkMarkup).join('') + '</div>' +
+  // One line of the poster: the new version as large as the sheet allows, only
+  // what changed picked out, and the old one small at the far edge. A rebuilt
+  // tag keeps its name, so there the new digest is what changed.
+  function rowMarkup(row, index) {
+    const build = row.bump === 'build';
+    const parts = build ? [{ text: shortVersion(row.to) || 'latest' }] : diff(row.from, row.to);
+    const aside = build ? row.toDigest : shortVersion(row.from);
+    const spoken = build ? shortVersion(row.to) + ', new build ' + row.toDigest : shortVersion(row.from) + ' to ' + shortVersion(row.to);
+    const link = row.state.links[0];
+    const state = link ? linkMarkup({ href: link.href, title: row.state.why }, row.state.label + (link.primary ? ' ' + link.label : ''))
+      : '<span title="' + escape(row.state.why) + '">' + escape(row.state.label) + '</span>';
+    return '<li class="up-row" data-lane="' + escape(row.lane) + '" style="--i:' + index + ';' + setting(parts.map((part) => part.text).join(''), aside) + '">' +
+      '<div class="up-head"><h2 title="' + escape(row.source) + '">' + escape(row.name) + '</h2>' + state +
+        '<span class="up-links">' + row.refs.map((ref) => linkMarkup(ref)).join('') + '</span></div>' +
+      '<p class="up-type"><span class="sr-only">' + escape(spoken) + '</span>' +
+        '<span class="up-to" aria-hidden="true">' + parts.map((part) => part.was === undefined ? escape(part.text) : '<b data-was="' + escape(part.was) + '"><i>' + escape(part.text) + '</i></b>').join('') + '</span>' +
+        '<span class="up-from" aria-hidden="true">' + (build ? '<b>' + escape(aside) + '</b>' : escape(aside)) + '</span></p>' +
     '</li>';
   }
 
-  function lanesMarkup(model) {
-    if (!model.reportsLoaded) return '<p class="upd-empty">Loading…</p>';
-    const errors = model.errors.map((error) => '<p class="upd-error">' + escape(error) + '</p>').join('');
-    const shown = model.lanes.filter((lane) => lane.rows.length);
-    if (!shown.length) {
-      if (errors) return errors;
-      const message = model.counts.available ? 'No match.' : model.counts.unchecked ? 'No confirmed updates.' : 'All current.';
-      return '<p class="upd-empty">' + message + '</p>';
+  function sayMarkup(text, name) {
+    return '<p class="up-type ' + name + '" style="' + setting(text) + '"' + (name === 'is-waiting' ? ' aria-hidden="true"' : '') + '><span class="up-to">' + escape(text) + '</span></p>';
+  }
+
+  function posterMarkup(model) {
+    if (!model.reportsLoaded) return sayMarkup('0.0.0', 'is-waiting') + '<p class="sr-only">Loading…</p>';
+    const errors = [...new Set(model.errors)].map((error) => '<p class="up-error">' + escape(error) + '</p>').join('');
+    const rows = model.lanes.flatMap((lane) => lane.rows);
+    if (model.down) return sayMarkup('Unavailable', 'is-down') + errors;
+    if (!rows.length) return errors || sayMarkup(model.counts.unchecked ? 'No confirmed updates' : 'All current', 'is-clear');
+    return errors + '<ol class="up-rows' + (rows.length > 4 ? ' is-many' : '') + '" style="--n:' + rows.length + ';--half:' + Math.ceil(rows.length / 2) + '">' + rows.map(rowMarkup).join('') + '</ol>';
+  }
+
+  function landedMarkup(model) {
+    if (!model.days.length) return '';
+    return '<section class="up-block"><h2 id="updatesLanded">Landed</h2><div class="up-days">' + model.days.map((day, index) =>
+      '<div class="up-day" style="--i:' + index + '"><h3>' + escape(day.title) + '</h3><ul>' + day.rows.map((row) => {
+        const pending = row.state === 'pending';
+        const name = row.links[0] ? linkMarkup({ href: row.links[0].href, title: row.title }, row.name) : escape(row.name);
+        return '<li' + (pending ? ' class="is-pending"' : '') + '>' + name + ' <span>' + escape(row.to) + '</span>' + (pending ? '<span class="sr-only">, rolling out</span>' : '') + '</li>';
+      }).join('') + '</ul></div>').join('') + '</div></section>';
+  }
+
+  // What the registries would not answer for, by the reason they gave.
+  function uncheckedMarkup(model) {
+    if (!model.unchecked.length) return '';
+    const reasons = new Map();
+    for (const row of model.unchecked) {
+      const reason = row.reason.replace(/^./, (char) => char.toUpperCase()).replace(/(?: from https?:\S+)?\.?$/, '');
+      reasons.set(reason, [...(reasons.get(reason) || []), row]);
     }
-    return errors + shown.map((lane) =>
-      '<section class="upd-lane" aria-labelledby="updLane-' + lane.id + '">' +
-        '<h3 id="updLane-' + lane.id + '" class="upd-lane-title"><span class="upd-lane-mark" data-lane="' + lane.id + '"></span>' + escape(lane.title) + '<span class="upd-count">' + lane.rows.length + '</span></h3>' +
-        '<ul class="upd-list">' + lane.rows.map(availableRow).join('') + '</ul>' +
-      '</section>'
-    ).join('');
+    return '<section class="up-block"><h2 id="updatesUnchecked">Unchecked</h2><dl class="up-reasons">' +
+      [...reasons].sort((a, b) => b[1].length - a[1].length).map(([reason, rows]) =>
+        '<dt>' + escape(reason) + '</dt><dd>' + rows.map((row) => row.refs[0] ? linkMarkup(row.refs[0], row.name) : '<span>' + escape(row.name) + '</span>').join('') + '</dd>').join('') +
+    '</dl></section>';
   }
 
-  function landedMarkup(model, options) {
-    const now = options && options.now;
-    const limit = (options && options.landedLimit) || 10;
-    if (!model.activityLoaded) return '<p class="upd-empty">Loading…</p>';
-    if (!model.landed.length) return '<p class="upd-empty">' + (model.counts.landed ? 'No match.' : 'Nothing this week.') + '</p>';
-    const states = { applied: ['ok', 'live'], pending: ['pending', 'rolling out'] };
-    const rows = model.landed.slice(0, limit).map((row) => {
-      const [tone, label] = states[row.state] || ['neutral', 'in git'];
-      const version = row.to
-        ? '<span class="upd-tag is-to">' + escape(row.to) + '</span>'
-        : row.change ? '<span class="upd-digest">' + escape(row.change) + '</span>' : '';
-      return '<li class="upd-landed-row">' +
-        '<time class="upd-when" datetime="' + escape(row.at) + '" title="' + escape(row.at) + '">' + escape(ago(row.at, now)) + '</time>' +
-        nameMarkup({ name: row.name, kind: row.kind, source: '' }, row.title + ' · ' + row.by) +
-        '<div class="upd-version">' + version + '</div>' +
-        statusMarkup(tone, label) +
-        '<div class="upd-links">' + row.links.map(linkMarkup).join('') + '</div>' +
-      '</li>';
-    }).join('');
-    const more = model.landed.length > limit
-      ? '<a class="upd-more" href="#activity">+' + (model.landed.length - limit) + ' in Activity</a>'
-      : '';
-    return '<ol class="upd-landed">' + rows + '</ol>' + more;
+  // Everything tracked: a name opens its releases, a version the line in Git.
+  function indexMarkup(model) {
+    if (!model.reportsLoaded) return '';
+    if (!model.index.length) return '<p>No match</p>';
+    return '<ul>' + model.index.map((row) => {
+      const git = row.refs.find((ref) => ref.label === 'Git');
+      const home = row.refs.find((ref) => ref.label !== 'Git');
+      const version = shortVersion(row.from) || '–';
+      return '<li>' + (home ? linkMarkup({ href: home.href, title: row.source }, row.name) : '<span>' + escape(row.name) + '</span>') +
+        (git ? linkMarkup({ href: git.href, title: row.from }, version) : '<span>' + escape(version) + '</span>') + '</li>';
+    }).join('') + '</ul>';
   }
 
-  function compactMarkup(rows, mode) {
-    if (!rows.length) return '<p class="upd-empty">No match.</p>';
-    return '<ul class="upd-compact">' + rows.map((row) =>
-      '<li class="upd-compact-row">' +
-        nameMarkup(row) +
-        '<span class="upd-tag">' + escape(row.from || '—') + '</span>' +
-        (mode === 'unchecked' ? '<span class="upd-reason" title="' + escape(row.reason) + '">' + escape(row.reason) + '</span>' : '<span></span>') +
-        '<div class="upd-links">' + row.refs.map(linkMarkup).join('') + '</div>' +
-      '</li>'
-    ).join('') + '</ul>';
-  }
-
-  // Four open figures; each jumps to the list it counts.
-  function figuresMarkup(model) {
+  // The bar: what the page holds. A count further down the page jumps to it.
+  function countsMarkup(model) {
+    if (!model.reportsLoaded || model.down) return '';
     const c = model.counts;
-    const value = (loaded, n) => (loaded ? String(n) : '—');
-    const figure = (target, label, figureValue, tone) =>
-      '<button class="upd-figure" type="button" data-updates-jump="' + target + '" data-tone="' + tone + '">' +
-        '<span class="upd-figure-label">' + label + '</span><span class="upd-figure-value">' + figureValue + '</span></button>';
-    const loaded = model.reportsLoaded;
-    return [
-      figure('updLane-action', 'Needs action', value(loaded, c.action), loaded && c.action ? 'warning' : 'neutral'),
-      figure('updLane-flight', 'In flight', value(loaded, c.flight), 'neutral'),
-      figure('updatesLanded', 'Landed · 7d', value(model.activityLoaded, c.landed), 'neutral'),
-      figure('updatesUnchecked', 'Unchecked', value(loaded, c.unchecked), loaded && c.unchecked ? 'danger' : 'neutral'),
-    ].join('');
+    const jump = (id, count, word) => count ? '<button type="button" data-updates-jump="' + id + '">' + count + ' ' + word + '</button>' : '';
+    return '<span>' + c.available + (c.available === 1 ? ' update' : ' updates') + '</span>' +
+      jump('updatesLanded', c.landed, 'landed') + jump('updatesUnchecked', c.unchecked, 'unchecked');
   }
 
-  // Renovate as one line of facts and links.
-  function renovateMarkup(renovate, now) {
-    if (!renovate || !renovate.configured) {
-      return '<span class="lamp off"></span><span>Renovate ' + escape(renovate && renovate.error ? 'unavailable' : 'off') + '</span>';
-    }
+  // Renovate's run while it is running or has failed, and the PRs it left open.
+  function renovateMarkup(renovate) {
+    if (!renovate || !renovate.configured) return '';
     const run = renovate.activeRun || renovate.lastRun || null;
-    let state = 'never run';
-    let tone = 'off';
-    if (renovate.activeRun) {
-      state = 'running ' + ago(run.createdAt || run.updatedAt, now);
-      tone = 'pending';
-    } else if (run) {
-      const ok = run.conclusion === 'success';
-      state = (ok ? 'ok' : (run.conclusion || run.status || 'done')) + ' ' + ago(run.updatedAt, now) + ' ago';
-      tone = ok ? 'status' : 'danger';
-    }
+    const failed = !renovate.activeRun && run && run.conclusion && run.conclusion !== 'success';
     const repo = githubRepo(renovate.repository);
     const prs = Number(renovate.openPrCount || 0);
-    const links = [
-      run && run.url ? { label: '#' + (run.runNumber || ''), href: run.url, title: 'Workflow run' } : null,
-      repo ? { label: prs + (prs === 1 ? ' PR' : ' PRs'), href: 'https://github.com/' + repo + '/pulls?q=is%3Apr+is%3Aopen+label%3Arenovate' } : null,
-      renovate.dashboardIssueUrl ? { label: 'Dashboard', href: renovate.dashboardIssueUrl, title: 'Renovate dependency dashboard' } : null,
-    ];
-    return '<span class="lamp ' + tone + '"></span><span>Renovate ' + escape(state) + '</span>' + links.map(linkMarkup).join('');
+    return (repo && prs ? linkMarkup({ href: 'https://github.com/' + repo + '/pulls?q=is%3Apr+is%3Aopen+label%3Arenovate' }, prs + (prs === 1 ? ' PR' : ' PRs')) : '') +
+      (run && run.url && (renovate.activeRun || failed) ? linkMarkup({ href: run.url }, 'Run #' + (run.runNumber || '') + (failed ? ' ' + run.conclusion : '')) : '');
   }
 
-  function sectionHead(id, title) {
-    return '<h2 id="' + id + '" class="block-title upd-block-head" tabindex="-1">' + escape(title) + '</h2>';
+  // The button that starts it says how long ago it last ran.
+  function renovateLabel(renovate, now) {
+    if (!renovate) return 'Run Renovate';
+    if (!renovate.configured) return renovate.error ? 'Renovate unavailable' : 'Renovate off';
+    const run = renovate.activeRun || renovate.lastRun || null;
+    const age = run ? ago(renovate.activeRun ? run.createdAt || run.updatedAt : run.updatedAt, now) : '';
+    return (renovate.activeRun ? 'Renovating' : 'Run Renovate') + (age ? ' <span>' + escape(age) + '</span>' : '');
   }
 
-  function bodyMarkup(model, options) {
-    const o = options || {};
-    const open = o.open || {};
-    const c = model.counts;
-    const disclosure = (key, id, title, count, body) =>
-      '<details class="disclosure upd-disclosure" data-updates-disclosure="' + key + '"' + (open[key] ? ' open' : '') + '>' +
-        '<summary><span id="' + id + '" tabindex="-1">' + escape(title) + '<span class="upd-count">' + count + '</span></span></summary>' + body +
-      '</details>';
-    return (
-      sectionHead('updatesAvailable', 'Available') +
-      lanesMarkup(model) +
-      sectionHead('updatesLanded', 'Landed') +
-      landedMarkup(model, o) +
-      '<div class="upd-disclosures">' +
-        disclosure('unchecked', 'updatesUnchecked', 'Unchecked', model.reportsLoaded ? c.unchecked : '—', compactMarkup(model.unchecked, 'unchecked')) +
-        disclosure('current', 'updatesCurrent', 'Up to date', model.reportsLoaded ? c.current : '—', compactMarkup(model.current, 'current')) +
-      '</div>'
-    );
+  function bodyMarkup(model) {
+    return posterMarkup(model) + landedMarkup(model) + uncheckedMarkup(model);
   }
 
   // The Overview digest shows a floating-tag rebuild as a build, not "x → x".
@@ -468,14 +489,19 @@
     LANES,
     ago,
     bump,
+    diff,
+    shortVersion,
     imageLinks,
     chartLinks,
     gitSearchLink,
     landedFrom,
+    landedDays,
     buildModel,
-    figuresMarkup,
+    countsMarkup,
     renovateMarkup,
+    renovateLabel,
     bodyMarkup,
+    indexMarkup,
     changeLabel,
   };
 });
