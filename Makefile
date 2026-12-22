@@ -1,5 +1,5 @@
 .PHONY: help status flux-status hr-status events nodes pods
-.PHONY: reconcile reconcile-all deploy-blog deploy-mmcal deploy-ericaknight deploy-lofi deploy-itvp deploy-retirement deploy-rangoon-mapper deploy-docs deploy-static-sites
+.PHONY: reconcile reconcile-all deploy-blog deploy-mmcal deploy-ericaknight deploy-lofi deploy-neoburglish deploy-itvp deploy-retirement deploy-rangoon-mapper deploy-docs deploy-static-sites
 .PHONY: image-repos image-policies image-updates
 .PHONY: talos-dashboard logs
 .PHONY: validate check-capacity check-git-capacity validate-kustomize validate-all check-docs check-node check-shell check-rust build-exposure-cli test-python test-comicarr
@@ -92,6 +92,14 @@ deploy-lofi: ## Force deploy latest lofi radio image now
 	flux reconcile source git flux-system -n flux-system
 	flux reconcile kustomization lofi -n flux-system --with-source
 
+deploy-neoburglish: ## Force deploy latest neoburglish image now
+	flux reconcile image repository neoburglish -n flux-system
+	@sleep 2
+	flux reconcile image policy neoburglish -n flux-system
+	flux reconcile image update neoburglish -n flux-system
+	flux reconcile source git flux-system -n flux-system
+	flux reconcile kustomization neoburglish -n flux-system --with-source
+
 deploy-itvp: ## Force deploy latest Interview Prep image now
 	flux reconcile image repository interview-prep -n flux-system
 	@sleep 2
@@ -129,6 +137,7 @@ deploy-static-sites: ## Force deploy all static-site images now
 	$(MAKE) deploy-mmcal
 	$(MAKE) deploy-ericaknight
 	$(MAKE) deploy-lofi
+	$(MAKE) deploy-neoburglish
 	$(MAKE) deploy-itvp
 	$(MAKE) deploy-retirement
 	$(MAKE) deploy-rangoon-mapper

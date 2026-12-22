@@ -3,7 +3,7 @@ title: Secrets Inventory
 summary: Current SOPS-managed Kubernetes Secret manifests and their primary consumers.
 status: active
 owner: homelab
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-22
 ---
 
 # Secrets Inventory
@@ -75,7 +75,7 @@ The native Iris watchdog holds a private installed copy of `alertmanager-receive
 
 ## Maintenance
 
-BentoPDF has no application credentials; its TLS Secret is cert-manager-owned. lofi radio has no application credentials either; it only reuses `ghcr-pull-secret`, and Cloudflare terminates its TLS. The same ownership distinction applies to other generated certificates. GitHub Actions credentials such as `RENOVATE_TOKEN` and `TARIFF_UPDATE_TOKEN` are outside this Kubernetes inventory; see `docs/github-credentials.md` for purpose, permission checks, and rotation dependencies.
+BentoPDF has no application credentials; its TLS Secret is cert-manager-owned. lofi radio has no application credentials either; it only reuses `ghcr-pull-secret`, and Cloudflare terminates its TLS. neoburglish has no credentials: its image is public and Cloudflare terminates its TLS. The same ownership distinction applies to other generated certificates. GitHub Actions credentials such as `RENOVATE_TOKEN` and `TARIFF_UPDATE_TOKEN` are outside this Kubernetes inventory; see `docs/github-credentials.md` for purpose, permission checks, and rotation dependencies.
 
 When adding, renaming, or removing a Secret:
 

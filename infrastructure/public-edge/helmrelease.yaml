@@ -122,6 +122,8 @@ spec:
                 service: http://mmcal.default.svc.cluster.local:8080
               - hostname: rangoonmapper.${BASE_DOMAIN}
                 service: http://rangoon-mapper.default.svc.cluster.local:8080
+              - hostname: neoburglish.${BASE_DOMAIN}
+                service: http://neoburglish.default.svc.cluster.local:8080
               # Send only the docs prefix directly to static nginx. The final 404
               # handles all other paths on Dynacat's private dashboard hostname.
               - hostname: rangoonpulse.${BASE_DOMAIN}

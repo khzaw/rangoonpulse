@@ -3,7 +3,7 @@ title: Public Edge and Exposure Control
 summary: Current permanent-public and temporary-share routing, ownership, state, and emergency controls.
 status: active
 owner: homelab
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-22
 ---
 
 # Public Edge and Exposure Control
@@ -34,7 +34,7 @@ cloudflared runs two replicas of the same Tunnel, one per node, enforced by requ
 
 ## Permanent-Public Sites
 
-The Tunnel routes the `khzaw.dev` apex, Blog, MMCal, Rangoon Mapper, Erica Knight, and [lofi radio](./lofi.md) hostnames directly to their in-cluster services. These paths bypass exposure-control.
+The Tunnel routes the `khzaw.dev` apex, Blog, MMCal, Rangoon Mapper, [neoburglish](./neoburglish.md), Erica Knight, and [lofi radio](./lofi.md) hostnames directly to their in-cluster services. These paths bypass exposure-control.
 
 On `rangoonpulse.khzaw.dev`, the Tunnel matches only `^/docs(/|$)` and sends
 the original path to the static [docs Service](./docs-site.md). The final
@@ -73,7 +73,7 @@ A service is fully share-wired only when all three current inventories agree:
 
 Private-only services include Audiobookshelf, Flux UI, Gatus, Immich, Jackett, Jellyfin, Norish, Open Net Worth, Radarr, Shelfmark, Sonarr, Speedtest, Subarr, and Tracerr.
 
-Blog, MMCal, Rangoon Mapper, Erica Knight, lofi radio, and the Rangoonpulse docs use permanent public routes and have no temporary shares.
+Blog, MMCal, Rangoon Mapper, neoburglish, Erica Knight, lofi radio, and the Rangoonpulse docs use permanent public routes and have no temporary shares.
 
 `actual` uses the dedicated `actual-agent.khzaw.dev` host for API clients that hold a Cloudflare Access service token. Its catalog entry sets `"kind": "agent"`, which marks a standing machine endpoint rather than a temporary share: the cockpit shows it under Agent access instead of the service list, and share counts and travel posture leave it out. Entries without `kind` are shares; any other value fails startup. See [service-token hosts](./share-host-authentication.md#service-token-hosts).
 

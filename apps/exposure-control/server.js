@@ -421,6 +421,20 @@ const SITE_DEPLOYMENTS = [
     namespace: "default",
     imageRepo: "ghcr.io/khzaw/rangoonpulse-docs",
   },
+  {
+    id: "neoburglish",
+    title: "neoburglish",
+    description: "Public Burmese typing page promoted from the latest ghcr.io/khzaw/neoburglish image tag.",
+    url: "https://neoburglish." + PUBLIC_DOMAIN,
+    imageRepository: "neoburglish",
+    imagePolicy: "neoburglish",
+    imageUpdateAutomation: "neoburglish",
+    gitRepository: "flux-system",
+    kustomization: "neoburglish",
+    helmRelease: "neoburglish",
+    namespace: "default",
+    imageRepo: "ghcr.io/khzaw/neoburglish",
+  },
 ];
 const SITE_DEPLOYMENT_BY_ID = new Map();
 for (const deployment of SITE_DEPLOYMENTS) {

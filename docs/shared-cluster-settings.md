@@ -3,7 +3,7 @@ title: Shared Cluster Settings
 summary: Current Flux post-build substitution contract and cluster-wide non-secret keys.
 status: active
 owner: homelab
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-22
 ---
 
 # Shared Cluster Settings
@@ -62,6 +62,6 @@ rg '\${[A-Z_][A-Z0-9_]*}' /tmp/rangoonpulse-flux-rendered.yaml
 
 ## Cadence Notes
 
-Image automation timing is not a cluster setting. The eight per-app flows own their intervals under `infrastructure/image-automation/`; Docs uses one hour, Interview Prep three hours, and the other six use six.
+Image automation timing is not a cluster setting. The nine per-app flows own their intervals under `infrastructure/image-automation/`; Docs uses one hour, Interview Prep three hours, and the other seven use six.
 
 Talos machine configuration is outside Flux substitution. A shared IP change may require a separate secure Talos update; do not assume changing this ConfigMap updates nodes.

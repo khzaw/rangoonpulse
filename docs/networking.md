@@ -3,7 +3,7 @@ title: Networking and Access Topology
 summary: Current private ingress, public Tunnel, temporary-share, DNS, and dedicated-edge paths.
 status: active
 owner: homelab
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-22
 ---
 
 # Networking and Access Topology
@@ -69,7 +69,7 @@ public DNS
 
 `infrastructure/public-edge/helmrelease.yaml` owns Tunnel origin routes. `infrastructure/public-edge/share-hosts-cname.yaml` owns the proxied DNS aliases.
 
-The Tunnel serves the entire hostname for the `khzaw.dev` apex, `blog.khzaw.dev`, `mmcal.khzaw.dev`, `rangoonmapper.khzaw.dev`, `ericaknight.me`, `www.ericaknight.me`, and `lofi.ericaknight.me`. Cloudflare manages the `www.khzaw.dev` redirect outside the cluster.
+The Tunnel serves the entire hostname for the `khzaw.dev` apex, `blog.khzaw.dev`, `mmcal.khzaw.dev`, `rangoonmapper.khzaw.dev`, `neoburglish.khzaw.dev`, `ericaknight.me`, `www.ericaknight.me`, and `lofi.ericaknight.me`. Cloudflare manages the `www.khzaw.dev` redirect outside the cluster.
 
 The [documentation site](./docs-site.md) shares `rangoonpulse.khzaw.dev`
 with private Dynacat. Public DNS points to the Tunnel, which sends only

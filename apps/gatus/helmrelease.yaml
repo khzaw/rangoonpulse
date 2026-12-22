@@ -848,6 +848,14 @@ spec:
                   timeout: 10s
                 conditions:
                   - '[STATUS] == 200'
+              - name: neoburglish
+                group: Public sites
+                url: https://neoburglish.${BASE_DOMAIN}/
+                interval: 2m
+                client:
+                  timeout: 10s
+                conditions:
+                  - '[STATUS] == 200'
               - name: Rangoon Mapper
                 group: Public sites
                 url: https://rangoonmapper.${BASE_DOMAIN}/

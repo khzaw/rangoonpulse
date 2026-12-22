@@ -100,6 +100,7 @@ resources:
   - ./kustomizations/rangoon-mapper.yaml
   - ./kustomizations/ericaknight.yaml
   - ./kustomizations/lofi.yaml
+  - ./kustomizations/neoburglish.yaml
   - ./kustomizations/kroki.yaml
   # - ./kustomizations/grafana.yaml
   # - ./kustomizations/loki.yaml

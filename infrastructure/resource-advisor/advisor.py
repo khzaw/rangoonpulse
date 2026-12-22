@@ -33,6 +33,7 @@ APP_TEMPLATE_RELEASE_FILE_MAP = {
     "isponsorblock-tv": "apps/isponsorblock-tv/helmrelease.yaml",
     "interview-prep": "apps/interview-prep/helmrelease.yaml",
     "lofi": "apps/lofi/helmrelease.yaml",
+    "neoburglish": "apps/neoburglish/helmrelease.yaml",
     "profilarr": "apps/profilarr/helmrelease.yaml",
     "tracerr": "apps/tracerr/helmrelease.yaml",
     "jackett": "apps/jackett/helmrelease.yaml",

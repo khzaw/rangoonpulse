@@ -1,0 +1,9 @@
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: neoburglish
+  namespace: flux-system
+spec:
+  image: ghcr.io/khzaw/neoburglish
+  interval: 6h

@@ -197,7 +197,7 @@ Every service below is declared in [the Flux reconciliation tree](flux/kustomiza
 | Recipes | [Norish](docs/norish.md) |
 | Personal tools | 75 Soft, Reactive Resume, Vaultwarden, ChartDB, BentoPDF |
 | Dashboards and utilities | Dynacat, Speedtest Tracker, Kroki, Flux UI |
-| Self-built public sites | [Rangoonpulse docs](https://rangoonpulse.khzaw.dev/docs/), [Blog](https://blog.khzaw.dev), [MMCal](https://mmcal.khzaw.dev), [Rangoon Mapper](https://rangoonmapper.khzaw.dev), [Erica Knight](https://ericaknight.me), [lofi radio](https://lofi.ericaknight.me) |
+| Self-built public sites | [Rangoonpulse docs](https://rangoonpulse.khzaw.dev/docs/), [Blog](https://blog.khzaw.dev), [MMCal](https://mmcal.khzaw.dev), [Rangoon Mapper](https://rangoonmapper.khzaw.dev), [neoburglish](https://neoburglish.khzaw.dev), [Erica Knight](https://ericaknight.me), [lofi radio](https://lofi.ericaknight.me) |
 
 ---
 

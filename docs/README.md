@@ -92,6 +92,7 @@ All repository documentation is public. These guides retain technical context ne
 - [`live-tv-services.md`](./live-tv-services.md): Nodecast TV and Tunarr runtime, storage, and hardware access
 - [`static-site-deployment.md`](./static-site-deployment.md): self-built static-site promotion and public-edge ownership
 - [`lofi.md`](./lofi.md): permanently public lofi stream player, Tunnel route, and resource limits
+- [`neoburglish.md`](./neoburglish.md): permanently public Burmese typing page, Tunnel route, and resource limits
 
 ## Commands
 

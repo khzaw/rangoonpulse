@@ -3,7 +3,7 @@ title: Static-Site Deployment
 summary: Current build, image promotion, public-edge ownership, rollback, and verification contract for self-built sites.
 status: active
 owner: homelab
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-22
 ---
 
 # Static-Site Deployment
@@ -41,7 +41,7 @@ make deploy-blog
 
 The same action is available from `controlpanel.khzaw.dev/#deploy`, which links to the apex.
 
-Other self-built image-automated targets are MMCal, Erica Knight, [lofi radio](./lofi.md), Interview Prep, Retirement, Rangoon Mapper, and [Docs](./docs-site.md). Their exact intervals and public/private paths are authoritative in `infrastructure/image-automation/` and each app manifest.
+Other self-built image-automated targets are MMCal, Erica Knight, [lofi radio](./lofi.md), [neoburglish](./neoburglish.md), Interview Prep, Retirement, Rangoon Mapper, and [Docs](./docs-site.md). Their exact intervals and public/private paths are authoritative in `infrastructure/image-automation/` and each app manifest.
 
 ## Rollback
 
