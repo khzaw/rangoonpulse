@@ -977,7 +977,7 @@
 .wl-head div { flex: none; }
 .wl-head b { font-weight: inherit; }
 .wl-head button { pointer-events: auto; }
-.wl-head button::before { content: ""; position: absolute; inset: 0 -7px; }
+:is(.wl-head, .wl-choice) button::before { content: ""; position: absolute; inset: 0 -7px; }
 .wl-below { background: var(--field); }
 .wl-ruler { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); }
 .wl-ruler button { position: relative; height: 52px; }
