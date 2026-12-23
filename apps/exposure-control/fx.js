@@ -301,29 +301,21 @@
   /* ------------------------------------------------------------- strokes */
 
   // A clock whose numerals are strokes that bend from one into the next; looks.js
-  // draws them. They stand in cells of one width, except that the first begins
-  // the line. `show` sets a time at once and `turn` moves to it. `unfold` opens it
-  // out of the dashes of a clock that is not set: `read` gives the time some
-  // milliseconds from now, and what returns is how many of them it takes.
+  // draws them, and they stand as the face sets a time in text. `show` sets a time
+  // at once and `turn` moves to it. `unfold` opens it out of the dashes of a clock
+  // that is not set: `read` gives the time some milliseconds from now, and what
+  // returns is how many of them it takes.
   const UNFOLD = 1560;
-  function strokes(element, { numeral, lead, bend, trace }) {
-    const colon = (x) => '<path d="M' + x + ' 117h130v126h-130zM' + x + ' 498h130v126h-130z"/>';
+  function strokes(element, { numeral, bend, trace }) {
+    const colon = (x) => '<path d="M' + x + ' 118h113v113h-113zM' + x + ' 511h113v113h-113z"/>';
     const cell = (x) => '<path data-cell transform="translate(' + x + ')"/>';
-    element.innerHTML = '<svg viewBox="0 0 4200 726" aria-hidden="true">' + cell(0) + '<g>' + cell(310) + colon(660) + cell(1140) + cell(1760) + colon(2110) + cell(2590) + cell(3210) + '</g></svg>';
-    const line = element.querySelector('g');
+    element.innerHTML = '<svg viewBox="0 -131 4200 1000" aria-hidden="true">' + cell(300) + cell(900) + colon(1292) + cell(1797) + cell(2397) + colon(2789) + cell(3294) + cell(3894) + '</svg>';
     const cells = Array.from(element.querySelectorAll('[data-cell]'), (node) => ({ node, digit: null, form: null, move: null }));
-    let place = null;
     let frame = 0;
-    const stand = ([x, after]) => {
-      place = [x, after];
-      cells[0].node.setAttribute('transform', 'translate(' + x.toFixed(1) + ')');
-      line.setAttribute('transform', 'translate(' + after.toFixed(1) + ')');
-    };
     function rest(item, digit) {
       Object.assign(item, { digit, form: null, move: null });
       item.node.setAttribute('d', numeral(digit));
       item.node.classList.remove('is-turning');
-      if (item === cells[0]) stand(lead(digit));
     }
     // Starts at once, and takes its time to settle.
     const ease = (t) => 1 - (1 - t ** 1.4) ** 4;
@@ -337,14 +329,11 @@
         item.node.classList.add('is-turning');
         item.form = move.bend(ease(t));
         item.node.setAttribute('d', trace(item.form));
-        if (move.stand) stand(move.stand.map(([from, to]) => from + (to - from) * ease(t)));
       }
       if (cells.some((item) => item.move)) frame = window.requestAnimationFrame(step);
     }
     function start(item, digit, wait, length) {
-      const move = { bend: bend(item.form || item.digit, digit), from: window.performance.now() + wait, length };
-      if (item === cells[0] && item.digit !== null) move.stand = lead(digit).map((to, index) => [place[index], to]);
-      Object.assign(item, { digit, move });
+      Object.assign(item, { digit, move: { bend: bend(item.form || item.digit, digit), from: window.performance.now() + wait, length } });
       frame ||= window.requestAnimationFrame(step);
     }
     const show = (digits) => cells.forEach((item, index) => rest(item, Number(digits[index])));
@@ -359,7 +348,6 @@
       unfold(read) {
         if (reducedMotion() || window.document.documentElement.classList.contains('keyboard')) { show(read(0)); return 0; }
         const digits = read(UNFOLD);
-        stand(lead(Number(digits[0])));
         cells.forEach((item, index) => {
           Object.assign(item, { digit: null, form: null });
           item.node.setAttribute('d', trace(bend(null, 0)(0)));

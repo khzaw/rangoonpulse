@@ -37,12 +37,11 @@ test('a stroke keeps its length while it bends, and can be sent on from any poin
   assert.equal(Looks.trace(Looks.bend(caught, 7)(0)), Looks.trace(caught));
 });
 
-test('the first numeral of a line begins it, whatever its width', () => {
+test('every numeral keeps to the cell a figure has in text', () => {
   for (let digit = 0; digit < 10; digit += 1) {
-    const [x, after] = Looks.lead(digit);
-    const [left, , right] = frame(Looks.numeral(digit));
-    assert.ok(Math.abs(x + left - 20) < .01);
-    assert.ok(after > x + right, 'the next cell is clear of a ' + digit);
+    const [left, top, right, bottom] = frame(Looks.numeral(digit));
+    assert.ok(left > -300 && right < 300, digit + ' is wider than its cell');
+    assert.ok(top >= 0 && bottom <= 742, digit + ' leaves the line');
   }
 });
 

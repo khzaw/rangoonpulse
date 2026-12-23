@@ -35,7 +35,7 @@
     />
     <!-- Kosugi is a Japanese face: only the characters the sign uses are fetched. -->
     <link href="https://fonts.googleapis.com/css2?family=Kosugi&text=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789%20.%2C%3A%2F-_()%E2%80%A6%C2%B7%E2%86%92&display=swap" rel="stylesheet" />
-    <!-- Panel Sans is this panel's own cut of Geist, built by scripts/build_panel_sans.py. -->
+    <!-- Panel Sans is this panel's own cut of Geist, built by scripts/build_panel_type.py. -->
     <link rel="preload" href="/assets/panel-sans.woff2" as="font" type="font/woff2" crossorigin />
     <style>@font-face { font-family: "Panel Sans"; src: url("/assets/panel-sans.woff2") format("woff2"); font-weight: 400 600; font-display: swap; }</style>
     <link rel="stylesheet" href="/assets/styles.css" />
@@ -76,10 +76,9 @@
         <h1 class="sr-only">Overview</h1>
         <div class="ov-head">
           <div id="overviewHeadline" class="ov-headline" role="status">Checking</div>
-          <time id="overviewClock" class="ov-clock"></time>
-          <div class="ov-date">
+          <div class="ov-now">
             <span id="overviewDate"></span>
-            <button id="refreshAllBtn" class="ov-refresh" type="button" aria-label="Refresh" aria-describedby="loadState"><span id="loadState"></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+            <button id="refreshAllBtn" class="ov-refresh" type="button" aria-label="Refresh" aria-describedby="overviewClock loadState"><time id="overviewClock"></time><span id="loadState"></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh"/></svg></button>
           </div>
           <div id="overviewPosture" class="ov-checks"></div>
         </div>

@@ -111,7 +111,6 @@ test('a clock in strokes turns only what changed, from the last numeral back, an
   const face = ({ reduced = false } = {}) => {
     const node = () => ({ at: {}, on: new Set(), setAttribute(name, value) { this.at[name] = value; }, classList: { add(name) { this.of.on.add(name); }, remove(name) { this.of.on.delete(name); } } });
     const cells = Array.from({ length: 6 }, () => { const cell = node(); cell.classList.of = cell; return cell; });
-    const line = node();
     const queue = [];
     let now = 0;
     const window = {
@@ -119,11 +118,11 @@ test('a clock in strokes turns only what changed, from the last numeral back, an
       document: { documentElement: { classList: { contains: () => false } } },
     };
     vm.runInNewContext(read('fx.js'), { window });
-    const clock = window.Fx.strokes({ querySelector: () => line, querySelectorAll: () => cells }, Looks);
+    const clock = window.Fx.strokes({ querySelectorAll: () => cells }, Looks);
     const run = (ms) => { now += ms; queue.splice(0).forEach((step) => step(now)); };
-    return { clock, cells, line, queue, run, shows: (digits) => cells.every((cell, index) => cell.at.d === Looks.numeral(Number(digits[index]))) };
+    return { clock, cells, queue, run, shows: (digits) => cells.every((cell, index) => cell.at.d === Looks.numeral(Number(digits[index]))) };
   };
-  const { clock, cells, line, queue, run, shows } = face();
+  const { clock, cells, queue, run, shows } = face();
   clock.show('095959');
   assert.ok(shows('095959'));
   assert.equal(queue.length, 0, 'a time that is set costs no frames');
@@ -134,9 +133,6 @@ test('a clock in strokes turns only what changed, from the last numeral back, an
   assert.deepEqual(cells.map((cell) => cell.on.has('is-turning')), [false, false, true, true, true, true]);
   run(300);
   assert.ok(cells.every((cell) => cell.on.has('is-turning')));
-  const between = Looks.lead(0).map((from, index) => [from, Looks.lead(1)[index]].sort((a, b) => a - b));
-  const after = Number(line.at.transform.match(/[\d.]+/)[0]);
-  assert.ok(after > between[1][0] && after < between[1][1], 'the line closes up on a narrower first numeral');
   run(700);
   assert.ok(shows('100000'));
   assert.equal(queue.length, 0);

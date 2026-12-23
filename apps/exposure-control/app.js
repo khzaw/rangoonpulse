@@ -3397,13 +3397,13 @@
       }
 
       // Overview reads the same second in numerals that bend from one into the
-      // next, over the day and how old the readings under them are.
+      // next, between the day and how old the readings are.
       const overviewClockEl = document.getElementById('overviewClock');
       overviewClockEl.innerHTML = '<span class="sr-only"></span><span></span>';
       const [overviewClockLabel, overviewStrokes] = overviewClockEl.children;
       const overviewClock = fx.strokes(overviewStrokes, looks);
       const overviewDateEl = document.getElementById('overviewDate');
-      const dayFormat = new Intl.DateTimeFormat('en-GB', { timeZone: CLOCK_ZONE, weekday: 'long', day: 'numeric', month: 'long' });
+      const dayFormat = new Intl.DateTimeFormat('en-GB', { timeZone: CLOCK_ZONE, weekday: 'short', day: 'numeric', month: 'short' });
       let opened = 0;
       function tickOverview(now, part, animate) {
         const hm = part.hour + ':' + part.minute;
