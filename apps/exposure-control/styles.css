@@ -149,13 +149,15 @@ input[type="checkbox"]:checked::before { opacity: 1; transform: translateY(-1px)
 /* One line of text names every page: across the top, or along the bottom edge
    where a thumb holds the phone. It takes the colours of the page on screen. */
 :root { --bar: 52px; --edge: clamp(18px, 2.8vw, 44px); --top: calc(var(--bar) + env(safe-area-inset-top)); --foot: env(safe-area-inset-bottom); --nav-rest: 62%; }
-.nav { position: fixed; z-index: 30; inset: 0 0 auto; display: flex; height: var(--top); padding: env(safe-area-inset-top) calc(var(--edge) - 10px + env(safe-area-inset-right)) 0 calc(var(--edge) - 10px + env(safe-area-inset-left)); background: var(--bg-base); color: var(--text-1); font: 450 13.5px/1 var(--font-nav); letter-spacing: -.003em; }
+.nav { position: fixed; z-index: 30; inset: 0 0 auto; display: flex; height: var(--top); padding: env(safe-area-inset-top) calc(var(--edge) - 10px + env(safe-area-inset-right)) 0 calc(var(--edge) - 10px + env(safe-area-inset-left)); background: var(--bg-base); color: var(--text-1); font: 450 13.5px/1 var(--font-nav); letter-spacing: -.003em; transition: background-color 280ms cubic-bezier(.2, .6, .35, 1); }
 .nav-tabs { position: relative; display: flex; flex: 1; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 .nav-tabs::-webkit-scrollbar { display: none; }
 .nav-tools { display: flex; flex: none; }
 .tab, .nav-tool { position: relative; display: flex; flex: none; align-items: center; gap: 7px; min-height: 0; padding: 0 10px; color: color-mix(in srgb, currentColor var(--nav-rest), transparent); font: inherit; white-space: nowrap; transition: color 160ms ease; }
 .tab[aria-current], .nav-tool:active { color: inherit; }
 .nav-tool svg { width: 17px; height: 17px; stroke-width: 1.7; }
+/* As wide as the longest of its three names, so that Search stands still. */
+#themeBtn { justify-content: flex-end; min-width: calc(20px + 2.3em); }
 .tab:focus-visible, .nav-tool:focus-visible { color: inherit; outline-offset: -4px; outline-color: currentColor; }
 .nav-indicator { position: absolute; top: 0; left: 0; height: 2px; padding-inline: 10px; background: currentColor content-box; opacity: 0; pointer-events: none; transition: transform 360ms var(--ease-out), width 360ms var(--ease-out), opacity 160ms ease; }
 .nav-count { font-size: 11.5px; font-variant-numeric: tabular-nums; }
@@ -187,15 +189,11 @@ main { min-height: 100svh; padding: var(--top) env(safe-area-inset-right) var(--
 @media (pointer: coarse) and (max-width: 700px) { body:has(:is(input:not([type="checkbox"]), textarea):focus) .nav { display: none; } }
 .is-opening .nav-tabs > a, .is-opening .nav-tool { animation: fade 700ms ease backwards; animation-delay: calc(var(--i, 10) * 35ms); }
 
-/* Pages turn while the navigation holds still. */
-.is-turning .nav { view-transition-name: nav; }
-.is-turning::view-transition-old(root) { animation: turnOut 140ms ease-in both; }
-.is-turning::view-transition-new(root) { animation: turnIn 420ms var(--ease-out) both; }
-.is-turning::view-transition-group(nav) { animation: none; z-index: 2; }
-.is-turning::view-transition-old(nav) { display: none; }
-.is-turning::view-transition-new(nav) { animation: none; }
-@keyframes turnOut { to { opacity: 0; } }
-@keyframes turnIn { from { opacity: 0; transform: translateY(10px); } }
+/* fx.js draws a sheet over the page while it changes: under the navigation for
+   another page, and over everything for another theme. */
+.sheet { position: fixed; z-index: 29; inset: 0; pointer-events: none; }
+.sheet.is-theme { z-index: 99; }
+.is-recolouring :is(*, ::before, ::after) { transition: none !important; }
 
 /* A request that takes its time runs a light along the inside of the bar. */
 .nav-busy { position: fixed; z-index: 31; inset: calc(var(--top) - 2px) 0 auto; height: 2px; overflow: hidden; pointer-events: none; animation: fade 400ms ease; }
@@ -332,10 +330,6 @@ body:has(.palette:modal) { overflow: hidden; }
 .palette-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palette-hint { flex: none; max-width: 46%; color: var(--text-2); font: 400 12.5px var(--font-nav); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palette-empty { padding: 22px 10px; color: var(--text-2); text-align: center; }
-
-/* The new theme opens from the control that chose it. */
-.is-theming::view-transition-old(root), .is-theming::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
-.is-theming::view-transition-new(root) { z-index: 2; }
 
 /* --------------------------------------------------------------- loading */
 

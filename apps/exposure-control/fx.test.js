@@ -153,6 +153,72 @@ test('a clock in strokes turns only what changed, from the last numeral back, an
   assert.equal(still.queue.length, 0);
 });
 
+// A page to lay a sheet on, and the fades of that sheet to end by hand.
+function screen({ still = false, hidden = false, keyboard = false } = {}) {
+  const [sheets, fades, classes] = [[], [], new Set(keyboard ? ['keyboard'] : [])];
+  const sheet = () => ({
+    style: {}, remove() { sheets.splice(sheets.indexOf(this), 1); },
+    animate({ opacity }) {
+      const { promise: finished, resolve } = Promise.withResolvers();
+      fades.push({ opacity, end: resolve });
+      return { finished };
+    },
+  });
+  const window = {
+    matchMedia: () => ({ matches: still }), getComputedStyle: () => ({ backgroundColor: 'rgb(0, 0, 0)' }),
+    document: {
+      hidden, createElement: sheet, body: { append: (node) => sheets.push(node) },
+      documentElement: { offsetWidth: 0, classList: { contains: (name) => classes.has(name), add: (name) => classes.add(name), remove: (name) => classes.delete(name) } },
+    },
+  };
+  vm.runInNewContext(read('fx.js'), { window });
+  const end = (fade) => { fade.end(); return new Promise(setImmediate); };
+  return { fx: window.Fx, sheets, fades, classes, end };
+}
+
+test('a page changes behind a sheet of its own colour, once that covers it', async () => {
+  const { fx, sheets, fades, end } = screen();
+  const seen = [];
+  fx.turn(() => seen.push('jobs'));
+  assert.equal(sheets[0].style.backgroundColor, 'rgb(0, 0, 0)');
+  assert.deepEqual([...fades[0].opacity], [0, 1]);
+  assert.deepEqual(seen, []);
+  await end(fades[0]);
+  assert.deepEqual(seen, ['jobs']);
+  assert.deepEqual([...fades[1].opacity], [1, 0]);
+  await end(fades[1]);
+  assert.equal(sheets.length, 0);
+  // A page that is chosen while another is on its way comes after it.
+  fx.turn(() => seen.push('travel'));
+  fx.turn(() => seen.push('secrets'));
+  assert.deepEqual(seen, ['jobs', 'travel']);
+  await end(fades[2]);
+  await end(fades[3]);
+  assert.deepEqual(seen, ['jobs', 'travel', 'secrets']);
+  await end(fades[4]);
+  await end(fades[5]);
+  assert.equal(sheets.length, 0);
+});
+
+test('a new theme reaches every part in one frame, and a change waits for nothing when it may not move', async () => {
+  const { fx, fades, classes, end } = screen();
+  let held = null;
+  fx.recolour(() => { held = classes.has('is-recolouring'); });
+  await end(fades[0]);
+  assert.equal(held, true);
+  assert.equal(classes.has('is-recolouring'), false);
+  for (const state of [{ still: true }, { hidden: true }, { keyboard: true }]) {
+    const page = screen(state);
+    const seen = [];
+    page.fx.turn(() => seen.push('jobs'));
+    page.fx.recolour(() => seen.push('light'));
+    assert.deepEqual(seen, ['jobs', 'light']);
+    assert.equal(page.sheets.length, 0);
+  }
+  // A browser may draw the pictures of a view transition lower than the page.
+  assert.doesNotMatch(read('fx.js') + read('app.js') + read('styles.css') + read('looks.css'), /startViewTransition|view-transition/);
+});
+
 // A page that measures and moves without drawing: lines by their place, and a clock to step.
 function stage({ still = false } = {}) {
   const queue = [];

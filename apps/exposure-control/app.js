@@ -135,12 +135,10 @@
         fx.tint();
       }
 
-      // The new theme opens from the control that chose it, but only when the
-      // page will actually change colour.
-      function switchTheme(mode, origin) {
-        const same = resolvedThemeMode(mode) === resolvedThemeMode(storedThemeMode());
-        if (same || !origin) applyThemeMode(mode);
-        else fx.reveal(origin, () => applyThemeMode(mode));
+      // Only a mode that changes the colours of the page is worth a transition.
+      function switchTheme(mode) {
+        if (resolvedThemeMode(mode) === resolvedThemeMode(storedThemeMode())) applyThemeMode(mode);
+        else fx.recolour(() => applyThemeMode(mode));
       }
 
       // Transient feedback is one toast per area, updated in place.
@@ -263,6 +261,8 @@
         if (replace) {
           history.replaceState(null, '', nextHash);
         } else if (window.location.hash !== nextHash) {
+          // Every page opens at its top, so going back to this one must not scroll by itself.
+          history.scrollRestoration = 'manual';
           history.pushState(null, '', nextHash);
         }
         // Two older addresses, both for the line under the names.
@@ -3137,9 +3137,9 @@
         syncSecret();
       };
       // From auto, the first press goes to the other theme, then around.
-      themeBtn.onclick = (event) => {
+      themeBtn.onclick = () => {
         const order = ['system', resolvedThemeMode('system') === 'dark' ? 'light' : 'dark', resolvedThemeMode('system')];
-        switchTheme(order[(order.indexOf(storedThemeMode()) + 1) % 3], event.detail ? themeBtn : null);
+        switchTheme(order[(order.indexOf(storedThemeMode()) + 1) % 3]);
       };
       if (themeMedia) {
         themeMedia.addEventListener('change', () => {
@@ -3315,6 +3315,8 @@
         });
       });
 
+      // Only a reload keeps its place on the page.
+      window.addEventListener('pagehide', () => { history.scrollRestoration = 'auto'; });
       window.addEventListener('hashchange', () => {
         fx.turn(() => setActivePage(window.location.hash, { replace: true, focus: true }));
       });

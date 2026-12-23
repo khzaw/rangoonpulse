@@ -383,13 +383,45 @@
     arrivals.set(node, window.setTimeout(() => node.classList.remove('is-arriving'), ARRIVAL));
   }
 
-  // Pages change over while the navigation holds still.
-  function turn(update) {
+  // The screen changes behind a sheet of its own colour: what was there sinks into
+  // it, and what comes rises out of it. The page itself never moves. In a view
+  // transition it can: a browser may draw its pictures of the page lower than the page.
+  const SINK = 90;
+  const RISE = 280;
+  let waiting = null;
+  function make() {
+    const change = waiting;
+    waiting = null;
+    change?.();
+  }
+  function behindSheet(change, name) {
     const document = window.document;
     const root = document.documentElement;
-    if (!document.startViewTransition || reducedMotion() || root.classList.contains('keyboard')) { update(); return; }
-    root.classList.add('is-turning');
-    document.startViewTransition(update).finished.finally(() => root.classList.remove('is-turning'));
+    make();
+    if (document.hidden || reducedMotion() || root.classList.contains('keyboard')) { change(); return; }
+    const sheet = document.createElement('div');
+    sheet.className = 'sheet ' + name;
+    sheet.style.backgroundColor = window.getComputedStyle(root).backgroundColor;
+    document.body.append(sheet);
+    waiting = change;
+    sheet.animate({ opacity: [0, 1] }, { duration: SINK, fill: 'forwards' }).finished.then(() => {
+      if (waiting === change) make();
+      return sheet.animate({ opacity: [1, 0] }, { duration: RISE, easing: 'cubic-bezier(.2, .6, .35, 1)', fill: 'forwards' }).finished;
+    }).finally(() => sheet.remove());
+  }
+
+  // Pages change over while the navigation holds still.
+  const turn = (update) => behindSheet(update, 'is-page');
+
+  // Every part takes its new colour in the same frame, whatever fades it has.
+  function recolour(apply) {
+    const root = window.document.documentElement;
+    behindSheet(() => {
+      root.classList.add('is-recolouring');
+      apply();
+      void root.offsetWidth;
+      root.classList.remove('is-recolouring');
+    }, 'is-theme');
   }
 
   // Browser chrome follows the page's own canvas colour.
@@ -757,25 +789,5 @@
     return { set, refresh: () => { const kept = spot; spot = null; if (kept && view()?.has(kept)) set(kept); else show(null); } };
   }
 
-  /* -------------------------------------------------------- theme reveal */
-
-  // The new theme opens from the control that chose it. Rare action, so it
-  // may be a little special; it is skipped entirely under reduced motion.
-  function reveal(origin, apply) {
-    const document = window.document;
-    if (!document.startViewTransition || reducedMotion() || !origin) { apply(); return; }
-    const bounds = origin.getBoundingClientRect();
-    const x = bounds.left + bounds.width / 2;
-    const y = bounds.top + bounds.height / 2;
-    const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
-    document.documentElement.classList.add('is-theming');
-    const transition = document.startViewTransition(apply);
-    transition.ready.then(() => document.documentElement.animate(
-      { clipPath: ['circle(0px at ' + x + 'px ' + y + 'px)', 'circle(' + radius + 'px at ' + x + 'px ' + y + 'px)'] },
-      { duration: 280, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', pseudoElement: '::view-transition-new(root)' },
-    )).catch(() => {});
-    transition.finished.finally(() => document.documentElement.classList.remove('is-theming'));
-  }
-
-  return { escape, score, rank, replay, swapText, clearable, decrypt, fieldError, rollMarkup, roll, tickPlan, tick, follow, slide, SLIDE, strokes, arrive, turn, tint, glide, toast, dismiss, palette, survey, reveal };
+  return { escape, score, rank, replay, swapText, clearable, decrypt, fieldError, rollMarkup, roll, tickPlan, tick, follow, slide, SLIDE, strokes, arrive, turn, tint, glide, toast, dismiss, palette, survey, recolour };
 });
