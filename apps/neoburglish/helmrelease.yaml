@@ -35,7 +35,7 @@ spec:
           main:
             image:
               repository: ghcr.io/khzaw/neoburglish
-              tag: 1797947408-b621d2a1dc800d7635af553f31684520e81dd139 # {"$imagepolicy": "flux-system:neoburglish:tag"}
+              tag: 1797995875-2b69473d9947b256fe9ba480630760ea4da7653c # {"$imagepolicy": "flux-system:neoburglish:tag"}
             probes:
               liveness:
                 enabled: true
