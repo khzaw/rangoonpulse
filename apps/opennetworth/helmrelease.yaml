@@ -92,7 +92,7 @@ spec:
           main:
             image:
               repository: ghcr.io/open-net-worth-ai/open-net-worth
-              tag: "0.1.92"
+              tag: "0.1.93"
             env:
               - name: TZ
                 value: "${TIMEZONE}"
