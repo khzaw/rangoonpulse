@@ -5187,6 +5187,11 @@ const CONTROL_PANEL_ASSETS = new Map([
     contentType: "image/png",
     compressible: false,
   }],
+  ["/icon-512.png", {
+    filePath: path.join(APP_DIR, "icon-512.png"),
+    contentType: "image/png",
+    compressible: false,
+  }],
   ["/manifest.webmanifest", {
     filePath: path.join(APP_DIR, "manifest.webmanifest"),
     contentType: "application/manifest+json; charset=utf-8",

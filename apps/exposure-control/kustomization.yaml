@@ -18,6 +18,7 @@ configMapGenerator:
       - exposure-client.js
       - feed.js
       - fx.js
+      - icon-512.png
       - jellyfin.js
       - looks.css
       - looks.js

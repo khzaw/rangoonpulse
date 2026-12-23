@@ -384,6 +384,12 @@ test("CLI and GUI share persisted state, expiry, auth enforcement and audit thro
   const manifest = manifestRes.json();
   assert.equal(manifest.display, "standalone");
   assert.equal(manifest.icons[0].src, "/apple-touch-icon.png");
+  for (const { src, sizes } of manifest.icons) {
+    const icon = await exposureRequest(port, src);
+    assert.equal(icon.status, 200);
+    assert.equal(icon.headers["content-type"], "image/png");
+    assert.equal(`${icon.buffer.readUInt32BE(16)}x${icon.buffer.readUInt32BE(20)}`, sizes);
+  }
   await stop(child);
 });
 

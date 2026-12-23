@@ -11,5 +11,6 @@
 *.zip
 *.md
 
-# Include the Control Panel iOS home screen icon.
+# Include the Control Panel app icons.
 !apps/exposure-control/apple-touch-icon.png
+!apps/exposure-control/icon-512.png
