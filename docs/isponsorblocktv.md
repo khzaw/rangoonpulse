@@ -3,7 +3,7 @@ title: iSponsorBlockTV
 summary: Current headless service, device setup, host-networking, persistence, and info-page contract.
 status: active
 owner: homelab
-last_reviewed: 2026-10-25
+last_reviewed: 2026-12-25
 ---
 
 # iSponsorBlockTV
@@ -19,7 +19,7 @@ last_reviewed: 2026-10-25
 
 The main process stays idle until at least one device is configured. A one-minute loop detects configuration and starts the service.
 
-Both container images use mutable tags. Treat rollout verification by digest as necessary because the tag alone does not identify the deployed build.
+The app image is pinned to a release that Renovate updates. The nginx sidecar uses the mutable `stable-alpine` tag, so verify its rollout by digest.
 
 ## Device Setup
 

@@ -36,7 +36,7 @@ spec:
           main:
             image:
               repository: ghcr.io/dmunozv04/isponsorblocktv
-              tag: latest
+              tag: v2.11.0
             command:
               - sh
               - -c

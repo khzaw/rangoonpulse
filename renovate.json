@@ -176,12 +176,16 @@
       "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-r(?<build>\\d+)-ls(?<revision>\\d+)$"
     },
     {
-      "description": "Track Tunarr stable numeric releases across the 1.x to CalVer transition without matching arch or dev tags.",
+      "description": "Track Tunarr stable numeric releases across the 1.x to CalVer transition without matching arch or dev tags. Renovate drops jumps of more than 500 majors unless maxMajorIncrement is 0.",
       "matchDatasources": [
         "docker"
       ],
       "matchPackageNames": [
         "ghcr.io/chrisbenincasa/tunarr"
+      ],
+      "maxMajorIncrement": 0,
+      "prBodyNotes": [
+        "This moves both Tunarr and the Intel media driver that Nodecast TV copies from its image. Before merging, read the FFmpeg wrapper and driver checks in `docs/live-tv-services.md`."
       ],
       "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
     },

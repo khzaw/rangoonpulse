@@ -56,6 +56,23 @@ test("AdGuard primary and secondary split rules apply to the flux manager", () =
   }
 });
 
+test("Renovate may take Tunarr from 1.x to its calendar versions", () => {
+  const rule = renovate.packageRules.find((entry) => entry.matchPackageNames?.includes("ghcr.io/chrisbenincasa/tunarr"));
+  // Renovate silently drops an update more than 500 majors ahead by default.
+  assert.equal(rule.maxMajorIncrement, 0);
+});
+
+test("Images Renovate should propose updates for name a version", () => {
+  for (const [file, repository] of [
+    ["apps/immich/helmrelease.yaml", "pgvector/pgvector"],
+    ["apps/isponsorblock-tv/helmrelease.yaml", "ghcr.io/dmunozv04/isponsorblocktv"],
+  ]) {
+    const manifest = fs.readFileSync(path.join(REPO_ROOT, file), "utf8");
+    const tag = manifest.slice(manifest.indexOf("repository: " + repository)).match(/^\s+tag:\s*"?([^"\s]+)/m)[1];
+    assert.match(tag, /^v?\d+\.\d+\.\d+/, `${repository} is pinned to ${tag}`);
+  }
+});
+
 test("Flux-managed app images stay excluded without hiding sidecars or Helm charts", () => {
   const fluxManagedApps = [
     ["apps/blog", "ghcr.io/khzaw/blog"],
