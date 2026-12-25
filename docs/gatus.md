@@ -3,7 +3,7 @@ title: Gatus Service Monitoring
 summary: Git-managed availability checks, 60s-tier Prometheus alerts, shared PostgreSQL history, private access, and operator integrations.
 status: active
 owner: homelab
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-25
 ---
 
 # Gatus Service Monitoring
@@ -58,6 +58,9 @@ into or out of the 60s tier must add or remove that label in the same change.
 
 Keep known endpoint semantics when changing targets:
 
+- **TV / Tunarr** checks `/api/channels` for a channel with a `programCount`
+  field. The web UI and an empty channel list both return HTTP 200 when
+  Tunarr starts with a fresh database.
 - **TV / Intel VA-API** calls Tunarr's internal `/api/system/debug/vaapi`.
   An empty response can return HTTP 200. Require the render node and H.264
   encoder capability in the `vainfo` output. On failure, check Tunarr itself

@@ -41,6 +41,10 @@ spec:
               tag: "2026.12.1"
             env:
               TZ: "${TIMEZONE}"
+              # Keep the entrypoint's ownership check and the server on the same PVC.
+              TUNARR_DATABASE_PATH: /config/tunarr
+              # Use the ingress scheme for the stream URLs in exported playlists.
+              TUNARR_SERVER_TRUST_PROXY: "${POD_CIDR}"
               # Force the modern Intel driver
               LIBVA_DRIVER_NAME: "iHD"
               LIBVA_DRIVERS_PATH: "/usr/local/lib/x86_64-linux-gnu/dri"
@@ -56,12 +60,15 @@ spec:
                 cpu: "1000m"
                 memory: "4096Mi"
             probes:
-              liveness:
-                spec:
-                  initialDelaySeconds: 30
               readiness:
+                enabled: true
+                custom: true
                 spec:
-                  initialDelaySeconds: 30
+                  httpGet:
+                    path: /api/channels
+                    port: 8000
+                  periodSeconds: 5
+                  timeoutSeconds: 5
     service:
       main:
         ports:
@@ -129,9 +136,8 @@ spec:
         storageClass: truenas-nfs
         size: 5Gi
         accessMode: ReadWriteOnce
-        # Tunarr stores its state under /root/.local/share/tunarr (not /config).
         globalMounts:
-          - path: /root/.local/share/tunarr
+          - path: /config/tunarr
 
       # Meilisearch stages an uncompressed snapshot here before writing the archive to NFS.
       scratch:
@@ -148,7 +154,7 @@ spec:
         medium: Memory
         sizeLimit: 384Mi
         globalMounts:
-          - path: /root/.local/share/tunarr/streams
+          - path: /config/tunarr/streams
 
       gpu:
         enabled: true

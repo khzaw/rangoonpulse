@@ -3,7 +3,7 @@ title: Live TV Services
 summary: Current Nodecast TV and Tunarr deployment, storage, hardware access, and exposure contracts.
 status: active
 owner: homelab
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-25
 ---
 
 # Live TV Services
@@ -48,12 +48,22 @@ When upgrading Tunarr, check that the real binary is still at
 `/usr/local/bin/ffmpeg` and test a cropped movie with image subtitles as well
 as a channel without subtitles. Check for advancing segments beyond startup.
 
-The `tunarr` claim at `/root/.local/share/tunarr` holds the database, channel
-lineups, search index and completed Meilisearch snapshots. Two memory-backed
-`emptyDir` volumes hold disposable files and count against the 4 GiB container
+Mount the `tunarr` claim at `/config/tunarr` and set `TUNARR_DATABASE_PATH`
+to that same path. The container entrypoint sets ownership for UID/GID
+`1000:1000` there before starting the server. Without an explicit path the
+server can create an empty database under `$HOME/.local/share/tunarr`.
+Keep the saved XMLTV output at `/config/tunarr/xmltv.xml` and the log directory
+at `/config/tunarr/logs`. Readiness waits for the channel API. The
+[Gatus check](./gatus.md#checks) also requires a nonempty channel list.
+Tunarr trusts forwarded headers from the pod CIDR so playlists requested
+through HTTPS ingress contain HTTPS stream URLs.
+
+The claim holds the database, channel lineups, search index and completed
+Meilisearch snapshots. Two memory-backed `emptyDir` volumes hold disposable
+files and count against the 4 GiB container
 limit. Meilisearch stages an **uncompressed** copy of the index and task database
 in `/tmp` (1536 MiB) every four hours. FFmpeg writes HLS playlists and segments
-to `/root/.local/share/tunarr/streams` (384 MiB). Keep these budgets separate so
+to `/config/tunarr/streams` (384 MiB). Keep these budgets separate so
 streaming cannot exhaust snapshot space.
 
 Verify both mounts with `df -Th` inside the pod. During a snapshot, check peak

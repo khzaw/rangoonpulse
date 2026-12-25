@@ -874,12 +874,13 @@ spec:
                   - '[STATUS] == 200'
               - name: Tunarr
                 group: TV
-                url: https://tunarr.${BASE_DOMAIN}/web
+                url: https://tunarr.${BASE_DOMAIN}/api/channels
                 interval: 5m
                 client:
                   timeout: 10s
                 conditions:
                   - '[STATUS] == 200'
+                  - '[BODY] == pat(*"programCount"*)'
               # Tunarr also returns 200 with an empty body when no GPU is present.
               - name: Intel VA-API
                 group: TV
