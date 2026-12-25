@@ -414,7 +414,10 @@
 .up-bar > div, .up-bar > div > span { display: flex; flex-wrap: wrap; align-items: center; gap: 0 22px; min-height: 44px; }
 .up-bar button span, .up-find button span { color: var(--text-3); font-weight: 500; }
 
-/* The type fills its measure across or its share of the sheet, whichever is less. */
+/* The type fills its measure across or its share of the sheet, whichever is less.
+   Its glyph boxes are taller than its lines, so what sits above it goes over it
+   or takes no clicks. */
+.up-bar, .up-head { position: relative; z-index: 1; }
 .up-rows { --rows: var(--n); list-style: none; }
 .up-row { padding-top: clamp(10px, 2.2svh, 24px); }
 .up-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 20px; font-size: clamp(15px, 1.35cqi, 19px); line-height: 1.5; letter-spacing: -.018em; }
