@@ -169,9 +169,11 @@
         ? { kind: "floating", detail: "Git asks for " + item.currentVersion + ", which names no version, so Renovate has nothing to compare. Pin a full version." }
         : { kind: "untracked", detail: "This is not among the dependencies Renovate reads from Git." };
     }
-    const lastRunAt = renovate && renovate.lastRun && renovate.lastRun.updatedAt;
-    if (happenedAfter(item.latestSeenAt || checkedAt, lastRunAt)) {
-      return { kind: "new", detail: "Released after the last Renovate run. The next one opens a PR." };
+    // Only a run that finished well has had its say on this version.
+    const lastRun = renovate && renovate.lastRun;
+    const failed = lastRun && lastRun.conclusion && lastRun.conclusion !== "success";
+    if (failed || happenedAfter(item.latestSeenAt || checkedAt, lastRun && lastRun.updatedAt)) {
+      return { kind: "new", detail: failed ? "The last Renovate run failed. The next good one opens a PR." : "Found after the last Renovate run. The next one opens a PR." };
     }
     if (dependency && !(dependency.updates || []).some((version) => sameVersion(version, item.latestVersion))) {
       return { kind: "skipped", detail: "Renovate has run since this came out and proposed nothing. A rule in renovate.json is holding it back." };

@@ -94,6 +94,7 @@ test("an update without a PR says why there is none", () => {
   assert.equal(kind(tunarr, known("ghcr.io/chrisbenincasa/tunarr", "1.3.15")), "skipped");
   assert.equal(classifyUpdate({ ...tunarr, latestSeenAt: AFTER }, known("ghcr.io/chrisbenincasa/tunarr", "1.3.15"), BEFORE).kind, "new");
   assert.equal(classifyUpdate({ ...tunarr, latestSeenAt: BEFORE }, known("ghcr.io/chrisbenincasa/tunarr", "1.3.15"), AFTER).kind, "skipped", "a later registry check does not make an old release new");
+  assert.equal(kind(tunarr, { ...known("ghcr.io/chrisbenincasa/tunarr", "1.3.15"), lastRun: { updatedAt: RAN, conclusion: "failure" } }), "new", "a failed run skipped nothing");
   assert.equal(kind(tunarr, known("ghcr.io/chrisbenincasa/tunarr", "1.3.15", ["2026.12.1"])), "missing");
   assert.equal(kind(tunarr, renovate()), "missing", "no dependency list, no diagnosis");
 

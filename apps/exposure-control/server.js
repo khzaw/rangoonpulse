@@ -1984,7 +1984,7 @@ async function buildRenovateStatusSnapshot() {
 
   const activeRun =
     workflowRuns.find((run) => String(run.status || "") !== "completed") || null;
-  const lastRun = workflowRuns.length ? workflowRuns[0] : null;
+  const lastRun = workflowRuns.find((run) => String(run.status || "") === "completed") || null;
 
   return {
     configured: true,
