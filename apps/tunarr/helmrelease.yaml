@@ -105,13 +105,13 @@ spec:
         data:
           ffmpeg: |
             #!/bin/sh
-            # PGS can reveal its full 1080p canvas after VA-API has allocated a
-            # smaller surface for a cropped film. Set the size before decoding.
+            # PGS can switch from the cropped video size to its own 1080p
+            # canvas mid-stream. Tunarr may scale subtitles after hwupload.
             previous=
             for arg do
               if [ "$previous" = -filter_complex ]; then
                 case "$arg" in
-                  *'pad_vaapi=w=1920:h=1080:'*'hwupload[sub];[v][sub]overlay_vaapi='*)
+                  *'pad_vaapi=w=1920:h=1080:'*'hwupload'*'[sub];[v][sub]overlay_vaapi='*)
                     exec /usr/local/bin/ffmpeg -canvas_size:s 1920x1080 "$@"
                     ;;
                 esac
