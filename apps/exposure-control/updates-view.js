@@ -146,45 +146,52 @@
 
   /* --------------------------------------------------------------- lanes */
 
-  const LANES = [
-    { id: 'action', title: 'Needs action' },
-    { id: 'flight', title: 'In flight' },
-    { id: 'held', title: 'Held' },
-  ];
+  // The poster in reading order: what to merge, what is moving, what has no PR
+  // and why. Held updates move with something else, so they stay off it.
+  const LANES = ['review', 'moving', 'stuck', 'held'];
 
-  // Where an update stands, in a word; the reason rides along as a tooltip.
-  function stateFor(workflow, context) {
-    const renovate = context.renovate || {};
+  function pullUrl(renovate, number) {
+    const repo = githubRepo(renovate.repository);
+    return repo && number ? 'https://github.com/' + repo + '/pull/' + number : '';
+  }
+
+  // Where an update stands, in words that say who moves it next. The longer
+  // reason rides along as a tooltip.
+  function stateFor(workflow, item, context) {
+    const { renovate, now } = context;
     const run = renovate.activeRun || null;
-    const links = [];
+    const why = workflow.detail || '';
+    const state = (lane, label, href) => ({ kind: workflow.kind, lane, label, why, href: href || '' });
     switch (workflow.kind) {
       case 'open-pr':
-        if (workflow.url) links.push({ label: '#' + String(workflow.label).replace(/\D+/g, ''), href: workflow.url, primary: true });
-        return { lane: 'action', tone: 'warning', label: 'Review PR', why: workflow.detail || 'Renovate PR is open.', links };
+        return { ...state('review', 'Review PR #' + workflow.number, workflow.url), number: workflow.number };
+      case 'merged': {
+        const waited = ms(workflow.at) === null ? 0 : now - ms(workflow.at);
+        return state('moving', waited > 3600000 ? 'Merged ' + ago(workflow.at, now) + ' ago, still not live' : 'Merged, rolling out', workflow.url);
+      }
       case 'queued':
-        if (renovate.dashboardIssueUrl) links.push({ label: 'Dashboard', href: renovate.dashboardIssueUrl });
-        return { lane: 'flight', tone: 'pending', label: 'Queued', why: 'Deferred by the Renovate PR limit.', links };
-      case 'git-ahead':
-        return { lane: 'flight', tone: 'pending', label: 'Rolling out', why: workflow.label + ' · Flux has not applied it yet.', links };
+        return state('moving', 'PR queued', renovate.dashboardIssueUrl);
+      case 'scheduled':
+        return state('moving', 'PR scheduled', renovate.dashboardIssueUrl);
+      case 'approval':
+        return state('stuck', 'PR needs approval', renovate.dashboardIssueUrl);
+      case 'error':
+        return state('stuck', 'No PR: Renovate failed', renovate.dashboardIssueUrl);
+      case 'closed':
+        return state('stuck', 'PR closed, not merged', pullUrl(renovate, workflow.number) || renovate.dashboardIssueUrl);
       case 'chart-managed':
-        return { lane: 'held', tone: 'neutral', label: 'Via chart', why: workflow.detail, links };
       case 'version-policy':
-        return { lane: 'held', tone: 'neutral', label: 'Pinned', why: workflow.detail, links };
+        return state('held', '');
       default:
         break;
     }
-    if (!renovate.configured) return { lane: 'action', tone: 'warning', label: 'Manual', why: 'Renovate is not connected; bump it in Git.', links };
-    if (run) {
-      if (run.url) links.push({ label: '#' + (run.runNumber || ''), href: run.url });
-      return { lane: 'flight', tone: 'pending', label: 'Renovating', why: 'A Renovate run is in progress.', links };
-    }
-    return {
-      lane: 'action',
-      tone: 'warning',
-      label: workflow.kind === 'new-since-run' ? 'New' : 'No PR',
-      why: workflow.kind === 'new-since-run' ? 'Found after the last Renovate run. Run Renovate.' : 'Renovate has not opened a PR. Run Renovate.',
-      links,
-    };
+    if (!renovate.configured) return { ...state('stuck', 'No PR: Renovate is off'), why: 'Renovate is not connected. Change the version in Git.' };
+    if (workflow.kind === 'floating') return state('stuck', 'No PR: Git only says ' + item.currentVersion);
+    if (workflow.kind === 'untracked') return state('stuck', 'No PR: Renovate can’t see it');
+    if (workflow.kind === 'skipped') return state('stuck', 'No PR: Renovate skips it');
+    if (run) return { ...state('moving', 'Renovate is running', run.url), why: 'A Renovate run is in progress and may open its PR.' };
+    if (workflow.kind === 'new') return state('moving', 'PR comes with the next run');
+    return state('stuck', 'No PR');
   }
 
   function baseRow(item, kind, context) {
@@ -194,9 +201,10 @@
       ? [item.chart, item.repo].filter(Boolean).join(' · ')
       : String(item.imageRepo || item.image || '').replace(/^docker\.io\/(library\/)?/, '');
     const refs = (kind === 'chart' ? chartLinks(item) : imageLinks(item.imageRepo || item.image));
-    const git = gitSearchLink(item, kind, context.renovate && context.renovate.repository);
+    const git = gitSearchLink(item, kind, context.renovate.repository);
     if (git) refs.push(git);
     return {
+      item,
       id: kind + ':' + (item.namespace || '') + '/' + (item.name || item.id || ''),
       kind,
       name: String(item.name || item.id || (kind === 'chart' ? 'release' : 'workload')),
@@ -212,8 +220,59 @@
     };
   }
 
+  // The row says what its PR will do, which a registry report from this morning
+  // may not know. A major PR names only its major, so there the report knows more.
+  function retarget(row, title, context) {
+    const update = context.policy.parseTitle(title);
+    if (!update || context.policy.coversVersion(update.to, row.to)) return row;
+    const known = context.policy.findDependency(row.item, context.renovate, row.kind);
+    const to = (known && known.updates || []).find((version) => context.policy.coversVersion(update.to, version)) || update.to;
+    return { ...row, to, bump: bump(row.from, to) };
+  }
+
+  // An open PR no report row accounts for: newer than the last registry check,
+  // or for something that never runs as a workload, such as a GitHub Action.
+  function prRows(pr, tracked, context) {
+    const { policy, renovate } = context;
+    const update = policy.parseTitle(pr.title);
+    const state = stateFor({ kind: 'open-pr', number: pr.number, url: pr.url, detail: pr.title }, null, context);
+    // Renovate lists the version it found beside each dependency, which tells
+    // the members of a family such as Immich from what merely shares its name.
+    const target = (row) => ((policy.findDependency(row.item, renovate, row.kind) || {}).updates || []).find((version) => update && policy.coversVersion(update.to, version));
+    const owners = tracked.filter((row) => policy.titleScore(pr.title, { ...row.item, latestVersion: target(row) || '' }, row.kind) > 0);
+    if (owners.length) return owners.map((row) => ({ ...retarget({ ...row, to: '' }, pr.title, context), state }));
+    const known = update && !update.family && (renovate.detectedDependencies || []).find((dependency) => policy.packageKey(dependency.name) === policy.packageKey(update.subject));
+    const from = known ? policy.bareVersion(known.currentValue) : '';
+    const to = update ? (known && known.updates.find((version) => policy.coversVersion(update.to, version))) || update.to : '';
+    const title = String(pr.title || '').replace(/^[a-z]+(?:\([^)]*\))?!?:\s*/i, '');
+    return [{ id: 'pr:' + pr.number, kind: 'pr', name: update ? update.scope || projectName(update.subject) : title, namespace: '', source: update ? update.subject : title, from, to, bump: bump(from, to), toDigest: '', detail: '', statusText: '', refs: [], state }];
+  }
+
+  // One PR is one line however many workloads it moves, and so is one version
+  // of one thing: a chart that forty releases share is a single update.
+  function mergeRows(rows) {
+    const groups = new Map();
+    for (const row of rows) {
+      const key = row.state.number ? '#' + row.state.number : [row.kind, row.source, row.to, row.toDigest, row.state.label].join(' ');
+      groups.set(key, [...(groups.get(key) || []), row]);
+    }
+    return [...groups.values()].map((group) => {
+      if (group.length === 1) return group[0];
+      const names = group.map((row) => row.name).sort((a, b) => a.localeCompare(b));
+      const name = names.length === 2 ? names.join(' + ') : (group[0].kind === 'chart' ? group[0].item.chart : projectName(group[0].source)) + ' ×' + names.length;
+      return { ...group[0], name, names };
+    });
+  }
+
+  // The release a chart-managed image belongs to, by the name they share.
+  function parentRelease(row, charts) {
+    const owner = charts.filter((chart) => chart.namespace === row.namespace && row.name.startsWith(chart.name + '-'))
+      .sort((a, b) => b.name.length - a.name.length)[0];
+    return owner ? owner.item.chart || owner.name : '';
+  }
+
   function searchText(row) {
-    return [row.name, row.namespace, row.kind, row.source, row.from, row.to, row.detail, row.state && row.state.label, row.area]
+    return [row.name, row.namespace, row.kind, row.source, row.from, row.to, row.detail, row.state && row.state.label]
       .filter(Boolean).join(' ').toLowerCase();
   }
 
@@ -222,35 +281,33 @@
     return !filter.query || searchText(row).includes(filter.query);
   }
 
-  // What Renovate and Flux image automation landed in Git, newest first. A
-  // merged Renovate PR carries the name of whoever merged it, so its message
-  // decides, not its author.
-  const RENOVATE = /^(?:(?:chore|fix)\(deps\): )?update (?:(?:dependency|helm release) )?(\S+)(?: (?:monorepo|action|docker (?:tag|digest)|image tag))? to (\S*\d\S*)(?: \(([^#)][^)]*)\))?$/i;
-
   // vaultwarden/server is vaultwarden, linuxserver/docker-jackett is jackett.
   function projectName(subject) {
     const parts = subject.split('/');
-    const last = parts.pop().replace(/^docker-/, '');
+    const last = parts.pop().replace(/^docker-/, '').replace(/[:@].*$/, '');
     return parts.length && /^(?:server|app|web|api)$/.test(last) ? parts.pop() : last;
   }
 
-  function landedFrom(activity) {
+  // What Renovate and Flux image automation landed in Git, newest first. A
+  // merged Renovate PR carries the name of whoever merged it, so its message
+  // decides, not its author.
+  function landedFrom(activity, policy = defaultPolicy) {
     const events = activity && Array.isArray(activity.events) ? activity.events : [];
     return events.flatMap((event) => {
       if (!event || event.kind !== 'commit' || !event.actor) return [];
       const text = String(event.text || '');
       const flux = event.actor.name === 'flux';
-      const update = text.match(RENOVATE);
+      const update = policy.parseTitle(text);
       const image = flux && text.match(/^update (\S+) image$/i);
       if (!update && !flux && event.actor.name !== 'renovate') return [];
-      const subject = update ? update[1] : image ? image[1] : text;
+      const subject = update ? update.subject : image ? image[1] : text;
       const state = (event.tags || []).find(([key]) => key === 'state');
       return [{
         id: event.id,
         at: event.at,
         kind: /helm release|chart/i.test(text) ? 'chart' : !flux && / action /i.test(text) ? 'action' : 'image',
-        name: update && update[3] || projectName(subject),
-        to: shortVersion(update ? update[2] : image ? String(event.detail || '').split('→').pop().trim() : ''),
+        name: update && update.scope || projectName(subject),
+        to: shortVersion(update ? update.to : image ? String(event.detail || '').split('→').pop().trim() : ''),
         by: flux ? 'image automation' : 'renovate',
         state: state ? state[1] : '',
         links: Array.isArray(event.links) ? event.links : [],
@@ -282,32 +339,29 @@
   function buildModel(input) {
     const options = input || {};
     const policy = options.policy || defaultPolicy;
-    const renovate = options.renovate || null;
+    const renovate = options.renovate || {};
+    const now = options.now ?? Date.now();
     const filter = {
       kind: options.kind || 'all',
       query: String(options.query || '').trim().toLowerCase(),
     };
-    const context = { renovate };
-    const sources = [
-      ['image', options.images],
-      ['chart', options.charts],
-    ];
+    const context = { policy, renovate, now };
+    const landed = landedFrom(options.activity, policy);
+    const merged = landed.filter((row) => row.by === 'renovate')
+      .map((row) => ({ title: row.title, at: row.at, url: row.links[0] ? row.links[0].href : '' }));
 
     const available = [];
     const unchecked = [];
     const current = [];
-    for (const [kind, payload] of sources) {
+    for (const [kind, payload] of [['image', options.images], ['chart', options.charts]]) {
       const items = payload && Array.isArray(payload.items) ? payload.items : [];
       for (const item of items) {
         if (!item) continue;
         const row = baseRow(item, kind, context);
         if (item.status === 'update') {
-          const workflow = kind === 'chart'
-            ? policy.classifyHelmUpdate(item, renovate, payload.checkedAt)
-            : policy.classifyImageUpdate(item, renovate, payload.checkedAt);
-          row.state = stateFor(workflow, context);
-          row.lane = row.state.lane;
-          available.push(row);
+          const workflow = policy.classifyUpdate(item, renovate, payload.checkedAt, { kind, merged });
+          const state = stateFor(workflow, item, context);
+          available.push({ ...(state.number ? retarget(row, workflow.detail, context) : row), state });
         } else if (item.status === 'current') {
           current.push(row);
         } else {
@@ -316,16 +370,25 @@
         }
       }
     }
+    const all = [...available, ...unchecked, ...current].sort((a, b) => a.name.localeCompare(b.name));
 
-    const order = { major: 0, minor: 1, patch: 2, build: 3, '': 4 };
-    available.sort((a, b) => order[a.bump] - order[b.bump] || a.name.localeCompare(b.name));
+    // Every open Renovate PR has a line here, whatever the registries say. One
+    // that has just merged stays on GitHub's cached list for a moment.
+    const done = new Set([...available.map((row) => row.state.number), ...merged.map((commit) => commit.title)]);
+    const extra = (renovate.openPrs || []).filter((pr) => !done.has(Number(pr.number)) && !done.has(pr.title))
+      .flatMap((pr) => prRows(pr, all, context));
+
+    const size = { major: 0, minor: 1, patch: 2, build: 3, '': 4 };
+    const waiting = mergeRows([...available, ...extra])
+      .sort((a, b) => LANES.indexOf(a.state.lane) - LANES.indexOf(b.state.lane) || size[a.bump] - size[b.bump] || a.name.localeCompare(b.name));
+    const rows = waiting.filter((row) => row.state.lane !== 'held');
+    const charts = all.filter((row) => row.kind === 'chart');
+    const held = waiting.filter((row) => row.state.lane === 'held').map((row) => ({ ...row, parent: parentRelease(row, charts) }));
     current.sort((a, b) => a.name.localeCompare(b.name));
     unchecked.sort((a, b) => a.name.localeCompare(b.name));
 
-    const days = landedDays(landedFrom(options.activity), options);
-    const lanes = LANES.map((lane) => ({ ...lane, rows: available.filter((row) => row.lane === lane.id) }));
-    const laneCount = (id) => available.filter((row) => row.lane === id).length;
-    const all = [...available, ...unchecked, ...current].sort((a, b) => a.name.localeCompare(b.name));
+    const days = landedDays(landed, options);
+    const inLane = (lane) => rows.filter((row) => row.state.lane === lane).length;
     const found = (kind) => all.filter((row) => matches(row, { ...filter, kind })).length;
 
     const failed = [['Images', options.images], ['Charts', options.charts]].filter(([, payload]) => payload && payload.error);
@@ -333,15 +396,17 @@
 
     return {
       filter,
-      lanes,
+      rows,
+      held,
       unchecked,
       days,
       index: all.filter((row) => matches(row, filter)),
       counts: {
-        available: available.length,
-        action: laneCount('action'),
-        flight: laneCount('flight'),
-        held: laneCount('held'),
+        available: rows.length,
+        review: inLane('review'),
+        moving: inLane('moving'),
+        stuck: inLane('stuck'),
+        held: held.length,
         unchecked: unchecked.length,
         current: current.length,
         tracked: all.length,
@@ -382,14 +447,13 @@
   // tag keeps its name, so there the new digest is what changed.
   function rowMarkup(row, index) {
     const build = row.bump === 'build';
-    const parts = build ? [{ text: shortVersion(row.to) || 'latest' }] : diff(row.from, row.to);
-    const aside = build ? row.toDigest : shortVersion(row.from);
-    const spoken = build ? shortVersion(row.to) + ', new build ' + row.toDigest : shortVersion(row.from) + ' to ' + shortVersion(row.to);
-    const link = row.state.links[0];
-    const state = link ? linkMarkup({ href: link.href, title: row.state.why }, row.state.label + (link.primary ? ' ' + link.label : ''))
+    const parts = build || !row.to ? [{ text: shortVersion(row.to) || 'PR #' + row.state.number }] : diff(row.from, row.to);
+    const aside = build ? row.toDigest : row.to ? shortVersion(row.from) : '';
+    const spoken = build ? shortVersion(row.to) + ', new build ' + row.toDigest : !row.to ? parts[0].text : (row.from ? shortVersion(row.from) + ' to ' : '') + shortVersion(row.to);
+    const state = row.state.href ? linkMarkup({ href: row.state.href, title: row.state.why }, row.state.label)
       : '<span title="' + escape(row.state.why) + '">' + escape(row.state.label) + '</span>';
-    return '<li class="up-row" data-lane="' + escape(row.lane) + '" style="--i:' + index + ';' + setting(parts.map((part) => part.text).join(''), aside) + '">' +
-      '<div class="up-head"><h2 title="' + escape(row.source) + '">' + escape(row.name) + '</h2>' + state +
+    return '<li class="up-row" data-lane="' + escape(row.state.lane) + '" style="--i:' + index + ';' + setting(parts.map((part) => part.text).join(''), aside) + '">' +
+      '<div class="up-head"><h2 title="' + escape(row.names ? row.names.join(', ') : row.source) + '">' + escape(row.name) + '</h2><span class="up-state">' + state + '</span>' +
         '<span class="up-links">' + row.refs.map((ref) => linkMarkup(ref)).join('') + '</span></div>' +
       '<p class="up-type"><span class="sr-only">' + escape(spoken) + '</span>' +
         '<span class="up-to" aria-hidden="true">' + parts.map((part) => part.was === undefined ? escape(part.text) : '<b data-was="' + escape(part.was) + '"><i>' + escape(part.text) + '</i></b>').join('') + '</span>' +
@@ -404,9 +468,9 @@
   function posterMarkup(model) {
     if (!model.reportsLoaded) return sayMarkup('0.0.0', 'is-waiting') + '<p class="sr-only">Loading…</p>';
     const errors = [...new Set(model.errors)].map((error) => '<p class="up-error">' + escape(error) + '</p>').join('');
-    const rows = model.lanes.flatMap((lane) => lane.rows);
+    const { rows, counts } = model;
     if (model.down) return sayMarkup('Unavailable', 'is-down') + errors;
-    if (!rows.length) return errors || sayMarkup(model.counts.unchecked ? 'No confirmed updates' : 'All current', 'is-clear');
+    if (!rows.length) return errors || sayMarkup(counts.unchecked ? 'No confirmed updates' : counts.held ? 'Nothing to merge' : 'All current', 'is-clear');
     return errors + '<ol class="up-rows' + (rows.length > 4 ? ' is-many' : '') + '" style="--n:' + rows.length + ';--half:' + Math.ceil(rows.length / 2) + '">' + rows.map(rowMarkup).join('') + '</ol>';
   }
 
@@ -420,18 +484,35 @@
       }).join('') + '</ul></div>').join('') + '</div></section>';
   }
 
+  function reasonsMarkup(id, title, groups) {
+    return '<section class="up-block"><h2 id="' + id + '">' + title + '</h2><dl class="up-reasons">' +
+      [...groups].sort((a, b) => b[1].length - a[1].length).map(([reason, entries]) => '<dt>' + escape(reason) + '</dt><dd>' + entries.join('') + '</dd>').join('') +
+    '</dl></section>';
+  }
+
+  function grouped(rows, reasonFor, entryFor) {
+    const reasons = new Map();
+    for (const row of rows) {
+      const reason = reasonFor(row);
+      reasons.set(reason, [...(reasons.get(reason) || []), entryFor(row)]);
+    }
+    return reasons;
+  }
+
+  // Newer versions that arrive with something else, by what brings them.
+  function heldMarkup(model) {
+    if (!model.held.length) return '';
+    return reasonsMarkup('updatesHeld', 'Held', grouped(model.held,
+      (row) => row.state.kind === 'version-policy' ? row.state.why.replace(/\.$/, '') : row.parent ? 'Comes with the ' + row.parent + ' chart' : 'Comes with its chart or operator',
+      (row) => '<span title="' + escape(row.state.why) + '">' + escape(row.name) + ' <span>' + escape(changeLabel({ currentVersion: shortVersion(row.from), latestVersion: shortVersion(row.to) })) + '</span></span>'));
+  }
+
   // What the registries would not answer for, by the reason they gave.
   function uncheckedMarkup(model) {
     if (!model.unchecked.length) return '';
-    const reasons = new Map();
-    for (const row of model.unchecked) {
-      const reason = row.reason.replace(/^./, (char) => char.toUpperCase()).replace(/(?: from https?:\S+)?\.?$/, '');
-      reasons.set(reason, [...(reasons.get(reason) || []), row]);
-    }
-    return '<section class="up-block"><h2 id="updatesUnchecked">Unchecked</h2><dl class="up-reasons">' +
-      [...reasons].sort((a, b) => b[1].length - a[1].length).map(([reason, rows]) =>
-        '<dt>' + escape(reason) + '</dt><dd>' + rows.map((row) => row.refs[0] ? linkMarkup(row.refs[0], row.name) : '<span>' + escape(row.name) + '</span>').join('') + '</dd>').join('') +
-    '</dl></section>';
+    return reasonsMarkup('updatesUnchecked', 'Unchecked', grouped(model.unchecked,
+      (row) => row.reason.replace(/^./, (char) => char.toUpperCase()).replace(/(?: from https?:\S+)?\.?$/, ''),
+      (row) => row.refs[0] ? linkMarkup(row.refs[0], row.name) : '<span>' + escape(row.name) + '</span>'));
   }
 
   // Everything tracked: a name opens its releases, a version the line in Git.
@@ -453,17 +534,18 @@
     const c = model.counts;
     const jump = (id, count, word) => count ? '<button type="button" data-updates-jump="' + id + '">' + count + ' ' + word + '</button>' : '';
     return '<span>' + c.available + (c.available === 1 ? ' update' : ' updates') + '</span>' +
-      jump('updatesLanded', c.landed, 'landed') + jump('updatesUnchecked', c.unchecked, 'unchecked');
+      jump('updatesHeld', c.held, 'held') + jump('updatesLanded', c.landed, 'landed') + jump('updatesUnchecked', c.unchecked, 'unchecked');
   }
 
-  // Renovate's run while it is running or has failed, and the PRs it left open.
+  // Renovate's PRs as GitHub counts them, none included, and its run while it is
+  // running or has failed.
   function renovateMarkup(renovate) {
     if (!renovate || !renovate.configured) return '';
     const run = renovate.activeRun || renovate.lastRun || null;
     const failed = !renovate.activeRun && run && run.conclusion && run.conclusion !== 'success';
     const repo = githubRepo(renovate.repository);
     const prs = Number(renovate.openPrCount || 0);
-    return (repo && prs ? linkMarkup({ href: 'https://github.com/' + repo + '/pulls?q=is%3Apr+is%3Aopen+label%3Arenovate' }, prs + (prs === 1 ? ' PR' : ' PRs')) : '') +
+    return (repo ? linkMarkup({ href: 'https://github.com/' + repo + '/pulls?q=is%3Apr+is%3Aopen+label%3Arenovate' }, (prs || 'No') + (prs === 1 ? ' open PR' : ' open PRs')) : '') +
       (run && run.url && (renovate.activeRun || failed) ? linkMarkup({ href: run.url }, 'Run #' + (run.runNumber || '') + (failed ? ' ' + run.conclusion : '')) : '');
   }
 
@@ -473,11 +555,11 @@
     if (!renovate.configured) return renovate.error ? 'Renovate unavailable' : 'Renovate off';
     const run = renovate.activeRun || renovate.lastRun || null;
     const age = run ? ago(renovate.activeRun ? run.createdAt || run.updatedAt : run.updatedAt, now) : '';
-    return (renovate.activeRun ? 'Renovating' : 'Run Renovate') + (age ? ' <span>' + escape(age) + '</span>' : '');
+    return (renovate.activeRun ? 'Renovating' : 'Run Renovate') + (age ? ' <span>' + escape(renovate.activeRun || age === 'now' ? age : age + ' ago') + '</span>' : '');
   }
 
   function bodyMarkup(model) {
-    return posterMarkup(model) + landedMarkup(model) + uncheckedMarkup(model);
+    return posterMarkup(model) + heldMarkup(model) + landedMarkup(model) + uncheckedMarkup(model);
   }
 
   // The Overview digest shows a floating-tag rebuild as a build, not "x → x".
@@ -488,7 +570,6 @@
   }
 
   return {
-    LANES,
     ago,
     bump,
     diff,

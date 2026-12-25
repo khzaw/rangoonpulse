@@ -24,6 +24,24 @@ function parseRateLimitedUpdates(markdown) {
   return updates;
 }
 
+// Updates Renovate knows about and is not opening a PR for, by the checkbox it
+// offers to change that.
+const HELD_BY = { recreate: "closed", unschedule: "scheduled", approve: "approval", retry: "error" };
+
+function parseHeldUpdates(markdown) {
+  const updates = [];
+  for (const [, action, branchName, text] of String(markdown || "").matchAll(/<!--\s*(recreate|unschedule|approve|retry)-branch=(\S+)\s*-->([^\n]+)/g)) {
+    const link = text.trim().match(/^\[(.+)\]\(\S*\/pull\/(\d+)\)$/);
+    updates.push({
+      reason: HELD_BY[action],
+      branchName,
+      title: link ? link[1] : text.trim(),
+      number: link ? Number(link[2]) : 0,
+    });
+  }
+  return updates;
+}
+
 function parseDetectedDependencies(markdown) {
   const section = sectionBody(markdown, "Detected Dependencies");
   const dependencies = [];
@@ -58,6 +76,7 @@ function parseDetectedDependencies(markdown) {
 function parseDependencyDashboard(markdown) {
   return {
     rateLimitedUpdates: parseRateLimitedUpdates(markdown),
+    heldUpdates: parseHeldUpdates(markdown),
     detectedDependencies: parseDetectedDependencies(markdown),
   };
 }

@@ -81,8 +81,8 @@ const SHARE_RATE_LIMIT_WINDOW_SECONDS = clampInt(
 const IMAGE_UPDATES_CACHE_FILE = path.join(DATA_DIR, "image-updates-cache.json");
 const IMAGE_UPDATE_CACHE_TTL_HOURS = clampInt(
   process.env.IMAGE_UPDATE_CACHE_TTL_HOURS,
-  168,
-  24,
+  12,
+  1,
   24 * 30,
 );
 const IMAGE_UPDATE_HTTP_TIMEOUT_MS = clampInt(
@@ -136,8 +136,8 @@ const IMAGE_UPDATE_EXCLUDED_WORKLOADS = new Set(
 );
 const HELM_UPDATE_CACHE_TTL_HOURS = clampInt(
   process.env.HELM_UPDATE_CACHE_TTL_HOURS,
-  168,
-  24,
+  12,
+  1,
   24 * 30,
 );
 const HELM_UPDATE_HTTP_TIMEOUT_MS = clampInt(
@@ -1996,6 +1996,7 @@ async function buildRenovateStatusSnapshot() {
     openPrCount: renovatePrs.length,
     openPrs: renovatePrs.map(sanitizeRenovatePr),
     rateLimitedUpdates: dashboardStatus.rateLimitedUpdates,
+    heldUpdates: dashboardStatus.heldUpdates,
     detectedDependencies: dashboardStatus.detectedDependencies,
     dashboardIssueUrl: dashboardIssue ? String(dashboardIssue.html_url || "") : "",
     dashboardIssueNumber: dashboardIssue ? Number(dashboardIssue.number || 0) : 0,
@@ -3394,27 +3395,126 @@ function isImageUpdateCacheFresh(cached) {
   return Date.parse(nextCheckAt) > Date.now();
 }
 
-async function buildImageUpdateSnapshot() {
-  kubePodsCache.clear();
-  kubeNodePlatformCache.clear();
-  registryTagCache.clear();
-  const selectedPods = new Map();
+// A registry answer keeps for hours; what runs in the cluster does not. Every
+// response restates the cached answers against the cluster as it is now, so an
+// update leaves the list when it is live rather than at the next check.
+const RUNNING_TTL_MS = 30 * 1000;
 
+function memoized(ttlMs, read) {
+  let at = 0;
+  let pending = null;
+  return () => {
+    if (!pending || Date.now() - at > ttlMs) {
+      at = Date.now();
+      pending = read();
+      pending.catch(() => { at = 0; });
+    }
+    return pending;
+  };
+}
+
+async function selectWorkloadPods() {
+  const selectedPods = new Map();
   for (const namespace of IMAGE_UPDATE_NAMESPACES) {
+    kubePodsCache.delete(namespace + "|running");
     const pods = await listNamespacePods(namespace);
     for (const pod of pods) {
       const workloadId = inferWorkloadId(pod);
       if (!workloadId) continue;
-      const workloadKey = workloadId.toLowerCase();
-      if (IMAGE_UPDATE_EXCLUDED_WORKLOADS.has(workloadKey)) continue;
+      if (IMAGE_UPDATE_EXCLUDED_WORKLOADS.has(workloadId.toLowerCase())) continue;
       const key = namespace + "/" + workloadId;
-      const existing = selectedPods.get(key);
-      if (isBetterPod(pod, existing)) {
-        selectedPods.set(key, pod);
-      }
+      if (isBetterPod(pod, selectedPods.get(key))) selectedPods.set(key, pod);
     }
   }
+  return selectedPods;
+}
 
+function runningImage(pod, workloadId) {
+  const container = pickPrimaryContainer(pod, workloadId);
+  if (!container || !container.image) return null;
+  const status = findContainerStatus(pod, container.name);
+  return {
+    pod: String((pod.metadata && pod.metadata.name) || ""),
+    image: container.image,
+    digest: extractImageDigest((status && status.imageID) || ""),
+  };
+}
+
+const getRunningImages = memoized(RUNNING_TTL_MS, async () => {
+  const pods = await selectWorkloadPods();
+  return new Map([...pods].map(([key, pod]) => [key, runningImage(pod, key.slice(key.indexOf("/") + 1))]));
+});
+
+const getHelmReleases = memoized(RUNNING_TTL_MS, listAllHelmReleases);
+
+function rowVerdict(row, updateAvailable) {
+  return {
+    ...row,
+    updateAvailable,
+    status: updateAvailable ? "update" : "current",
+    statusText: updateAvailable ? "Update available" : "Up to date",
+  };
+}
+
+// `running` is absent while a pod is being replaced; the row then holds still.
+function restateImageRow(row, running) {
+  const ref = running && parseImageReference(running.image);
+  if (!ref || (running.image === row.image && (!row.digest || row.digest === running.digest))) return row;
+  const moved = { ...row, ...running, imageRepo: ref.registry + "/" + ref.repository, currentVersion: ref.tag || null };
+  if (moved.imageRepo === row.imageRepo && row.latestVersion) {
+    const latest = resolveLatestSemver(ref.tag, [row.latestVersion]) || resolveLatestComparableTag(ref.tag, [row.latestVersion]);
+    if (latest) return rowVerdict({ ...moved, latestVersion: latest.latestTag }, latest.updateAvailable);
+    if (ref.tag === row.latestVersion) {
+      return rowVerdict(moved, Boolean(row.latestDigests) && !row.latestDigests.includes(running.digest));
+    }
+  }
+  return { ...moved, latestVersion: null, updateAvailable: false, status: "unknown", statusText: "Unknown", detail: "Changed since the last registry check." };
+}
+
+function restateHelmRow(row, release) {
+  if (!release) return row;
+  const { currentVersion, specVersion } = helmReleaseVersions(release);
+  const moved = { ...row, currentVersion, specVersion };
+  if (row.status === "unknown") return moved;
+  const newer = (best, version) => {
+    const [a, b] = [helmSemverParse(version), helmSemverParse(best)];
+    return a && b && helmSemverCompare(a, b) > 0 ? version : best;
+  };
+  const latestVersion = [row.latestVersion, specVersion].reduce(newer, currentVersion);
+  return rowVerdict({ ...moved, latestVersion }, latestVersion !== currentVersion);
+}
+
+// When each available version was first seen, so a release Renovate has passed
+// over is not taken for one that came out after its last run.
+function withFirstSeen(items, previous, checkedAt) {
+  const before = new Map(((previous && previous.items) || []).map((item) => [item.namespace + "/" + item.id, item]));
+  return items.map((item) => {
+    if (item.status !== "update") return item;
+    const known = before.get(item.namespace + "/" + item.id);
+    const same = known && known.status === "update" && known.latestVersion === item.latestVersion && known.detail === item.detail;
+    return { ...item, latestSeenAt: (same && (known.latestSeenAt || previous.checkedAt)) || checkedAt };
+  });
+}
+
+async function restated(payload, readRunning, restateRow) {
+  try {
+    const running = await readRunning();
+    return { ...payload, items: payload.items.map((row) => restateRow(row, running)) };
+  } catch (err) {
+    return { ...payload, error: payload.error || "Showing the last check; the cluster did not answer (" + err.message + ")" };
+  }
+}
+
+const restatedImages = (payload) => restated(payload, getRunningImages, (row, running) => restateImageRow(row, running.get(row.namespace + "/" + row.id)));
+
+const restatedCharts = (payload) => restated(payload, async () => new Map((await getHelmReleases()).map((release) =>
+  [release.metadata.namespace + "/" + release.metadata.name, release])), (row, releases) => restateHelmRow(row, releases.get(row.namespace + "/" + row.id)));
+
+async function buildImageUpdateSnapshot() {
+  kubeNodePlatformCache.clear();
+  registryTagCache.clear();
+  registryManifestCache.clear();
+  const selectedPods = await selectWorkloadPods();
   const selectedKeys = Array.from(selectedPods.keys()).slice(
     0,
     IMAGE_UPDATE_MAX_WORKLOADS,
@@ -3430,7 +3530,7 @@ async function buildImageUpdateSnapshot() {
     const namespace = slash >= 0 ? key.slice(0, slash) : "default";
     const workloadId = slash >= 0 ? key.slice(slash + 1) : key;
     const podName = String((pod && pod.metadata && pod.metadata.name) || "");
-    const container = pickPrimaryContainer(pod, workloadId);
+    const running = runningImage(pod, workloadId);
 
     const base = {
       id: workloadId,
@@ -3448,7 +3548,7 @@ async function buildImageUpdateSnapshot() {
       order: orderIndex++,
     };
 
-    if (!container || !container.image) {
+    if (!running) {
       items.push({
         ...base,
         statusText: "No image",
@@ -3457,11 +3557,11 @@ async function buildImageUpdateSnapshot() {
       continue;
     }
 
-    const imageRef = parseImageReference(container.image);
+    const imageRef = parseImageReference(running.image);
     if (!imageRef) {
       items.push({
         ...base,
-        image: container.image,
+        image: running.image,
         statusText: "Invalid image",
         detail: "Could not parse image reference.",
       });
@@ -3470,16 +3570,12 @@ async function buildImageUpdateSnapshot() {
 
     const row = {
       ...base,
-      image: container.image,
+      ...running,
       imageRepo: imageRef.registry + "/" + imageRef.repository,
       currentVersion: imageRef.tag || null,
     };
     items.push(row);
 
-    const containerStatus = findContainerStatus(pod, container.name);
-    const currentDigest = extractImageDigest(
-      (containerStatus && containerStatus.imageID) || "",
-    );
     const semverCurrent = parseSemverTag(imageRef.tag);
     const comparableCurrent =
       !semverCurrent || semverCurrent.prerelease
@@ -3489,7 +3585,7 @@ async function buildImageUpdateSnapshot() {
     lookupTasks.push({
       row,
       imageRef,
-      currentDigest,
+      currentDigest: running.digest,
       podNodeName: String((pod && pod.spec && pod.spec.nodeName) || ""),
       strategy:
         semverCurrent && !semverCurrent.prerelease
@@ -3516,10 +3612,11 @@ async function buildImageUpdateSnapshot() {
   });
   for (const item of items) delete item.order;
 
+  const checkedAt = nowIso();
   return {
-    checkedAt: nowIso(),
+    checkedAt,
     ttlHours: IMAGE_UPDATE_CACHE_TTL_HOURS,
-    items,
+    items: withFirstSeen(items, loadImageUpdateCache(), checkedAt),
   };
 }
 
@@ -3545,6 +3642,8 @@ async function getImageUpdates(forceRefresh) {
     })().finally(() => {
       imageUpdateRefreshPromise = null;
     });
+    // Nobody awaits a background refresh, and an unhandled rejection exits.
+    imageUpdateRefreshPromise.catch((err) => console.warn("image report refresh failed: " + err.message));
   }
 
   if (!forceRefresh && cached) {
@@ -3645,6 +3744,7 @@ async function resolveImageUpdateFields(task) {
   const updateAvailable = !digestMatchesRemote(task.currentDigest, remoteManifest);
   return {
     latestVersion: task.imageRef.tag,
+    latestDigests: [remoteManifest.indexDigest, remoteManifest.platformDigest].filter(Boolean),
     updateAvailable,
     status: updateAvailable ? "update" : "current",
     statusText: updateAvailable ? "Update available" : "Up to date",
@@ -3865,6 +3965,16 @@ function findLatestFromTags(tags, currentVersion) {
   return best;
 }
 
+// The version that is live is the newest one Helm finished deploying. An attempt
+// in progress, or one that failed, is not it.
+function helmReleaseVersions(release) {
+  const status = release.status || {};
+  const specVersion = String(((((release.spec || {}).chart || {}).spec) || {}).version || "").trim();
+  const deployed = (Array.isArray(status.history) ? status.history : []).find((entry) => entry && entry.status === "deployed");
+  const live = (deployed && deployed.chartVersion) || status.lastAppliedRevision || status.lastAttemptedRevision || specVersion;
+  return { specVersion, currentVersion: String(live).replace(/^[^/]*\//, "").split(/[@+]/)[0] };
+}
+
 async function resolveHelmUpdateFields(task) {
   if (!task.repoUrl) {
     return { status: "unknown", statusText: "No repo", detail: "HelmRepository source not found." };
@@ -3928,8 +4038,7 @@ async function buildHelmUpdateSnapshot() {
     const chart = spec.chart || {};
     const chartSpec = chart.spec || {};
     const sourceRef = chartSpec.sourceRef || {};
-    const status = hr.status || {};
-    const currentVersion = String(chartSpec.version || "").trim();
+    const { currentVersion, specVersion } = helmReleaseVersions(hr);
     const chartName = String(chartSpec.chart || "").trim();
     const repoName = String(sourceRef.name || "").trim();
     const repoNamespace = String(sourceRef.namespace || meta.namespace || "flux-system").trim();
@@ -3938,11 +4047,6 @@ async function buildHelmUpdateSnapshot() {
     const repoUrl = repo && repo.spec ? String(repo.spec.url || "").trim() : "";
     const isOci = repoUrl.startsWith("oci://");
 
-    const lastApplied = status.lastAppliedRevision || status.lastAttemptedRevision || "";
-    const installedVersion = lastApplied
-      ? String(lastApplied).replace(/^[^/]*\//, "").split("@")[0]
-      : currentVersion;
-
     const row = {
       id: String(meta.name || ""),
       namespace: String(meta.namespace || "default"),
@@ -3950,8 +4054,8 @@ async function buildHelmUpdateSnapshot() {
       chart: chartName,
       repo: repoName,
       repoUrl: repoUrl,
-      currentVersion: installedVersion || currentVersion,
-      specVersion: currentVersion,
+      currentVersion,
+      specVersion,
       latestVersion: null,
       updateAvailable: false,
       status: "unknown",
@@ -3960,7 +4064,7 @@ async function buildHelmUpdateSnapshot() {
     };
     items.push(row);
 
-    return { row, chartName, repoUrl, isOci, currentVersion: installedVersion || currentVersion };
+    return { row, chartName, repoUrl, isOci, currentVersion };
   });
 
   await mapWithConcurrency(lookupTasks, HELM_UPDATE_CONCURRENCY, async function(task) {
@@ -3978,10 +4082,11 @@ async function buildHelmUpdateSnapshot() {
     return (a.name || "").localeCompare(b.name || "");
   });
 
+  const checkedAt = nowIso();
   return {
-    checkedAt: nowIso(),
+    checkedAt,
     ttlHours: HELM_UPDATE_CACHE_TTL_HOURS,
-    items,
+    items: withFirstSeen(items, loadHelmUpdateCache(), checkedAt),
   };
 }
 
@@ -4025,6 +4130,8 @@ async function getHelmUpdates(forceRefresh) {
     })().finally(() => {
       helmUpdateRefreshPromise = null;
     });
+    // Nobody awaits a background refresh, and an unhandled rejection exits.
+    helmUpdateRefreshPromise.catch((err) => console.warn("chart report refresh failed: " + err.message));
   }
 
   if (!forceRefresh && cached) {
@@ -4458,6 +4565,13 @@ function startBackgroundTimers() {
     },
     Math.max(SHARE_RATE_LIMIT_WINDOW_SECONDS, 15) * 1000,
   ).unref();
+  // Reading an expired report starts its refresh, so nobody has to open the
+  // page for the next visit to find a recent one.
+  const refreshReports = () => {
+    for (const read of [getImageUpdates, getHelmUpdates]) read(false).catch(() => {});
+  };
+  setTimeout(refreshReports, 60 * 1000).unref();
+  setInterval(refreshReports, 15 * 60 * 1000).unref();
 }
 
 function activeExposureCount() {
@@ -4862,7 +4976,7 @@ async function handleApi(req, res, parsedUrl) {
       parsedUrl.searchParams.get("force") === "1" ||
       parsedUrl.searchParams.get("refresh") === "1";
     try {
-      const payload = await getImageUpdates(force);
+      const payload = await restatedImages(await getImageUpdates(force));
       return sendJson(res, 200, payload);
     } catch (err) {
       return sendJson(res, 500, { error: err.message });
@@ -4874,7 +4988,7 @@ async function handleApi(req, res, parsedUrl) {
       parsedUrl.searchParams.get("force") === "1" ||
       parsedUrl.searchParams.get("refresh") === "1";
     try {
-      const payload = await getHelmUpdates(force);
+      const payload = await restatedCharts(await getHelmUpdates(force));
       return sendJson(res, 200, payload);
     } catch (err) {
       return sendJson(res, 500, { error: err.message });
@@ -5478,9 +5592,13 @@ module.exports = {
   digestMatchesRemote,
   findLatestFromTags,
   findLatestHelmVersion,
+  helmReleaseVersions,
   parseComparableTag,
   parseHelmRepoIndex,
   pickPrimaryContainer,
   renderPlainSecretYaml,
   resolveLatestComparableTag,
+  restateHelmRow,
+  restateImageRow,
+  withFirstSeen,
 };

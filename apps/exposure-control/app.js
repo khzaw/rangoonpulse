@@ -586,18 +586,23 @@
         }
       }
 
-      // Keep action items ahead of held versions, as on Updates.
-      function renderOverviewDigest(services) {
-        if (!overviewDigestEl) return;
-        const activeServices = services.filter((svc) => svc.enabled && !isAgent(svc));
-        const model = window.UpdatesView.buildModel({
+      // Updates, its nav count and the Overview digest all count the same thing.
+      function updatesModel(options) {
+        return window.UpdatesView.buildModel({
           images: dashboardState.updates,
           charts: dashboardState.helmUpdates,
           renovate: dashboardState.renovate,
+          activity: dashboardState.activity,
+          ...options,
         });
-        const pending = model.lanes.flatMap((lane) => lane.rows).map((row) => {
+      }
+
+      function renderOverviewDigest(services) {
+        if (!overviewDigestEl) return;
+        const activeServices = services.filter((svc) => svc.enabled && !isAgent(svc));
+        const pending = updatesModel().rows.map((row) => {
           const change = window.UpdatesView.changeLabel({ currentVersion: row.from, latestVersion: row.to });
-          return { name: row.name, title: change, detail: change.split(/ → | · /).pop() };
+          return { name: row.name, title: row.to ? change + ' · ' + row.state.label : row.state.label, detail: row.to ? change.split(/ → | · /).pop() : 'PR #' + row.state.number };
         });
         const reportsAvailable = Boolean(dashboardState.updates && dashboardState.helmUpdates && !dashboardState.updates.error && !dashboardState.helmUpdates.error);
         const preview = tuningView.preview;
@@ -647,12 +652,13 @@
 
       // Counts ride beside their own names, and trouble beside Overview's, so
       // both are visible from every page.
-      function renderNavBadges({ shares, updates, tone }) {
-        for (const [page, count] of [['exposure', shares], ['updates', updates]]) {
-          const badge = document.querySelector('[data-nav-count="' + page + '"]');
-          badge.hidden = !count;
-          fx.swapText(badge, count ? String(count) : '', 'is-popping');
-        }
+      function setNavCount(page, count) {
+        const badge = document.querySelector('[data-nav-count="' + page + '"]');
+        badge.hidden = !count;
+        fx.swapText(badge, count ? String(count) : '', 'is-popping');
+      }
+
+      function setNavHealth(tone) {
         const flag = document.querySelector('[data-nav-health]');
         flag.hidden = tone !== 'warning' && tone !== 'danger';
         flag.dataset.tone = tone;
@@ -918,15 +924,10 @@
 
       function renderOverview() {
         const services = dashboardState.services || [];
-        const updates = dashboardState.updates || null;
-        const helmUpdates = dashboardState.helmUpdates || null;
         const travel = dashboardState.travel || null;
         const tuning = dashboardState.tuning || null;
         const vpn = dashboardState.vpn || null;
         const activeExposures = services.filter((svc) => svc.enabled && !isAgent(svc)).length;
-        const updateItems = updates && Array.isArray(updates.items) ? updates.items : [];
-        const helmUpdateItems = helmUpdates && Array.isArray(helmUpdates.items) ? helmUpdates.items : [];
-        const updateCount = updateItems.concat(helmUpdateItems).filter((item) => item && item.status === 'update').length;
         const fetchState = tuning && tuning.fetch ? tuning.fetch.state : 'degraded';
         const fetchDetail = tuning && tuning.fetch ? tuning.fetch.detail : 'resource-advisor unavailable';
         const desiredMode = vpn && vpn.desiredMode ? vpn.desiredMode : 'unknown';
@@ -966,7 +967,8 @@
         setHeadline(offline ? 'Offline' : waiting ? 'Checking' : attention ? attention + ' to check' : 'All clear', tone);
         renderOverviewDigest(services);
         enter(overviewDigestEl);
-        renderNavBadges({ shares: activeExposures, updates: updateCount, tone });
+        setNavCount('exposure', activeExposures);
+        setNavHealth(tone);
         exposureMetaEl.textContent = activeExposures ? activeExposures + ' public' : 'All private';
         emergencyBtn.hidden = !activeExposures;
       }
@@ -2208,7 +2210,8 @@
         const oldest = reports.map(([, payload]) => payload.checkedAt).sort()[0];
         const title = reports.map(([label, payload]) => label + ' ' + fmtDateTime(payload.checkedAt) +
           (payload.stale ? ' (stale)' : '') + (payload.nextCheckAt ? ', next ' + fmtDateTime(payload.nextCheckAt) : '')).join('\n');
-        return { text: window.UpdatesView.ago(oldest), title };
+        const age = window.UpdatesView.ago(oldest);
+        return { text: age === 'now' ? age : age + ' ago', title };
       }
 
       function renderUpdatesPage() {
@@ -2216,16 +2219,9 @@
         if (!V || !updatesBodyEl) return;
         const now = Date.now();
         const renovate = dashboardState.renovate;
-        const model = V.buildModel({
-          images: dashboardState.updates,
-          charts: dashboardState.helmUpdates,
-          renovate,
-          activity: dashboardState.activity,
-          kind: updatesUi.kind,
-          query: updatesUi.query,
-          now,
-        });
+        const model = updatesModel({ kind: updatesUi.kind, query: updatesUi.query, now });
         const first = model.reportsLoaded && !updatesUi.loaded;
+        setNavCount('updates', model.counts.available);
         paintUpdates(updatesCountsEl, 'counts', V.countsMarkup(model));
         paintUpdates(renovateStripEl, 'renovate', V.renovateMarkup(renovate));
         paintUpdates(renovateRunBtn, 'run', V.renovateLabel(renovate, now));
@@ -3328,7 +3324,7 @@
         if (activePage === 'overview') loadVitals();
         if (activePage === 'activity') loadActivity();
         // Renovate runs and Flux rollouts move on their own; keep the page honest.
-        if (activePage === 'updates') { loadActivity(); loadRenovateStatus(); renderUpdatesPage(); }
+        if (activePage === 'updates') { loadActivity(); loadRenovateStatus(); loadUpdates(); loadHelmUpdates(); }
       }
       setInterval(refreshVisibleTelemetry, 60000);
       document.documentElement.classList.toggle('is-backgrounded', document.hidden);

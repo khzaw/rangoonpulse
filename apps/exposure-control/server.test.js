@@ -855,6 +855,51 @@ test("Helm tag and index version resolvers never report a downgrade when listing
   );
 });
 
+test("a cached image report follows what is running now", () => {
+  const { restateImageRow } = loadServerHelpers();
+  const digest = (char) => "sha256:" + char.repeat(64);
+  const row = { id: "grafana", namespace: "monitoring", image: "docker.io/grafana/grafana:13.4.0-distroless", imageRepo: "docker.io/grafana/grafana", currentVersion: "13.4.0-distroless", latestVersion: "13.4.1-distroless", updateAvailable: true, status: "update" };
+  const run = (image, imageDigest = digest("a")) => ({ pod: "p", image, digest: imageDigest });
+  const read = (next) => [next.status, next.currentVersion, next.latestVersion];
+
+  assert.deepEqual(read(restateImageRow(row, run("docker.io/grafana/grafana:13.4.1-distroless"))), ["current", "13.4.1-distroless", "13.4.1-distroless"]);
+  assert.deepEqual(read(restateImageRow(row, run("docker.io/grafana/grafana:13.5.0-distroless"))), ["current", "13.5.0-distroless", "13.5.0-distroless"], "past what the last check knew");
+  assert.equal(restateImageRow(row, run(row.image)), row);
+  assert.equal(restateImageRow(row, undefined), row, "a pod being replaced does not change the answer");
+  assert.equal(restateImageRow(row, run("quay.io/other/thing:1.0.0")).status, "unknown", "another image was never looked up");
+
+  const semver = { ...row, image: "ghcr.io/coaxk/subarr:2.7.33", imageRepo: "ghcr.io/coaxk/subarr", currentVersion: "2.7.33", latestVersion: "2.7.35" };
+  assert.deepEqual(read(restateImageRow(semver, run("ghcr.io/coaxk/subarr:2.7.34"))), ["update", "2.7.34", "2.7.35"]);
+
+  const floating = { ...row, image: "acme/app:latest", imageRepo: "docker.io/acme/app", currentVersion: "latest", latestVersion: "latest", digest: digest("a"), latestDigests: [digest("b")] };
+  assert.equal(restateImageRow(floating, run("acme/app:latest", digest("b"))).status, "current");
+  assert.equal(restateImageRow(floating, run("acme/app:latest", digest("c"))).status, "update");
+});
+
+test("a cached chart report follows what Helm has deployed", () => {
+  const { helmReleaseVersions, restateHelmRow } = loadServerHelpers();
+  const release = (specVersion, history) => ({ spec: { chart: { spec: { version: specVersion } } }, status: { lastAttemptedRevision: specVersion, history } });
+  const upgrading = release("96.9.5", [{ chartVersion: "96.9.5", status: "pending-upgrade" }, { chartVersion: "96.9.3+0a1b2c", status: "deployed" }]);
+  assert.deepEqual(helmReleaseVersions(upgrading), { specVersion: "96.9.5", currentVersion: "96.9.3" }, "an attempt is not a deployment");
+
+  const row = { currentVersion: "96.9.3", specVersion: "96.9.3", latestVersion: "96.9.4", status: "update", updateAvailable: true };
+  const read = (next) => [next.status, next.currentVersion, next.latestVersion];
+  assert.deepEqual(read(restateHelmRow(row, upgrading)), ["update", "96.9.3", "96.9.5"]);
+  assert.deepEqual(read(restateHelmRow(row, release("96.9.5", [{ chartVersion: "96.9.5", status: "deployed" }]))), ["current", "96.9.5", "96.9.5"]);
+  assert.deepEqual(read(restateHelmRow({ ...row, status: "current", latestVersion: "96.9.3" }, release("97.0.0", [{ chartVersion: "96.9.3", status: "deployed" }]))), ["update", "96.9.3", "97.0.0"]);
+  assert.equal(restateHelmRow({ ...row, status: "unknown", latestVersion: null }, upgrading).status, "unknown");
+});
+
+test("an available version keeps the time it was first seen", () => {
+  const { withFirstSeen } = loadServerHelpers();
+  const item = { id: "tunarr", namespace: "default", status: "update", latestVersion: "2026.12.1", detail: "New version 2026.12.1 available." };
+  const seen = (previous) => withFirstSeen([item], previous, "2026-12-25T00:00:00Z")[0].latestSeenAt;
+  assert.equal(seen(null), "2026-12-25T00:00:00Z");
+  assert.equal(seen({ checkedAt: "2026-12-23T00:00:00Z", items: [item] }), "2026-12-23T00:00:00Z", "a report from before this was recorded");
+  assert.equal(seen({ checkedAt: "2026-12-24T00:00:00Z", items: [{ ...item, latestSeenAt: "2026-12-18T00:00:00Z" }] }), "2026-12-18T00:00:00Z");
+  assert.equal(seen({ checkedAt: "2026-12-24T00:00:00Z", items: [{ ...item, latestVersion: "2026.12.0", latestSeenAt: "2026-12-15T00:00:00Z" }] }), "2026-12-25T00:00:00Z");
+});
+
 test("digest matching accepts both multi-arch index digests and platform manifest digests", () => {
   const { digestMatchesRemote } = loadServerHelpers();
   const indexDigest = "sha256:" + "a".repeat(64);

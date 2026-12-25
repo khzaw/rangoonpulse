@@ -14,6 +14,14 @@ test("dependency dashboard parser separates rate-limited updates from detected d
 
  - [ ] <!-- rebase-branch=renovate/old -->Old PR
 
+## Awaiting Schedule
+
+ - [ ] <!-- unschedule-branch=renovate/fluxcd-flux2-2.x -->Update dependency fluxcd/flux2 to v2.10.3
+
+## PR Closed (Blocked)
+
+ - [ ] <!-- recreate-branch=renovate/kube-prometheus-stack-95.x -->[Update Helm release kube-prometheus-stack to v95](../pull/1086)
+
 ## Detected Dependencies
 
  - \`ghcr.io/immich-app/immich-machine-learning v3.0.3\` → [Updates: \`v3.1.0\`]
@@ -32,6 +40,10 @@ test("dependency dashboard parser separates rate-limited updates from detected d
         branchName: "renovate/timescale-timescaledb-2.x",
         title: "Update timescale/timescaledb Docker tag to v2.29.0",
       },
+    ],
+    heldUpdates: [
+      { reason: "scheduled", branchName: "renovate/fluxcd-flux2-2.x", title: "Update dependency fluxcd/flux2 to v2.10.3", number: 0 },
+      { reason: "closed", branchName: "renovate/kube-prometheus-stack-95.x", title: "Update Helm release kube-prometheus-stack to v95", number: 1086 },
     ],
     detectedDependencies: [
       {

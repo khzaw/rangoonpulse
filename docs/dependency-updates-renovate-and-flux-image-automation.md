@@ -3,7 +3,7 @@ title: Dependency Updates
 summary: Current Renovate, Flux image automation, ownership boundaries, cadence, and verification.
 status: active
 owner: homelab
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-25
 ---
 
 # Dependency Updates
@@ -23,17 +23,25 @@ For urgent updates or to pick up queued dependencies after PR slots open, select
 
 The `flux` manager tracks both Helm charts and inline `HelmRelease` values; `helm-values` is scoped to standalone `*values.yaml` files (such as `apps/actualbudget/values.yaml`) so `HelmRelease` files are not scanned twice. The two AdGuard releases use file-specific branches matching `flux` and `helm-values` because they are separate rollout units. Self-built image tags, including the static sites, `interview-prep`, `retirement`, and the docs site, are disabled by an image-only `packageRules` entry because Flux image automation owns their promotion. Do not use `ignorePaths` for these apps: it also hides their `app-template` chart and any public sidecars from Renovate.
 
-Do not infer Renovate failure from the control panel update count. The control panel compares live workload images with registry tags; Renovate compares Git declarations under manager, versioning, ignore, and PR-limit policy.
-
 ### Control Panel Updates
 
-[Control Panel Updates](https://controlpanel.khzaw.dev/#updates) merges the image report, the chart report, Renovate status, and the Activity feed. [`update-policy.js`](../apps/exposure-control/update-policy.js) classifies each available update and [`updates-view.js`](../apps/exposure-control/updates-view.js) orders them by what moves them on, with the state beside the name:
+[Control Panel Updates](https://controlpanel.khzaw.dev/#updates) merges the image report, the chart report, Renovate status, and the Activity feed. [`update-policy.js`](../apps/exposure-control/update-policy.js) decides who moves each available update and [`updates-view.js`](../apps/exposure-control/updates-view.js) lays them out, with the state beside the name:
 
-1. **Needs action**: `No PR` or `New` (run Renovate), `Review PR` (review and merge), or `Manual` when Renovate is not connected.
-2. **In flight**: `Queued` behind the PR limit, `Rolling out` when Git already pins it, or `Renovating` while a run is in progress.
-3. **Held**: `Via chart` when a parent chart or operator ships it, or `Pinned` by Renovate policy.
+1. **`Review PR #n`**: every open Renovate PR has a line, including one for something that is not a workload, such as a GitHub Action. One PR is one line however many workloads it moves.
+2. **Moving**: `Merged, rolling out` (after an hour, `Merged … ago, still not live`), `PR queued` behind the PR limit, `PR scheduled`, `Renovate is running`, or `PR comes with the next run` for a release first seen after the last run.
+3. **No PR**, with the reason:
+   - `Git only says <tag>`: the tag names no version, so Renovate has nothing to compare. Pin a full version.
+   - `Renovate skips it`: Renovate has run since the release and proposed nothing. Look for the `renovate.json` rule or default that filters it; `npx renovate --platform=local --dry-run=lookup` with `LOG_LEVEL=debug` names the filter.
+   - `Renovate can't see it`: the package is missing from the Dependency Dashboard's detected dependencies.
+   - `PR closed, not merged`: recreate it from the Dependency Dashboard.
 
-Only the part of a version that changed is highlighted, and a held update has no highlight. A floating tag whose digest moved (`latest`, `pg16`) is a new build: the tag stays plain and its new digest is highlighted.
+The update count is the number of lines, and it is the same count in the navigation and on Overview. **Held** sits below, outside that count: images a parent chart or operator sets, and tags Renovate keeps on a release line. They need no action.
+
+The registry and chart reports are cached for 12 hours and refreshed in the background. Each response is corrected against the running pods and deployed Helm revisions, so an update leaves the page once it is live. Open PRs come from GitHub with a one-minute cache.
+
+A PR is matched to a workload by the package its title names. A shared word, such as `immich`, counts only when the version agrees too. Keep Renovate's default PR titles, or update `parseTitle` with them.
+
+Only the part of a version that changed is highlighted. A floating tag whose digest moved (`latest`, `pg16`) is a new build: the tag stays plain and its new digest is highlighted.
 
 Landed lists by day what Renovate and Flux image automation changed in the Activity window, each name once a day at the version it ended on, with a name that is still rolling out marked. A merged Renovate PR is recognised by its commit message, because the commit carries the name of whoever merged it. Unchecked groups rows whose registry or chart lookup failed by reason; they carry no update verdict. Tracked is the index of every image and chart at its current version.
 

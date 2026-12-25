@@ -106,7 +106,7 @@ spec:
               GITHUB_REPOSITORY: khzaw/rangoonpulse
               RENOVATE_WORKFLOW_FILE: renovate.yaml
               RENOVATE_WORKFLOW_REF: master
-              RENOVATE_STATUS_CACHE_TTL_SECONDS: "300"
+              RENOVATE_STATUS_CACHE_TTL_SECONDS: "60"
               SECRET_EDITOR_BRANCH: master
               SECRET_EDITOR_NAMESPACES: default,cert-manager,democratic-csi,flux-system,monitoring,public-edge,tailscale
               SECRET_EDITOR_SOPS_RECIPIENT: age1hz8ustuz5mtmuc744xg7rllqew9z6yc99607fhuva3n79s7769sqj4jlkz
@@ -122,10 +122,10 @@ spec:
               CF_ACCESS_TEAM_DOMAIN: lucky-art-ea09.cloudflareaccess.com
               SHARE_RATE_LIMIT_REQUESTS: "120"
               SHARE_RATE_LIMIT_WINDOW_SECONDS: "60"
-              IMAGE_UPDATE_CACHE_TTL_HOURS: "168"
+              IMAGE_UPDATE_CACHE_TTL_HOURS: "12"
               IMAGE_UPDATE_HTTP_TIMEOUT_MS: "6000"
               IMAGE_UPDATE_EXCLUDED_WORKLOADS: blog,mmcal,rangoon-mapper,ericaknight,lofi,neoburglish,interview-prep,retirement
-              HELM_UPDATE_CACHE_TTL_HOURS: "168"
+              HELM_UPDATE_CACHE_TTL_HOURS: "12"
               HELM_UPDATE_HTTP_TIMEOUT_MS: "8000"
               TRAVEL_CACHE_TTL_SECONDS: "30"
               TRAVEL_HTTP_TIMEOUT_MS: "4000"
