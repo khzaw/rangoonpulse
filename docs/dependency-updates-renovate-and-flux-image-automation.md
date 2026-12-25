@@ -37,7 +37,7 @@ The `flux` manager tracks both Helm charts and inline `HelmRelease` values; `hel
 
 The update count is the number of lines, and it is the same count in the navigation and on Overview. **Held** sits below, outside that count: images a parent chart or operator sets, and tags Renovate keeps on a release line. They need no action.
 
-The registry and chart reports are cached for 12 hours and refreshed in the background. Each response is corrected against the running pods and deployed Helm revisions, so an update leaves the page once it is live. Open PRs come from GitHub with a one-minute cache.
+The registry and chart reports are cached for 12 hours and refreshed in the background. Each response is corrected against the running pods and deployed Helm revisions, so an update leaves the page once it is live. Open PRs come from GitHub with a one-minute cache. When GitHub does not answer, the last PR list stands and the bar gives its age (`3 open PRs 12m ago`); with no list to fall back on, a row says `GitHub didn't answer` rather than claiming there is no PR.
 
 A PR is matched to a workload by the package its title names. A shared word, such as `immich`, counts only when the version agrees too. Keep Renovate's default PR titles, or update `parseTitle` with them.
 

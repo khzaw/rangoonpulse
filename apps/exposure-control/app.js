@@ -527,14 +527,21 @@
         renderUpdatesPage();
       }
 
+      // A failed read keeps the last PR list, which the page then dates.
+      function renovateUnread(message) {
+        const last = dashboardState.renovate;
+        renderRenovateStatus({ ...(last && last.configured ? last : { configured: false }), error: message });
+      }
+
       async function loadRenovateStatus(options) {
         const force = Boolean(options && options.force);
         try {
           const path = force ? '/api/renovate?force=1' : '/api/renovate';
           renderRenovateStatus(await request(path, 'GET'));
-          if (force && dashboardState.renovate && dashboardState.renovate.activeRun) setRenovateMsg('Renovate running.');
+          if (force && dashboardState.renovate.error) setRenovateMsg(dashboardState.renovate.error, true);
+          else if (force && dashboardState.renovate.activeRun) setRenovateMsg('Renovate running.');
         } catch (err) {
-          renderRenovateStatus({ configured: false, error: err.message });
+          renovateUnread(err.message);
           if (force) setRenovateMsg(err.message, true);
         }
       }
@@ -2223,7 +2230,7 @@
         const first = model.reportsLoaded && !updatesUi.loaded;
         setNavCount('updates', model.counts.available);
         paintUpdates(updatesCountsEl, 'counts', V.countsMarkup(model));
-        paintUpdates(renovateStripEl, 'renovate', V.renovateMarkup(renovate));
+        paintUpdates(renovateStripEl, 'renovate', V.renovateMarkup(renovate, now));
         paintUpdates(renovateRunBtn, 'run', V.renovateLabel(renovate, now));
         paintUpdates(updatesBodyEl, 'body', V.bodyMarkup(model));
         paintUpdates(updatesIndexEl, 'index', V.indexMarkup(model));
@@ -3059,7 +3066,7 @@
             renderRenovateStatus(renovateData.value);
             if (!silent) setRenovateMsg('');
           } else {
-            renderRenovateStatus({ configured: false, error: renovateData.reason.message });
+            renovateUnread(renovateData.reason.message);
             if (!silent) setRenovateMsg(renovateData.reason.message, true);
           }
           if (travelData && travelData.status === 'fulfilled') {

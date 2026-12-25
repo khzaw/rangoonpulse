@@ -1950,7 +1950,7 @@ async function buildRenovateStatusSnapshot() {
   if (!githubConfigured()) {
     return {
       configured: false,
-      error: "GitHub workflow integration is not configured.",
+      reason: "GitHub workflow integration is not configured.",
     };
   }
 
@@ -2020,7 +2020,12 @@ async function getRenovateStatus(forceRefresh) {
       renovateStatusCache.snapshot = snapshot;
       renovateStatusCache.ts = Date.now();
       return snapshot;
-    })().finally(() => {
+    })().catch((err) => {
+      // GitHub failing to answer says nothing about the PRs it listed before,
+      // so that list stands, with its own checkedAt, until a read succeeds.
+      if (!renovateStatusCache.snapshot) throw err;
+      return { ...renovateStatusCache.snapshot, error: err.message };
+    }).finally(() => {
       renovateStatusCache.promise = null;
     });
   }
@@ -2039,7 +2044,6 @@ async function runRenovateWorkflow() {
       body: { ref: RENOVATE_WORKFLOW_REF },
     },
   );
-  renovateStatusCache.snapshot = null;
   renovateStatusCache.ts = 0;
   return {
     queued: true,
@@ -5592,6 +5596,7 @@ module.exports = {
   digestMatchesRemote,
   findLatestFromTags,
   findLatestHelmVersion,
+  getRenovateStatus,
   helmReleaseVersions,
   parseComparableTag,
   parseHelmRepoIndex,

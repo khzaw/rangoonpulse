@@ -111,6 +111,17 @@ test("a running Renovate workflow takes over only updates it could pick up", () 
   assert.equal(row(model({ renovate: { configured: false } }), "plain").state.label, "No PR: Renovate is off");
 });
 
+test("GitHub not answering never reads as having no PR", () => {
+  const down = model({ renovate: { configured: false, error: "request timeout" } });
+  for (const name of ["plain", "paperless", "postgres"]) assert.equal(row(down, name).state.label, "GitHub didn’t answer");
+  const commits = model({ activity: { events: [], sources: { git: "unavailable" } }, renovate: { ...renovate, lastRun: { ...renovate.lastRun, updatedAt: "2026-11-27T03:00:00Z" } } });
+  assert.equal(row(commits, "plain").state.label, "GitHub didn’t answer", "it may have merged");
+  assert.equal(row(commits, "paperless").state.label, "Review PR #12");
+  const old = { ...renovate, error: "request timeout", checkedAt: "2026-11-27T05:48:00Z" };
+  assert.equal(row(model({ renovate: old }), "paperless").state.label, "Review PR #12", "the last list stands");
+  assert.match(View.renovateMarkup(old, NOW), />1 open PR 12m ago</);
+});
+
 test("every open Renovate PR has a line, whatever the registries say", () => {
   const openPrs = [
     ...renovate.openPrs,

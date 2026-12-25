@@ -924,3 +924,45 @@ test("metrics impose a total timeout even while an upstream trickles bytes", asy
   assert.match(response.json().metrics.tariff.detail, /timeout/);
   assert.ok(Date.now() - started < 1500);
 });
+
+test("a failed GitHub read keeps the last list of PRs, and says it failed", async (t) => {
+  const https = require("node:https");
+  const { EventEmitter } = require("node:events");
+  const env = { GITHUB_TOKEN: "test", GITHUB_REPOSITORY: "owner/repo" };
+  const previous = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, env);
+  const cached = require.cache[require.resolve("./server.js")];
+  delete require.cache[require.resolve("./server.js")];
+  const { getRenovateStatus } = loadServerHelpers();
+  t.after(() => {
+    if (cached) require.cache[require.resolve("./server.js")] = cached;
+    else delete require.cache[require.resolve("./server.js")];
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  let answering = false;
+  t.mock.method(https, "request", (options, onResponse) => {
+    const request = Object.assign(new EventEmitter(), { setTimeout() {}, write() {}, destroy() {} });
+    request.end = () => setImmediate(() => {
+      if (!answering && options.path.includes("/pulls")) return request.emit("error", new Error("request timeout"));
+      const response = Object.assign(new EventEmitter(), { statusCode: 200, headers: {} });
+      onResponse(response);
+      const body = options.path.includes("/runs") ? { workflow_runs: [] }
+        : options.path.includes("/pulls") ? [{ number: 12, title: "Update a to v2", head: { ref: "renovate/a" } }] : [];
+      response.emit("data", Buffer.from(JSON.stringify(body)));
+      response.emit("end");
+    });
+    return request;
+  });
+  await assert.rejects(getRenovateStatus(true), /request timeout/, "with no list yet there is nothing to show");
+  answering = true;
+  const good = await getRenovateStatus(true);
+  assert.deepEqual([good.openPrCount, good.error], [1, undefined]);
+  answering = false;
+  const kept = await getRenovateStatus(true);
+  assert.deepEqual([kept.configured, kept.openPrCount, kept.checkedAt, kept.error], [true, 1, good.checkedAt, "request timeout"]);
+  answering = true;
+  assert.equal((await getRenovateStatus(true)).error, undefined, "the next good read clears it");
+});

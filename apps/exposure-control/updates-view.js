@@ -158,7 +158,7 @@
   // Where an update stands, in words that say who moves it next. The longer
   // reason rides along as a tooltip.
   function stateFor(workflow, item, context) {
-    const { renovate, now } = context;
+    const { renovate, commitsUnread, now } = context;
     const run = renovate.activeRun || null;
     const why = workflow.detail || '';
     const state = (lane, label, href) => ({ kind: workflow.kind, lane, label, why, href: href || '' });
@@ -185,11 +185,14 @@
       default:
         break;
     }
-    if (!renovate.configured) return { ...state('stuck', 'No PR: Renovate is off'), why: 'Renovate is not connected. Change the version in Git.' };
+    // Not knowing whether there is a PR is not the same as having none.
+    const unread = { ...state('stuck', 'GitHub didn’t answer'), why: 'Its PRs and commits could not be read, so this update may already have a PR.' };
+    if (!renovate.configured) return renovate.error ? unread : { ...state('stuck', 'No PR: Renovate is off'), why: 'Renovate is not connected. Change the version in Git.' };
     if (workflow.kind === 'floating') return state('stuck', 'No PR: Git only says ' + item.currentVersion);
     if (workflow.kind === 'untracked') return state('stuck', 'No PR: Renovate can’t see it');
     if (workflow.kind === 'skipped') return state('stuck', 'No PR: Renovate skips it');
     if (run) return { ...state('moving', 'Renovate is running', run.url), why: 'A Renovate run is in progress and may open its PR.' };
+    if (commitsUnread) return unread;
     if (workflow.kind === 'new') return state('moving', 'PR comes with the next run');
     return state('stuck', 'No PR');
   }
@@ -348,7 +351,8 @@
       kind: options.kind || 'all',
       query: String(options.query || '').trim().toLowerCase(),
     };
-    const context = { policy, renovate, now };
+    const commitsUnread = Boolean(options.activity && options.activity.sources && options.activity.sources.git === 'unavailable');
+    const context = { policy, renovate, commitsUnread, now };
     const landed = landedFrom(options.activity, policy);
     const merged = landed.filter((row) => row.by === 'renovate')
       .map((row) => ({ title: row.title, at: row.at, url: row.links[0] ? row.links[0].href : '' }));
@@ -541,14 +545,15 @@
   }
 
   // Renovate's PRs as GitHub counts them, none included, and its run while it is
-  // running or has failed.
-  function renovateMarkup(renovate) {
+  // running or has failed. A list GitHub would not refresh says how old it is.
+  function renovateMarkup(renovate, now) {
     if (!renovate || !renovate.configured) return '';
     const run = renovate.activeRun || renovate.lastRun || null;
     const failed = !renovate.activeRun && run && run.conclusion && run.conclusion !== 'success';
     const repo = githubRepo(renovate.repository);
     const prs = Number(renovate.openPrCount || 0);
-    return (repo ? linkMarkup({ href: 'https://github.com/' + repo + '/pulls?q=is%3Apr+is%3Aopen+label%3Arenovate' }, (prs || 'No') + (prs === 1 ? ' open PR' : ' open PRs')) : '') +
+    const age = renovate.error ? ago(renovate.checkedAt, now) : '';
+    return (repo ? linkMarkup({ href: 'https://github.com/' + repo + '/pulls?q=is%3Apr+is%3Aopen+label%3Arenovate' }, (prs || 'No') + (prs === 1 ? ' open PR' : ' open PRs') + (age && age !== 'now' ? ' ' + age + ' ago' : '')) : '') +
       (run && run.url && (renovate.activeRun || failed) ? linkMarkup({ href: run.url }, 'Run #' + (run.runNumber || '') + (failed ? ' ' + run.conclusion : '')) : '');
   }
 
