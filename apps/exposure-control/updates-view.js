@@ -241,9 +241,12 @@
     const target = (row) => ((policy.findDependency(row.item, renovate, row.kind) || {}).updates || []).find((version) => update && policy.coversVersion(update.to, version));
     const owners = tracked.filter((row) => policy.titleScore(pr.title, { ...row.item, latestVersion: target(row) || '' }, row.kind) > 0);
     if (owners.length) return owners.map((row) => ({ ...retarget({ ...row, to: '' }, pr.title, context), state }));
-    const known = update && !update.family && (renovate.detectedDependencies || []).find((dependency) => policy.packageKey(dependency.name) === policy.packageKey(update.subject));
+    // Two dependencies can share a name, such as the rust image and the rust
+    // toolchain, so the one that is due this version goes first.
+    const named = update && !update.family ? (renovate.detectedDependencies || []).filter((dependency) => policy.packageKey(dependency.name) === policy.packageKey(update.subject)) : [];
+    const known = named.find((dependency) => (dependency.updates || []).some((version) => policy.coversVersion(update.to, version))) || named[0];
     const from = known ? policy.bareVersion(known.currentValue) : '';
-    const to = update ? (known && known.updates.find((version) => policy.coversVersion(update.to, version))) || update.to : '';
+    const to = update ? (known && (known.updates || []).find((version) => policy.coversVersion(update.to, version))) || update.to : '';
     const title = String(pr.title || '').replace(/^[a-z]+(?:\([^)]*\))?!?:\s*/i, '');
     return [{ id: 'pr:' + pr.number, kind: 'pr', name: update ? update.scope || projectName(update.subject) : title, namespace: '', source: update ? update.subject : title, from, to, bump: bump(from, to), toDigest: '', detail: '', statusText: '', refs: [], state }];
   }

@@ -169,6 +169,16 @@ test("two PRs for one image are two lines under its own name", () => {
   ]);
 });
 
+test("a PR quotes the dependency it moves, not another of the same name", () => {
+  const m = model({ images: { items: [] }, charts: { items: [] }, renovate: { ...renovate, openPrs: [
+    { number: 40, title: "chore(deps): update rust to v1.101.0", url: "https://x/40" },
+  ], detectedDependencies: [
+    { name: "rust", currentValue: "1.100.1-alpine", updates: [] },
+    { name: "rust", currentValue: "1.100.1", updates: ["1.101.0"] },
+  ] } });
+  assert.deepEqual(m.rows.map((entry) => [entry.name, entry.from, entry.to]), [["rust", "1.100.1", "1.101.0"]]);
+});
+
 test("held updates say what brings them", () => {
   const images = { items: [image("cache-valkey", { imageRepo: "docker.io/valkey/valkey", currentVersion: "9.1-alpine", latestVersion: "9.2-alpine" })] };
   const charts = { items: [{ id: "cache", name: "cache", namespace: "default", chart: "cachet", currentVersion: "1.0.0", status: "current" }] };
