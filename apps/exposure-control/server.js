@@ -3441,6 +3441,7 @@ function runningImage(pod, workloadId) {
     pod: String((pod.metadata && pod.metadata.name) || ""),
     image: container.image,
     digest: extractImageDigest((status && status.imageID) || ""),
+    node: String((pod.spec && pod.spec.nodeName) || ""),
   };
 }
 
@@ -3472,7 +3473,7 @@ function restateImageRow(row, running) {
       return rowVerdict(moved, Boolean(row.latestDigests) && !row.latestDigests.includes(running.digest));
     }
   }
-  return { ...moved, latestVersion: null, updateAvailable: false, status: "unknown", statusText: "Unknown", detail: "Changed since the last registry check." };
+  return { ...moved, latestVersion: null, updateAvailable: false, status: "unknown", statusText: "Unknown", detail: "Changed since the last registry check.", tries: 0 };
 }
 
 function restateHelmRow(row, release) {
@@ -3488,16 +3489,66 @@ function restateHelmRow(row, release) {
   return rowVerdict({ ...moved, latestVersion }, latestVersion !== currentVersion);
 }
 
+const rowKey = (row) => row.namespace + "/" + row.id;
+
 // When each available version was first seen, so a release Renovate has passed
-// over is not taken for one that came out after its last run.
+// over is not taken for one that came out after its last run. A failed lookup
+// carries the last version seen, so the clock does not restart after it.
 function withFirstSeen(items, previous, checkedAt) {
-  const before = new Map(((previous && previous.items) || []).map((item) => [item.namespace + "/" + item.id, item]));
+  const before = new Map(((previous && previous.items) || []).map((item) => [rowKey(item), item]));
   return items.map((item) => {
+    const known = before.get(rowKey(item));
+    const seen = known && (known.status === "update"
+      ? { latestVersion: known.latestVersion, detail: known.detail, at: known.latestSeenAt || previous.checkedAt }
+      : known.status === "unknown" ? known.lastSeen : null);
+    if (item.status === "unknown") return seen ? { ...item, lastSeen: seen } : item;
     if (item.status !== "update") return item;
-    const known = before.get(item.namespace + "/" + item.id);
-    const same = known && known.status === "update" && known.latestVersion === item.latestVersion && known.detail === item.detail;
-    return { ...item, latestSeenAt: (same && (known.latestSeenAt || previous.checkedAt)) || checkedAt };
+    const same = seen && seen.latestVersion === item.latestVersion && seen.detail === item.detail;
+    return { ...item, latestSeenAt: same ? seen.at : checkedAt };
   });
+}
+
+// Fills each row with what its registry answers. A row left without an answer
+// counts its tries, which sets when it is asked for again.
+async function lookUpRows(rows, concurrency, resolve) {
+  await mapWithConcurrency(rows, concurrency, async (row) => {
+    let answer;
+    try {
+      answer = await resolve(row);
+    } catch (err) {
+      answer = { status: "unknown", statusText: "Registry error", detail: err.message || err.code || "" };
+    }
+    const failed = answer.status === "unknown";
+    Object.assign(row, answer, {
+      tries: failed ? (row.tries || 0) + 1 : undefined,
+      triedAt: failed ? nowIso() : undefined,
+      lastSeen: undefined,
+    });
+  });
+}
+
+const LOOKUP_RETRY_MS = 5 * 60 * 1000;
+
+// Five minutes after a failure, then twice as long each time: a brief outage
+// clears at once, and a registry that limits requests is left alone.
+function lookupDue(row, now) {
+  if (row.status !== "unknown") return false;
+  return !row.tries || now - Date.parse(row.triedAt) >= LOOKUP_RETRY_MS * 2 ** (row.tries - 1);
+}
+
+// Asks again only for the rows of a report that have no answer. The report
+// keeps its age, because the rest of it is as old as it was.
+async function retryLookups({ load, restate, resolve, concurrency, file }) {
+  const report = load();
+  if (!report) return;
+  const rows = (await restate(report)).items.filter((row) => lookupDue(row, Date.now())).map((row) => ({ ...row }));
+  if (!rows.length) return;
+  await lookUpRows(rows, concurrency, resolve);
+  const latest = load();
+  // A full check that finished in the meantime has the newer answers.
+  if (!latest || latest.checkedAt !== report.checkedAt) return;
+  const answers = new Map(withFirstSeen(rows, latest, nowIso()).map((row) => [rowKey(row), row]));
+  writeJsonFile(file, { ...latest, items: latest.items.map((row) => answers.get(rowKey(row)) || row) });
 }
 
 async function restated(payload, readRunning, restateRow) {
@@ -3509,10 +3560,10 @@ async function restated(payload, readRunning, restateRow) {
   }
 }
 
-const restatedImages = (payload) => restated(payload, getRunningImages, (row, running) => restateImageRow(row, running.get(row.namespace + "/" + row.id)));
+const restatedImages = (payload) => restated(payload, getRunningImages, (row, running) => restateImageRow(row, running.get(rowKey(row))));
 
 const restatedCharts = (payload) => restated(payload, async () => new Map((await getHelmReleases()).map((release) =>
-  [release.metadata.namespace + "/" + release.metadata.name, release])), (row, releases) => restateHelmRow(row, releases.get(row.namespace + "/" + row.id)));
+  [release.metadata.namespace + "/" + release.metadata.name, release])), (row, releases) => restateHelmRow(row, releases.get(rowKey(row))));
 
 async function buildImageUpdateSnapshot() {
   kubeNodePlatformCache.clear();
@@ -3525,7 +3576,7 @@ async function buildImageUpdateSnapshot() {
   );
 
   const items = [];
-  const lookupTasks = [];
+  const lookups = [];
   let orderIndex = 0;
 
   for (const key of selectedKeys) {
@@ -3579,34 +3630,10 @@ async function buildImageUpdateSnapshot() {
       currentVersion: imageRef.tag || null,
     };
     items.push(row);
-
-    const semverCurrent = parseSemverTag(imageRef.tag);
-    const comparableCurrent =
-      !semverCurrent || semverCurrent.prerelease
-        ? parseComparableTag(imageRef.tag)
-        : null;
-
-    lookupTasks.push({
-      row,
-      imageRef,
-      currentDigest: running.digest,
-      podNodeName: String((pod && pod.spec && pod.spec.nodeName) || ""),
-      strategy:
-        semverCurrent && !semverCurrent.prerelease
-          ? "semver"
-          : comparableCurrent
-            ? "comparable"
-            : "digest",
-    });
+    lookups.push(row);
   }
 
-  await mapWithConcurrency(lookupTasks, IMAGE_UPDATE_CONCURRENCY, async function(task) {
-    try {
-      Object.assign(task.row, await resolveImageUpdateFields(task));
-    } catch (err) {
-      Object.assign(task.row, { status: "unknown", statusText: "Registry error", detail: err.message });
-    }
-  });
+  await lookUpRows(lookups, IMAGE_UPDATE_CONCURRENCY, resolveImageRow);
 
   items.sort(function(a, b) {
     const aPriority = a.status === "update" ? 0 : 1;
@@ -3682,6 +3709,19 @@ async function getImageUpdates(forceRefresh) {
     }
     throw err;
   }
+}
+
+function resolveImageRow(row) {
+  const imageRef = parseImageReference(row.image);
+  if (!imageRef) return { status: "unknown", statusText: row.statusText, detail: row.detail };
+  const semver = parseSemverTag(imageRef.tag);
+  const released = semver && !semver.prerelease;
+  return resolveImageUpdateFields({
+    imageRef,
+    currentDigest: row.digest,
+    podNodeName: row.node,
+    strategy: released ? "semver" : parseComparableTag(imageRef.tag) ? "comparable" : "digest",
+  });
 }
 
 async function resolveImageUpdateFields(task) {
@@ -3811,8 +3851,14 @@ async function fetchHelmRepoIndex(repoUrl) {
   if (!trimmed) return null;
   if (trimmed.startsWith("oci://")) return null;
 
-  const cacheKey = trimmed;
-  if (helmRepoIndexCache.has(cacheKey)) return helmRepoIndexCache.get(cacheKey);
+  // A failure is kept for a minute, so the releases that share a repository do
+  // not each wait on it, and a later retry asks again.
+  const known = helmRepoIndexCache.get(trimmed);
+  if (known && (known.index || Date.now() - known.at < 60 * 1000)) return known.index;
+  const remember = (index) => {
+    helmRepoIndexCache.set(trimmed, { index, at: Date.now() });
+    return index;
+  };
 
   let currentUrl = trimmed + "/index.yaml";
   try {
@@ -3836,16 +3882,9 @@ async function fetchHelmRepoIndex(repoUrl) {
       }
       break;
     }
-    if (!res || res.statusCode !== 200) {
-      helmRepoIndexCache.set(cacheKey, null);
-      return null;
-    }
-    const parsed = parseHelmRepoIndex(res.body);
-    helmRepoIndexCache.set(cacheKey, parsed);
-    return parsed;
+    return remember(res && res.statusCode === 200 ? parseHelmRepoIndex(res.body) : null);
   } catch {
-    helmRepoIndexCache.set(cacheKey, null);
-    return null;
+    return remember(null);
   }
 }
 
@@ -3979,21 +4018,21 @@ function helmReleaseVersions(release) {
   return { specVersion, currentVersion: String(live).replace(/^[^/]*\//, "").split(/[@+]/)[0] };
 }
 
-async function resolveHelmUpdateFields(task) {
-  if (!task.repoUrl) {
+async function resolveHelmUpdateFields(row) {
+  if (!row.repoUrl) {
     return { status: "unknown", statusText: "No repo", detail: "HelmRepository source not found." };
   }
 
-  if (task.isOci) {
-    const tags = await fetchOciChartTags(task.repoUrl, task.chartName, task.currentVersion);
+  if (row.repoUrl.startsWith("oci://")) {
+    const tags = await fetchOciChartTags(row.repoUrl, row.chart, row.currentVersion);
     if (!tags.length) {
-      return { status: "unknown", statusText: "Unknown", detail: "Could not fetch OCI tags for " + task.chartName + "." };
+      return { status: "unknown", statusText: "Unknown", detail: "Could not fetch OCI tags for " + row.chart + "." };
     }
-    const latest = findLatestFromTags(tags, task.currentVersion);
+    const latest = findLatestFromTags(tags, row.currentVersion);
     if (!latest) {
       return { status: "unknown", statusText: "Unknown", detail: "No compatible version found in OCI tags." };
     }
-    const currentParsed = helmSemverParse(task.currentVersion);
+    const currentParsed = helmSemverParse(row.currentVersion);
     const latestParsed = helmSemverParse(latest);
     const updateAvailable = Boolean(currentParsed && latestParsed && helmSemverCompare(latestParsed, currentParsed) > 0);
     return {
@@ -4007,15 +4046,15 @@ async function resolveHelmUpdateFields(task) {
     };
   }
 
-  const index = await fetchHelmRepoIndex(task.repoUrl);
+  const index = await fetchHelmRepoIndex(row.repoUrl);
   if (!index) {
-    return { status: "unknown", statusText: "Unknown", detail: "Could not fetch repo index from " + task.repoUrl + "." };
+    return { status: "unknown", statusText: "Unknown", detail: "Could not fetch repo index from " + row.repoUrl + "." };
   }
-  const latest = findLatestHelmVersion(task.chartName, index, task.currentVersion);
+  const latest = findLatestHelmVersion(row.chart, index, row.currentVersion);
   if (!latest) {
-    return { status: "unknown", statusText: "Unknown", detail: "No compatible version found for chart " + task.chartName + "." };
+    return { status: "unknown", statusText: "Unknown", detail: "No compatible version found for chart " + row.chart + "." };
   }
-  const currentParsed = helmSemverParse(task.currentVersion);
+  const currentParsed = helmSemverParse(row.currentVersion);
   const latestParsed = helmSemverParse(latest);
   const updateAvailable = Boolean(currentParsed && latestParsed && helmSemverCompare(latestParsed, currentParsed) > 0);
   return {
@@ -4034,9 +4073,7 @@ async function buildHelmUpdateSnapshot() {
   const helmReleases = await listAllHelmReleases();
   const helmRepos = await listAllHelmRepositories();
 
-  const items = [];
-
-  const lookupTasks = helmReleases.map((hr) => {
+  const items = helmReleases.map((hr) => {
     const meta = hr.metadata || {};
     const spec = hr.spec || {};
     const chart = spec.chart || {};
@@ -4049,9 +4086,8 @@ async function buildHelmUpdateSnapshot() {
     const repoKey = repoNamespace + "/" + repoName;
     const repo = helmRepos.get(repoKey);
     const repoUrl = repo && repo.spec ? String(repo.spec.url || "").trim() : "";
-    const isOci = repoUrl.startsWith("oci://");
 
-    const row = {
+    return {
       id: String(meta.name || ""),
       namespace: String(meta.namespace || "default"),
       name: String(meta.name || ""),
@@ -4066,18 +4102,9 @@ async function buildHelmUpdateSnapshot() {
       statusText: "Unknown",
       detail: "",
     };
-    items.push(row);
-
-    return { row, chartName, repoUrl, isOci, currentVersion };
   });
 
-  await mapWithConcurrency(lookupTasks, HELM_UPDATE_CONCURRENCY, async function(task) {
-    try {
-      Object.assign(task.row, await resolveHelmUpdateFields(task));
-    } catch (err) {
-      Object.assign(task.row, { status: "unknown", statusText: "Error", detail: err.message });
-    }
-  });
+  await lookUpRows(items, HELM_UPDATE_CONCURRENCY, resolveHelmUpdateFields);
 
   items.sort(function(a, b) {
     const aPriority = a.status === "update" ? 0 : 1;
@@ -4554,6 +4581,24 @@ function disableExpiredExposures() {
   }
 }
 
+const IMAGE_REPORT = {
+  read: getImageUpdates,
+  load: loadImageUpdateCache,
+  restate: restatedImages,
+  resolve: resolveImageRow,
+  concurrency: IMAGE_UPDATE_CONCURRENCY,
+  file: IMAGE_UPDATES_CACHE_FILE,
+};
+
+const HELM_REPORT = {
+  read: getHelmUpdates,
+  load: loadHelmUpdateCache,
+  restate: restatedCharts,
+  resolve: resolveHelmUpdateFields,
+  concurrency: HELM_UPDATE_CONCURRENCY,
+  file: HELM_UPDATES_CACHE_FILE,
+};
+
 function startBackgroundTimers() {
   setInterval(
     disableExpiredExposures,
@@ -4570,12 +4615,17 @@ function startBackgroundTimers() {
     Math.max(SHARE_RATE_LIMIT_WINDOW_SECONDS, 15) * 1000,
   ).unref();
   // Reading an expired report starts its refresh, so nobody has to open the
-  // page for the next visit to find a recent one.
+  // page for the next visit to find a recent one. A report still in date only
+  // has its missing answers asked for again.
   const refreshReports = () => {
-    for (const read of [getImageUpdates, getHelmUpdates]) read(false).catch(() => {});
+    for (const report of [IMAGE_REPORT, HELM_REPORT]) {
+      report.read(false)
+        .then((payload) => payload.refreshInProgress ? undefined : retryLookups(report))
+        .catch((err) => console.warn("update lookups failed: " + err.message));
+    }
   };
   setTimeout(refreshReports, 60 * 1000).unref();
-  setInterval(refreshReports, 15 * 60 * 1000).unref();
+  setInterval(refreshReports, 2 * 60 * 1000).unref();
 }
 
 function activeExposureCount() {
@@ -5598,6 +5648,7 @@ module.exports = {
   findLatestHelmVersion,
   getRenovateStatus,
   helmReleaseVersions,
+  lookupDue,
   parseComparableTag,
   parseHelmRepoIndex,
   pickPrimaryContainer,
@@ -5605,5 +5656,6 @@ module.exports = {
   resolveLatestComparableTag,
   restateHelmRow,
   restateImageRow,
+  retryLookups,
   withFirstSeen,
 };

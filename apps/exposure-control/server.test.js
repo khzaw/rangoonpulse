@@ -900,6 +900,60 @@ test("an available version keeps the time it was first seen", () => {
   assert.equal(seen({ checkedAt: "2026-12-24T00:00:00Z", items: [{ ...item, latestVersion: "2026.12.0", latestSeenAt: "2026-12-15T00:00:00Z" }] }), "2026-12-25T00:00:00Z");
 });
 
+test("a failed lookup does not restart the clock of a version already seen", () => {
+  const { withFirstSeen } = loadServerHelpers();
+  const update = { id: "tunarr", namespace: "default", status: "update", latestVersion: "2026.12.1", detail: "New version 2026.12.1 available." };
+  const failed = { id: "tunarr", namespace: "default", status: "unknown", detail: "request timeout" };
+  let items = withFirstSeen([update], null, "2026-12-18T00:00:00Z");
+  items = withFirstSeen([failed], { checkedAt: "2026-12-18T00:00:00Z", items }, "2026-12-24T00:00:00Z");
+  items = withFirstSeen([failed], { checkedAt: "2026-12-24T00:00:00Z", items }, "2026-12-24T00:05:00Z");
+  assert.equal(withFirstSeen([update], { checkedAt: "2026-12-24T00:00:00Z", items }, "2026-12-24T00:15:00Z")[0].latestSeenAt, "2026-12-18T00:00:00Z");
+});
+
+test("a failed lookup is due after five minutes, then after twice as long each time", () => {
+  const { lookupDue } = loadServerHelpers();
+  const start = Date.parse("2026-12-25T06:00:00Z");
+  const due = (row, minutes) => lookupDue({ status: "unknown", triedAt: "2026-12-25T06:00:00Z", ...row }, start + minutes * 60000);
+  assert.deepEqual([due({ tries: 1 }, 4), due({ tries: 1 }, 5)], [false, true]);
+  assert.deepEqual([due({ tries: 3 }, 19), due({ tries: 3 }, 20)], [false, true]);
+  assert.equal(due({ tries: 0 }, 0), true, "a workload that moved to an image never looked up");
+  assert.equal(due({ tries: 1, status: "current" }, 60), false);
+});
+
+test("a retry asks only for the missing answers and leaves the rest of the report alone", async () => {
+  const { retryLookups } = loadServerHelpers();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "exposure-control-retry-"));
+  temporaryDirectories.push(dir);
+  const file = path.join(dir, "report.json");
+  const load = () => JSON.parse(fs.readFileSync(file, "utf8"));
+  const save = (report) => fs.writeFileSync(file, JSON.stringify(report));
+  const row = (id, fields) => ({ id, namespace: "default", latestVersion: null, ...fields });
+  const failed = { status: "unknown", detail: "request timeout", tries: 1, triedAt: "2026-12-25T06:00:00Z" };
+  const report = { checkedAt: "2026-12-25T06:00:00Z", items: [
+    row("sonarr", failed), row("immich", failed), row("jackett", { status: "current" }), row("fresh", { ...failed, triedAt: new Date().toISOString() }),
+  ] };
+  const asked = [];
+  const answers = {
+    sonarr: () => ({ status: "update", latestVersion: "2.0.0", detail: "New version 2.0.0 available." }),
+    immich: () => { throw new Error("tags request failed (429)"); },
+  };
+  const run = (resolve) => retryLookups({ load, file, concurrency: 1, restate: async (payload) => payload, resolve: async (entry) => { asked.push(entry.id); return resolve(entry); } });
+
+  save(report);
+  await run((entry) => answers[entry.id]());
+  const { checkedAt, items } = load();
+  assert.deepEqual(asked, ["sonarr", "immich"]);
+  assert.equal(checkedAt, report.checkedAt, "the report is as old as it was");
+  assert.deepEqual([items[0].status, items[0].latestVersion, items[0].tries], ["update", "2.0.0", undefined]);
+  assert.deepEqual([items[1].status, items[1].detail, items[1].tries], ["unknown", "tags request failed (429)", 2]);
+  assert.deepEqual(items.slice(2), report.items.slice(2));
+
+  save(report);
+  const newer = { checkedAt: "2026-12-25T06:30:00Z", items: [row("sonarr", { status: "current" })] };
+  await run(() => { save(newer); return { status: "update", latestVersion: "2.0.0" }; });
+  assert.deepEqual(load(), newer, "a full check that finished meanwhile wins");
+});
+
 test("digest matching accepts both multi-arch index digests and platform manifest digests", () => {
   const { digestMatchesRemote } = loadServerHelpers();
   const indexDigest = "sha256:" + "a".repeat(64);
