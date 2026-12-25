@@ -42,7 +42,7 @@ jobs:
       - name: Validate repository
         run: |
           python -m pip install PyYAML==6.0.3
-          make validate-all
+          make validate-all PYTHON=python
 
       - name: Test monitoring PromQL
         run: |

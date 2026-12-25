@@ -291,7 +291,7 @@ make diagrams       # re-render docs/diagrams/*.d2 (needs Docker)
 make badges         # re-render the badges in .github/badges/
 ```
 
-CI fails if a diagram source changes without a new render. Validation also builds and tests the native Rust exposure CLI. Rustup picks the toolchain pinned in `apps/exposure-control/cli/rust-toolchain.toml` when Cargo runs from that directory.
+CI fails if a diagram source changes without a new render. The Python tests run through [uv](https://docs.astral.sh/uv/), which supplies PyYAML. Validation also builds and tests the native Rust exposure CLI. Rustup picks the toolchain pinned in `apps/exposure-control/cli/rust-toolchain.toml` when Cargo runs from that directory.
 
 ---
 

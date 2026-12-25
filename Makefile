@@ -11,6 +11,9 @@ ifneq ($(wildcard $(CURDIR)/kubeconfig),)
 export KUBECONFIG ?= $(CURDIR)/kubeconfig
 endif
 
+# CI passes its own interpreter, which already has PyYAML.
+PYTHON ?= uv run --no-project --with PyYAML==6.0.3 python
+
 CLUSTER_SETTINGS_FILE ?= flux/cluster-settings.yaml
 PRIMARY_NODE := $(shell awk '/^  PRIMARY_NODE_IP:/ { print $$2 }' $(CLUSTER_SETTINGS_FILE))
 PI_NODE := $(shell awk '/^  UTILITY_NODE_IP:/ { print $$2 }' $(CLUSTER_SETTINGS_FILE))
@@ -171,7 +174,7 @@ check-capacity: ## Check live CPU headroom for rendered workloads (usage: make c
 	uv run --no-project python scripts/check_capacity.py --file $(FILE)
 
 check-git-capacity: ## Check changed Git workloads (usage: make check-git-capacity BASE=origin/master)
-	uv run --no-project --with PyYAML==6.0.3 python scripts/check_git_capacity.py --base $(BASE)
+	$(PYTHON) scripts/check_git_capacity.py --base $(BASE)
 
 validate-kustomize: ## Render the Flux entrypoint with Kustomize
 	kubectl kustomize flux >/tmp/rangoonpulse-flux-rendered.yaml
@@ -215,16 +218,16 @@ check-shell: ## Syntax-check shell scripts
 	bash -n apps/exposure-control/secret-commit-job.sh
 
 test-python: ## Run Python unit tests
-	python3 -m unittest scripts/tests/test_adguard_filters.py scripts/tests/test_adguard_dns.py
-	python3 -m unittest scripts/tests/test_docs_access.py
-	python3 -m unittest discover -s infrastructure/resource-advisor/tests -p 'test_*.py'
-	python3 -m unittest scripts/tests/test_flux_controllers.py
-	python3 -m unittest scripts/tests/test_check_git_capacity.py
-	python3 -m unittest scripts/tests/test_tailscale_capacity.py
-	python3 -m unittest scripts/tests/test_agent_access_policy.py
-	python3 -m unittest discover -s scripts/tests -p 'test_power_tariff*.py'
-	python3 -m unittest discover -s scripts/tests -p 'test_truenas*.py'
-	python3 scripts/update_power_tariff.py --check
+	$(PYTHON) -m unittest scripts/tests/test_adguard_filters.py scripts/tests/test_adguard_dns.py
+	$(PYTHON) -m unittest scripts/tests/test_docs_access.py
+	$(PYTHON) -m unittest discover -s infrastructure/resource-advisor/tests -p 'test_*.py'
+	$(PYTHON) -m unittest scripts/tests/test_flux_controllers.py
+	$(PYTHON) -m unittest scripts/tests/test_check_git_capacity.py
+	$(PYTHON) -m unittest scripts/tests/test_tailscale_capacity.py
+	$(PYTHON) -m unittest scripts/tests/test_agent_access_policy.py
+	$(PYTHON) -m unittest discover -s scripts/tests -p 'test_power_tariff*.py'
+	$(PYTHON) -m unittest discover -s scripts/tests -p 'test_truenas*.py'
+	$(PYTHON) scripts/update_power_tariff.py --check
 
 test-comicarr: ## Run the Comicarr page optimizer tests in the image the cluster runs (needs Docker and yq)
 	image="$$(yq '.spec.values.controllers.main.containers.main.image | .repository + ":" + .tag' apps/comicarr/helmrelease.yaml)" && \
