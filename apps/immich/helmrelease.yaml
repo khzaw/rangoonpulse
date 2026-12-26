@@ -33,7 +33,7 @@ spec:
               repository: pgvector/pgvector
               # Name the pgvector version and Debian base. A bare pg16 moves both on
               # any fresh pull, and a new base can change collation under the indexes.
-              tag: 0.8.7-pg16-bookworm
+              tag: 1.0.0-pg16-bookworm
             env:
               TZ: "${TIMEZONE}"
               POSTGRES_USER: "immich"
