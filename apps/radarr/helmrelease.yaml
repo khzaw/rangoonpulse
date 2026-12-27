@@ -40,10 +40,10 @@ spec:
               # above p95 automation data; keep CPU headroom for manual search.
               requests:
                 cpu: "100m"
-                memory: "500Mi"
+                memory: "625Mi"
               limits:
                 cpu: "1500m"
-                memory: "1161Mi"
+                memory: "1396Mi"
     service:
       main:
         ports:
