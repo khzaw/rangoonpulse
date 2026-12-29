@@ -742,6 +742,16 @@ function loadServerHelpers() {
   }
 }
 
+test("a Ready condition for the previous image cannot confirm the new Helm generation", () => {
+  const { conditionSummary } = loadServerHelpers();
+  const ready = { type: "Ready", status: "True", reason: "UpgradeSucceeded", observedGeneration: 4 };
+  const release = { metadata: { generation: 5 }, status: { conditions: [ready] } };
+  assert.equal(conditionSummary(release, "Ready").reason, "Progressing");
+  assert.equal(conditionSummary(release, "Ready").status, "Unknown");
+  ready.observedGeneration = 5;
+  assert.equal(conditionSummary(release, "Ready").status, "True");
+});
+
 test("a committed secret keeps every character of its values", () => {
   const { renderPlainSecretYaml } = loadServerHelpers();
   const stringData = {

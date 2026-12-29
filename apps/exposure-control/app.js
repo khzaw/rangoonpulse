@@ -287,6 +287,7 @@
         if (list.getAttribute('aria-busy') === 'true') return;
         if (dashboardState[key]) {
           if (refresh) await load({ force: true });
+          else if (page === 'deploy') await load();
           return;
         }
         list.setAttribute('aria-busy', 'true');
@@ -1182,8 +1183,9 @@
         const newest = built.indexOf(Math.max(1, ...built));
         items.forEach((item, index) => {
           const { cell, right } = slot(index);
-          const classes = 'sign-cell' + (right ? ' is-right' : '') + (siteIssues(item) ? ' is-out' : index === newest ? ' is-new' : '');
-          const name = '<b>' + escapeHtml(siteName(item)) + '</b>' + (siteIssues(item) ? '<span class="sr-only"> not ready</span>' : '');
+          const out = !item.ready || item.errors?.length;
+          const classes = 'sign-cell' + (right ? ' is-right' : '') + (out ? ' is-out' : index === newest ? ' is-new' : '');
+          const name = '<b>' + escapeHtml(siteName(item)) + '</b>' + (out ? '<span class="sr-only"> not ready</span>' : '');
           cells[cell] = item.url
             ? '<a class="' + classes + '" data-sign-site="' + attrText(item.id) + '" href="' + attrText(item.url) + '" target="_blank" rel="noreferrer" title="' + attrText(siteAddress(item)) + '">' + name + '</a>'
             : '<span class="' + classes + '" data-sign-site="' + attrText(item.id) + '">' + name + '</span>';
@@ -1200,12 +1202,75 @@
         return Boolean(item.currentTag && item.latestTag && item.latestTag !== item.currentTag);
       }
 
-      // Only what is wrong: a ready site has nothing to say.
+      function siteProgress(condition) {
+        return condition?.status !== 'True' && ['DependencyNotReady', 'Progressing'].includes(condition?.reason);
+      }
+
+      function rolloutLabel(item) {
+        if (siteProgress(item.kustomizationReady)) return 'Waiting for Flux…';
+        if (siteProgress(item.helmReleaseReady)) return 'Rolling out…';
+        return '';
+      }
+
       function siteIssues(item) {
         const states = item.ready ? [] : [['Flux', item.kustomizationReady], ['Helm', item.helmReleaseReady]]
-          .filter(([, condition]) => !condition || condition.status !== 'True')
+          .filter(([, condition]) => condition?.status !== 'True' && !siteProgress(condition))
           .map(([name, condition]) => name + ' ' + conditionLabel(condition));
         return states.concat(item.errors || []).join(' · ');
+      }
+
+      // A handled annotation can mean Flux has queued a dependency retry.
+      // Follow the selected image with one read timer shared across all cards.
+      let siteRefreshTimer;
+      let siteRead = 0;
+      function followSiteDeployment(item, requested) {
+        const label = rolloutLabel(item);
+        if (!label && !(requested && siteIsWaiting(item))) return;
+        if (siteIssues(item)) return;
+        siteDeployOperations.set(item.id, {
+          pending: true, target: requested ? item.latestTag : null, until: Date.now() + 300000,
+          label: label || 'Waiting for Flux…',
+        });
+      }
+
+      function updateSiteRollouts(items) {
+        window.clearTimeout(siteRefreshTimer);
+        // Opening the page mid-reconcile should also follow Flux to readiness.
+        for (const item of items) {
+          const previous = siteDeployOperations.get(item.id);
+          if (!previous?.pending && !previous?.error && (!previous?.until || previous.complete)) {
+            followSiteDeployment(item, false);
+          }
+        }
+        let watching = false;
+        for (const [id, operation] of siteDeployOperations) {
+          if (!operation.until) continue;
+          const item = items.find((entry) => entry.id === id);
+          if (!item || siteIssues(item)) {
+            siteDeployOperations.delete(id);
+          } else if (item.ready && (!operation.target || item.currentTag === operation.target)) {
+            if (!operation.target) siteDeployOperations.delete(id);
+            else {
+              operation.pending = false;
+              operation.complete = true;
+              operation.label = 'Ready';
+            }
+          } else if (operation.complete) {
+            siteDeployOperations.delete(id);
+          } else if (Date.now() >= operation.until) {
+            operation.pending = false;
+            operation.label = 'Still waiting · Refresh to check';
+          } else {
+            operation.pending = true;
+            operation.label = rolloutLabel(item) || 'Waiting for Flux…';
+            watching = true;
+          }
+        }
+        if (watching) {
+          siteRefreshTimer = window.setTimeout(() => {
+            if (activePage === 'deploy' && !document.hidden) void loadSiteDeployments();
+          }, 10000);
+        }
       }
 
       function acknowledgment(steps) {
@@ -1270,6 +1335,7 @@
         const items = Array.isArray(data.items) ? data.items : [];
         const focusedSite = document.activeElement?.dataset.siteDeployRun;
         dashboardState.siteDeployments = data;
+        updateSiteRollouts(items);
         const readyCount = items.filter((item) => item && item.ready).length;
         const errorCount = items.filter((item) => item && item.errors && item.errors.length).length;
         const waitingCount = items.filter((item) => item && siteIsWaiting(item)).length;
@@ -1306,6 +1372,8 @@
 
       async function loadSiteDeployments(options) {
         const force = Boolean(options && options.force);
+        const read = ++siteRead;
+        window.clearTimeout(siteRefreshTimer);
         const hasPendingOperation = () => Array.from(siteDeployOperations.values()).some((operation) => operation.pending);
         if (force) {
           setBtnLoading(siteDeployRefreshBtn, true);
@@ -1313,10 +1381,15 @@
         }
         try {
           const payload = await request('/api/site-deployments', 'GET');
+          if (read !== siteRead) return;
           renderSiteDeployments(payload);
           if (force && !hasPendingOperation()) setSiteDeployMsg('');
         } catch (err) {
+          if (read !== siteRead) return;
           siteDeploySummaryEl.textContent = 'Unavailable';
+          for (const operation of siteDeployOperations.values()) {
+            if (operation.until && operation.pending) finishSiteDeployment(operation, false, 'Status unavailable · Refresh to check');
+          }
           // Keep existing controls and any in-flight operation visible on a failed refresh.
           if (!dashboardState.siteDeployments) siteDeployListEl.innerHTML = '';
           if (!hasPendingOperation()) setSiteDeployMsg(err.message, true);
@@ -1333,6 +1406,8 @@
         try {
           const payload = await request('/api/site-deployments/' + encodeURIComponent(siteId) + '/run', 'POST', {});
           finishSiteDeployment(operation, false, acknowledgment(payload.steps || []));
+          if (payload.deployment) followSiteDeployment(payload.deployment, true);
+          syncSiteDeploymentActivity();
           await loadSiteDeployments();
         } catch (err) {
           finishSiteDeployment(operation, true, 'Failed · ' + err.message);
@@ -1350,6 +1425,8 @@
         try {
           const payload = await request('/api/site-deployments/run', 'POST', {});
           finishSiteDeployment(operation, false);
+          for (const item of payload.items || []) followSiteDeployment(item, true);
+          syncSiteDeploymentActivity();
           setSiteDeployMsg(acknowledgment((payload.results || []).flatMap((result) => result.steps || [])));
           await loadSiteDeployments();
         } catch (err) {
@@ -3338,6 +3415,7 @@
       document.addEventListener('visibilitychange', () => {
         document.documentElement.classList.toggle('is-backgrounded', document.hidden);
         refreshVisibleTelemetry();
+        if (activePage === 'deploy' && !document.hidden) void loadSiteDeployments();
         syncPlayback();
       });
       setInterval(tickExpiryCountdowns, 1000);

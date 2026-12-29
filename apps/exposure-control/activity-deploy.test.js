@@ -34,6 +34,7 @@ function fakeClock() {
       now = target;
     },
     get pending() { return timers.size; },
+    now: () => now,
   };
 }
 
@@ -79,6 +80,7 @@ function harness(fetch) {
   const sign = node();
   const context = {
     window: clock, document, fetch, URL,
+    Date: class extends Date { static now() { return clock.now(); } },
     CSS: { escape: (value) => value },
     activePage: 'deploy',
     activitySequence: 0,
@@ -277,6 +279,122 @@ test('request completion stops deployment animation before the inventory refresh
   assert.equal(cards()[0].progress.textContent, 'Requested · 1/2 controllers');
   assert.equal(cards()[0].button.disabled, false);
   clock.advance(5000);
+  assert.equal(clock.pending, 0);
+});
+
+const waitingForFlux = {
+  ...targets.items[0], ready: false, currentTag: 'ca1b84f', latestTag: '0cdb8e5',
+  kustomizationReady: { status: 'False', reason: 'DependencyNotReady' },
+  helmReleaseReady: { status: 'True' },
+};
+const upgraded = {
+  ...waitingForFlux, ready: true, currentTag: waitingForFlux.latestTag,
+  kustomizationReady: { status: 'True' },
+};
+const tick = async (clock) => {
+  clock.advance(10000);
+  await new Promise((resolve) => setImmediate(resolve));
+};
+
+test('one request follows the dependency retry and Helm rollout to the selected build', async () => {
+  const reads = [
+    waitingForFlux,
+    { ...waitingForFlux, ready: true, kustomizationReady: { status: 'True' } },
+    { ...upgraded, ready: false, helmReleaseReady: { status: 'Unknown', reason: 'Progressing' } },
+    upgraded,
+  ];
+  let posts = 0;
+  const { context, clock, cards } = harness((path, options) => {
+    if (options.method === 'POST') {
+      posts++;
+      return ok({ deployment: waitingForFlux, steps: [{ handled: true }] });
+    }
+    return ok({ items: [reads.shift(), targets.items[1]] });
+  });
+  context.renderSiteDeployments(targets);
+  await context.runSiteDeployment('blog', cards()[0].button);
+  assert.doesNotMatch(context.siteDeployListEl.innerHTML, /DependencyNotReady/);
+  assert.match(cards()[0].progress.textContent, /Waiting for Flux/);
+  assert.equal(cards()[0].button.disabled, true);
+  assert.equal(cards()[1].button.disabled, false);
+  assert.equal(context.siteDeployAllBtn.disabled, true);
+  await tick(clock);
+  assert.equal(cards()[0].button.disabled, true, 'the old tag can still be ready');
+  await tick(clock);
+  assert.match(cards()[0].progress.textContent, /Rolling out/);
+  await tick(clock);
+  assert.equal(cards()[0].progress.textContent, 'Ready');
+  assert.equal(cards()[0].button.disabled, false);
+  assert.doesNotMatch(context.siteDeployListEl.innerHTML, /ca1b84f/);
+  assert.equal(posts, 1);
+  assert.equal(clock.pending, 0);
+});
+
+test('deploy all follows pending sites together and stops on a real Helm error', async () => {
+  const items = [waitingForFlux, { ...waitingForFlux, id: 'docs' }];
+  let reads = 0;
+  const { context, clock, cards } = harness((path, options) => {
+    if (options.method === 'POST') return ok({ items, results: [] });
+    reads++;
+    return ok({ items: reads === 1 ? items : [
+      { ...upgraded, ready: false, helmReleaseReady: { status: 'False', reason: 'UpgradeFailed' } },
+      { ...upgraded, id: 'docs' },
+    ] });
+  });
+  context.renderSiteDeployments(targets);
+  await context.runAllSiteDeployments(context.siteDeployAllBtn);
+  assert.ok(cards().every((card) => card.button.disabled));
+  await tick(clock);
+  assert.equal(reads, 2);
+  assert.match(context.siteDeployListEl.innerHTML, /Helm UpgradeFailed/);
+  assert.notEqual(cards()[0].progress.textContent, 'Ready');
+  assert.equal(cards()[1].progress.textContent, 'Ready');
+  assert.equal(context.siteDeployAllBtn.disabled, false);
+  assert.equal(clock.pending, 0);
+});
+
+test('waiting has a limit and a manual refresh can still confirm the rollout', async () => {
+  let item = waitingForFlux;
+  const { context, clock, cards } = harness((path, options) => options.method === 'POST'
+    ? ok({ deployment: item }) : ok({ items: [item] }));
+  context.renderSiteDeployments(targets);
+  await context.runSiteDeployment('blog', cards()[0].button);
+  clock.advance(300000);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(clock.pending, 0);
+  assert.equal(cards()[0].button.disabled, false);
+  assert.match(cards()[0].progress.textContent, /Refresh/);
+  item = upgraded;
+  await context.loadSiteDeployments({ force: true });
+  assert.doesNotMatch(cards()[0].progress.textContent, /Refresh/);
+});
+
+test('opening during a retry follows Flux only while visible and ignores stale snapshots', async () => {
+  const old = deferred();
+  let reads = 0;
+  const { context, clock, cards } = harness(() => ++reads === 1 ? old.promise : ok({ items: [upgraded] }));
+  context.renderSiteDeployments({ items: [waitingForFlux] });
+  assert.match(cards()[0].progress.textContent, /Waiting for Flux/);
+  context.document.hidden = true;
+  await tick(clock);
+  assert.equal(reads, 0);
+  context.document.hidden = false;
+  const previous = context.loadSiteDeployments();
+  await context.loadSiteDeployments({ force: true });
+  old.resolve(ok({ items: [waitingForFlux] }));
+  await previous;
+  assert.equal(cards()[0].button.disabled, false);
+  assert.equal(cards()[0].progress.textContent, '');
+  assert.equal(clock.pending, 0);
+});
+
+test('a failed status read releases the button without calling the deploy a failure', async () => {
+  const { context, clock, cards } = harness((path, options) => options.method === 'POST'
+    ? ok({ deployment: waitingForFlux }) : Promise.reject(new Error('offline')));
+  context.renderSiteDeployments(targets);
+  await context.runSiteDeployment('blog', cards()[0].button);
+  assert.equal(cards()[0].button.disabled, false);
+  assert.match(cards()[0].progress.textContent, /Status unavailable/);
   assert.equal(clock.pending, 0);
 });
 

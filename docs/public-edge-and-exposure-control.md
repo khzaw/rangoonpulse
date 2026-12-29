@@ -3,7 +3,7 @@ title: Public Edge and Exposure Control
 summary: Current permanent-public and temporary-share routing, ownership, state, and emergency controls.
 status: active
 owner: homelab
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-29
 ---
 
 # Public Edge and Exposure Control
@@ -119,7 +119,7 @@ Updates, Tuning and Secrets have a Clear search button. Escape in a search field
 
 [Updates](./dependency-updates-renovate-and-flux-image-automation.md#control-panel-updates) sets each new version as large as the window allows. Its search and its Images and Charts switch filter the Tracked index at the foot of the page. Jobs, Deployments and Secrets fetch their inventories on first entry, independently of the dashboard. Each list shows placeholders during its first request and keeps its contents visible while refreshing. The tuning policy and reports are expandable.
 
-Deployments is a lit sign over a wall of cards. The sign names each site by the part of its address that tells it apart: the path if there is one, else the subdomain, else the whole domain. Each name links to the site. The newest build is in coral, and a site that is not ready has its cell unlit. Cards carry the full address, the short commit and the image's age, with the build time and full tag on hover. A newer image selected by the policy appears beside the commit and colours the card's Deploy button. A ready site says nothing more. Anything else is written on its card, along with the outcome of that card's deploy request. The sign's typeface is fetched only for the characters in its `text=` parameter in `index.html`; add any new character there.
+Deployments is a lit sign over a wall of cards. The sign names each site by the part of its address that tells it apart: the path if there is one, else the subdomain, else the whole domain. Each name links to the site. The newest build is in coral, and a site that is not ready has its cell unlit. Cards carry the full address, the short commit and the image's age, with the build time and full tag on hover. A newer image selected by the policy appears beside the commit and colours the card's Deploy button. A ready site shows only the build unless the card has a deploy result. While Flux waits for dependencies or Helm rolls out a build, the card shows progress and disables duplicate requests. The visible page checks all pending cards together every ten seconds for up to five minutes. Refresh checks the status again without requesting another deploy. A tracked build shows Ready when the selected tag matches the HelmRelease and both Flux and Helm report readiness for their current generations. The sign's typeface is fetched only for the characters in its `text=` parameter in `index.html`; add any new character there.
 
 Jobs is a 24-hour dial in Singapore time with one numbered ring per job, the most frequent outside. The hand is the present, a mark is a run in the coming 24 hours, and marks fade the longer there is to wait. A thinner mark is the hour of a job whose next run is further off. A red ring failed, an orange arc is running, and a dotted ring is suspended or missing. The rows in the list carry the same numbers. Pointing at either lights the other, and clicking a ring opens its row, which holds the job's purpose, recent runs, logs and schedule. `looks.js` reads the five standard cron fields as Kubernetes does, including date *or* weekday; a schedule it cannot read shows no marks and keeps its cron text.
 

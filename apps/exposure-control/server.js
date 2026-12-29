@@ -1597,6 +1597,11 @@ function conditionSummary(obj, type) {
     : [];
   const condition = conditions.find((item) => item && item.type === type) || null;
   if (!condition) return { status: "Unknown", message: "condition unavailable", reason: "Unknown" };
+  // The spec can already name the new image while Ready still describes the old one.
+  const observed = condition.observedGeneration ?? obj.status.observedGeneration;
+  if (observed != null && observed < obj.metadata?.generation) {
+    return { status: "Unknown", message: "Waiting for the current generation", reason: "Progressing" };
+  }
   return {
     status: condition.status || "Unknown",
     reason: condition.reason || "",
@@ -5643,6 +5648,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  conditionSummary,
   digestMatchesRemote,
   findLatestFromTags,
   findLatestHelmVersion,
