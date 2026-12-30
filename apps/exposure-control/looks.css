@@ -228,6 +228,36 @@
 .volumes .is-lit { color: var(--text-1); font-weight: 600; }
 .volumes [data-tone="high"] { color: var(--red); }
 
+/* Restarts: one row a container, newest first, under the readings that count
+   them. Red is a restart this hour, memory run out, or a container that cannot
+   stay up. A row opens on the log its last run left. */
+.reading-link { color: inherit; }
+.spectrum[data-go] { cursor: pointer; }
+.restart-out { align-self: end; color: var(--text-2); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.restart-out::after { content: " \2197"; }
+.restarts { border-top: 1px solid var(--text-1); list-style: none; }
+.restarts:has(> .restarts-empty:only-child) { border-top: 0; }
+.restart, .restarts-empty { border-bottom: 1px solid var(--quiet); }
+.restarts-empty { padding: 14px 0; color: var(--text-3); }
+.restarts:has(> .restarts-empty:only-child) .restarts-empty { padding: 0; border: 0; }
+.restart summary { display: grid; grid-template-columns: 76px minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, .8fr) minmax(0, 1fr) 11px; align-items: baseline; gap: 2px clamp(14px, 2.4vw, 36px); padding: 13px 0; cursor: pointer; list-style: none; outline: 0; }
+.restart summary::-webkit-details-marker { display: none; }
+.restart summary > * { display: grid; min-width: 0; }
+.restart summary b { overflow: hidden; font-size: 17px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.restart summary small { overflow: hidden; color: var(--text-3); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.restart [data-tone="high"] b, .restart[data-recent] time b { color: var(--red); }
+/* A plus that loses its upright when the row is open. */
+.restart summary::after { content: ""; align-self: center; width: 11px; height: 11px; background: linear-gradient(var(--text-1) 0 0) 50% / 100% 1px no-repeat, linear-gradient(var(--text-1) 0 0) 50% / 1px 100% no-repeat; transition: background-size 200ms ease; }
+.restart [open] > summary::after { background-size: 100% 1px, 1px 0; }
+@media (hover: hover) { .restart summary:hover .restart-what b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; } }
+.keyboard .restart summary:focus-visible { box-shadow: inset 2px 0 var(--text-1); }
+.restart-body { display: grid; gap: 12px; padding: 0 0 26px calc(76px + clamp(14px, 2.4vw, 36px)); }
+.restart-message { color: var(--text-1); }
+.restart-facts, .restart-note { color: var(--text-3); }
+.restart-log pre { max-height: min(52svh, 440px); margin-top: 8px; padding: 2px 0 2px 16px; overflow: auto; border-left: 1px solid var(--text-1); color: var(--text-2); font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; outline: 0; }
+.restart-log .is-bad { color: var(--red); }
+.keyboard .restart-log pre:focus-visible { box-shadow: 0 0 0 1px var(--text-1); }
+
 /* Upright windows put the readings under the hills. */
 @media (max-width: 700px) and (min-height: 480px), (orientation: portrait) {
   .ridge-stage { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 48px; padding-bottom: 24px; }
@@ -240,6 +270,16 @@
   #powerReadings { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
   .gauge { grid-template-columns: 54px minmax(0, 1fr) 54px; gap: 3px 10px; }
   .volumes li { min-height: 32px; }
+}
+/* Narrow windows stack a row's parts beside its time. */
+@media (max-width: 700px) {
+  .restart summary { grid-template-columns: 58px minmax(0, 1fr) 11px; row-gap: 3px; }
+  .restart summary > time { grid-row: span 4; }
+  .restart summary::after { grid-area: 1 / 3; }
+  .restart summary > span { grid-column: 2; }
+  .restart summary > span:not(.restart-what) { display: flex; gap: 8px; align-items: baseline; }
+  .restart summary > span:not(.restart-what) b { flex: none; font-size: 14px; }
+  .restart-body { padding-left: 0; }
 }
 
 /* Flat lines come to life, from the middle of the page outwards. Drawings below

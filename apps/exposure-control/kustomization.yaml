@@ -29,6 +29,7 @@ configMapGenerator:
       - manifest.webmanifest
       - panel-sans.woff2
       - renovate-dashboard.js
+      - restarts.js
       - server.js
       - update-policy.js
       - updates-view.js

@@ -105,6 +105,7 @@
         secrets: null,
         selectedSecret: null,
         metrics: {},
+        restarts: null,
       };
       let activePage = normalizePage(window.location.hash || '#overview');
       let hasLoadedDashboard = false;
@@ -207,6 +208,7 @@
       function normalizePage(value) {
         const candidate = String(value || '').replace(/^#/, '').trim().toLowerCase();
         if (candidate === 'audit' || candidate === 'transmission') return 'exposure';
+        if (candidate === 'restarts') return 'pulse';
         const knownPages = new Set(['overview', 'pulse', 'activity', 'updates', 'deploy', 'travel', 'exposure', 'tuning', 'jobs', 'secrets']);
         if (knownPages.has(candidate)) return candidate;
         return 'overview';
@@ -222,6 +224,10 @@
         window.scrollTo(0, 0);
         style.height = '';
       }
+
+      // Pulse's drawings above the restart list grow once their data arrives, so an
+      // address that names the list lands on it again after the first paint.
+      let restartsLanding = false;
 
       function setActivePage(page, options) {
         const requestedPage = String(page || '').replace(/^#/, '').trim().toLowerCase();
@@ -265,9 +271,13 @@
           history.scrollRestoration = 'manual';
           history.pushState(null, '', nextHash);
         }
-        // Two older addresses, both for the line under the names.
-        if (requestedPage === 'audit' || requestedPage === 'transmission') {
-          const land = () => accessFootEl.scrollIntoView({ block: 'start', behavior: 'auto' });
+        // Two older addresses, both for the line under the names, and Pulse's
+        // list of what restarted.
+        const landing = requestedPage === 'audit' || requestedPage === 'transmission' ? accessFootEl
+          : requestedPage === 'restarts' ? document.getElementById('pulseRestarts') : null;
+        restartsLanding = requestedPage === 'restarts';
+        if (landing) {
+          const land = () => landing.scrollIntoView({ block: 'start', behavior: 'auto' });
           land();
           // Once loaded, the browser goes to the address, which by now is the page's own.
           if (document.readyState !== 'complete') window.addEventListener('load', () => setTimeout(land), { once: true });
@@ -420,6 +430,7 @@
           if (/tuning/.test(target)) return 'Reading resource advisor';
           if (/activity/.test(target)) return 'Reading activity';
           if (/travel/.test(target)) return 'Checking travel readiness';
+          if (/restarts/.test(target)) return 'Reading restarts';
           return 'Syncing control plane';
         }
         if (/secrets/.test(target)) return 'Updating secrets';
@@ -868,18 +879,20 @@
           if (!link) {
             link = document.createElement('a');
             link.className = 'vital';
-            link.href = '#pulse';
+            link.href = label === 'Restarts' ? '#restarts' : '#pulse';
             link.style.setProperty('--i', index);
             vitals.appendChild(link);
           }
           link.dataset.tone = current > threshold ? 'warning' : 'neutral';
           const power = label === 'Power' ? powerVital(series) : null;
-          const caption = power ? power.caption : label;
+          // The restart figure says what restarted, so a glance can be enough.
+          const named = label === 'Restarts' && current > 0 ? recentRestarts() : [];
+          const caption = power ? power.caption : named.length ? 'Restarts · ' + named[0] + (named.length > 1 ? ' +' + (named.length - 1) : '') : label;
           link.setAttribute('aria-label', power ? power.label : caption + ' ' + value + (beside[label] ? ', ' + beside[label] : '') + ' · Pulse');
-          link.title = power ? power.title : label === 'Restarts' ? 'Last hour' : '';
+          link.title = power ? power.title : label === 'Restarts' ? (named.length ? 'Last hour: ' + named.join(', ') : 'Last hour') : '';
           link.innerHTML = (power ? power.value : '<span class="vital-value" data-roll="' + attrText(value) + '">' + value + '</span>' +
               (beside[label] ? '<span class="vital-aux">' + beside[label] + '</span>' : '')) +
-            '<span class="vital-label">' + caption + '</span>';
+            '<span class="vital-label">' + escapeHtml(caption) + '</span>';
         });
         if (dashboardState.metrics['node_ready|24h']) enter(vitals);
       }
@@ -918,6 +931,19 @@
         }
       }
 
+      // What restarted: Overview names it and Pulse lists it.
+      let restartsPending = null;
+      function loadRestarts() {
+        restartsPending ||= request('/api/restarts', 'GET')
+          .catch(() => ({ state: 'unavailable', entries: [] }))
+          .then((snapshot) => { dashboardState.restarts = snapshot; })
+          .finally(() => { restartsPending = null; });
+        return restartsPending;
+      }
+      const restartNodes = () => (pulseMetric('node_role')?.series || []).map((series) => series.labels.node);
+      const restartName = (entry) => window.Pulse.workloadName(entry.workload || window.Pulse.podName(entry.pod, restartNodes()), restartNodes());
+      const recentRestarts = () => [...new Set((dashboardState.restarts?.entries || []).filter((entry) => entry.restarts1h > 0).map(restartName))];
+
       function loadVitals(force) {
         if (vitalsPending) return vitalsPending;
         if (!['overview', 'pulse'].includes(activePage) || document.hidden || (!force && Date.now() - vitalsAt < 30000)) return;
@@ -926,6 +952,7 @@
           vitalsAt = pulseMetric('node_ready').state === 'live' ? Date.now() : 0;
           renderVitals();
           if (hasLoadedDashboard) renderOverview();
+          if (window.Pulse.last(pulseMetric('restarts_1h')?.series?.[0]) > 0) void loadRestarts().then(renderVitals);
         }).finally(() => { vitalsPending = null; });
         return vitalsPending;
       }
@@ -2763,6 +2790,7 @@
       function plot(node, read) {
         const entry = { node, view: null, size: '' };
         entry.survey = fx.survey(node, () => entry.view, (spot) => {
+          entry.spot = spot;
           const view = entry.view;
           if (!view) return;
           const { x = 0, y = 0, tag = '', text = '', time = '', line = '' } = read(spot, view) || {};
@@ -2795,7 +2823,8 @@
         readingsEl.innerHTML = vitalSeries(overviewNodes()).map(([name, series, format, threshold]) => {
           const text = format(time ? P.near(series, time) : P.last(series));
           const value = time ? P.near(series, time) : P.last(series);
-          return figure(time ? text : '<span data-roll="' + attrText(text) + '">' + text + '</span>', name === 'Restarts' ? 'Restarts, 1 h' : name, value > threshold ? ' data-tone="high"' : '');
+          const shown = figure(time ? text : '<span data-roll="' + attrText(text) + '">' + text + '</span>', name === 'Restarts' ? 'Restarts, 1 h' : name, value > threshold ? ' data-tone="high"' : '');
+          return name === 'Restarts' ? '<a class="reading-link" href="#restarts" title="What restarted">' + shown + '</a>' : shown;
         }).join('');
       }
 
@@ -2877,12 +2906,24 @@
           const [head, node] = machinesEl.children[index].children;
           node.setAttribute('aria-label', 'Memory by pod on ' + model.name);
           head.innerHTML = P.machine(model);
-          if (!machinePlots.has(model.name)) machinePlots.set(model.name, plot(node, (spot, view) => {
-            if (!spot) return { text: view.items.length + ' pods' };
-            const { pod, name } = view.items[spot.column];
-            const facts = [P.fmt.bytes(pod.usage) + (pod.request ? ' of ' + P.fmt.bytes(pod.request) : ''), Math.round(pod.restarts || 0) ? Math.round(pod.restarts) + ' restarted' : '', pod.phase === 'Running' ? '' : pod.phase].filter(Boolean).join(', ');
-            return { x: (spot.column + .5) / view.items.length, y: 1 - Math.max(view.items[spot.column].level || 0, 0), tag: '<b>' + escapeHtml(name) + '</b> ' + facts, text: pod.namespace + '/' + pod.name + ', ' + facts };
-          }));
+          if (!machinePlots.has(model.name)) {
+            const entry = plot(node, (spot, view) => {
+              node.toggleAttribute('data-go', Boolean(spot && Math.round(view.items[spot.column].pod.restarts || 0)));
+              if (!spot) return { text: view.items.length + ' pods' };
+              const { pod, name } = view.items[spot.column];
+              const restarted = Math.round(pod.restarts || 0);
+              const facts = [P.fmt.bytes(pod.usage) + (pod.request ? ' of ' + P.fmt.bytes(pod.request) : ''), restarted ? restarted + ' restarted' : '', pod.phase === 'Running' ? '' : pod.phase].filter(Boolean).join(', ');
+              return { x: (spot.column + .5) / view.items.length, y: 1 - Math.max(view.items[spot.column].level || 0, 0), tag: '<b>' + escapeHtml(name) + '</b> ' + facts + (restarted ? ' · why ↓' : ''), text: pod.namespace + '/' + pod.name + ', ' + facts };
+            });
+            // A pod with a red restart mark opens its row in the restart list.
+            const follow = () => {
+              const pod = entry.spot && entry.view?.items[entry.spot.column]?.pod;
+              if (pod && Math.round(pod.restarts || 0)) showRestarts((item) => item.namespace === pod.namespace && item.pod === pod.name);
+            };
+            node.addEventListener('click', follow);
+            node.addEventListener('keydown', (event) => { if (event.key === 'Enter') follow(); });
+            machinePlots.set(model.name, entry);
+          }
           const own = pods.filter((pod) => pod.node === model.name).sort((a, b) => (b.usage ?? -1) - (a.usage ?? -1) || a.name.localeCompare(b.name));
           machinePlots.get(model.name).paint(P.spectrum(own.map((pod) => ({
             pod, name: P.podName(pod.name, nodes), level: P.numeric(pod.usage) ? pod.usage / full : null, mark: P.numeric(pod.request) ? pod.request / full : null,
@@ -2924,6 +2965,121 @@
       });
       volumesEl.addEventListener('pointerleave', () => storagePlot.survey.set(null));
 
+      /* Restarts: what restarted, how its run ended and the log the run left. */
+      const restartsEl = document.getElementById('restartList');
+      const restartUi = { open: new Set(), logs: new Map(), markup: '' };
+      const restartKey = (entry) => entry.namespace + '/' + entry.pod + '/' + entry.container;
+      const restartClock = new Intl.DateTimeFormat('en-GB', { timeZone: CLOCK_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+      const restartEntry = (key) => (dashboardState.restarts?.entries || []).find((entry) => restartKey(entry) === key);
+
+      function restartLog(key) {
+        const log = restartUi.logs.get(key);
+        if (!log) return '<p class="restart-note">Reading the log…</p>';
+        if (log.state !== 'live') return '<p class="restart-note">' + escapeHtml(log.detail || 'Log unavailable.') + '</p>';
+        if (!log.lines.length) return '<p class="restart-note">The run that stopped wrote no log.</p>';
+        // Lines that say something failed are the ones to read first.
+        const lines = log.lines.map((line) => /\b(fatal|panic|error|exception|traceback|oom)\b/i.test(line) ? '<span class="is-bad">' + escapeHtml(line) + '</span>' : escapeHtml(line));
+        return '<p class="restart-note">' + (log.cut ? 'Last ' + log.lines.length + ' lines' : 'Log') + ' of the run that stopped</p><pre tabindex="0">' + lines.join('\n') + '</pre>';
+      }
+
+      function restartRow(entry, now) {
+        const P = window.Pulse;
+        const key = restartKey(entry);
+        const name = restartName(entry);
+        const end = P.stopped(entry);
+        const state = P.standing(entry.now, now);
+        const at = P.numeric(entry.stoppedAt);
+        const where = [entry.namespace, entry.container !== name ? entry.container : ''].filter(Boolean).join(' · ');
+        const facts = [
+          'Pod ' + entry.pod,
+          entry.node ? 'on ' + entry.node : '',
+          P.numeric(entry.memoryLimit) && entry.reason !== 'OOMKilled' ? 'memory limit ' + P.fmt.bytes(entry.memoryLimit) : '',
+          P.numeric(entry.restartsTotal) ? entry.restartsTotal + (entry.restartsTotal === 1 ? ' restart' : ' restarts') + ' in the pod’s life' : '',
+        ].filter(Boolean).map(escapeHtml).join(' · ');
+        const part = (className, tone, head, note) => '<span class="' + className + '"' + (tone ? ' data-tone="' + tone + '"' : '') + '><b>' + escapeHtml(head) + '</b><small>' + escapeHtml(note) + '</small></span>';
+        return '<li class="restart" data-key="' + attrText(key) + '"' + (entry.restarts1h > 0 ? ' data-recent' : '') + '>' +
+          '<details' + (restartUi.open.has(key) ? ' open' : '') + '><summary title="' + attrText(entry.namespace + '/' + entry.pod + ', ' + entry.container) + '">' +
+          '<time' + (at ? ' datetime="' + new Date(entry.stoppedAt).toISOString() + '"' : '') + '><b>' + (at ? restartClock.format(new Date(entry.stoppedAt)) : '—') + '</b><small>' + (at ? P.span(now - entry.stoppedAt) + ' ago' : '') + '</small></time>' +
+          part('restart-what', '', name, where) +
+          part('restart-why', end.tone, end.why, end.detail) +
+          part('restart-count', '', entry.restarts24h === 1 ? 'Once' : entry.restarts24h + ' times', entry.restarts1h > 0 ? entry.restarts1h + ' in the last hour' : 'in 24 h') +
+          part('restart-now', state.tone, state.text, state.detail) +
+          '</summary><div class="restart-body">' +
+          (entry.message ? '<p class="restart-message">' + escapeHtml(entry.message) + '</p>' : '') +
+          '<p class="restart-facts">' + facts + '</p>' +
+          '<div class="restart-log">' + restartLog(key) + '</div>' +
+          (entry.grafana ? '<p><a class="restart-out" href="' + attrText(entry.grafana) + '" target="_blank" rel="noreferrer">Memory and CPU around the restart, in Grafana</a></p>' : '') +
+          '</div></details></li>';
+      }
+
+      function paintRestarts() {
+        const snapshot = dashboardState.restarts;
+        const live = snapshot?.state === 'live';
+        document.getElementById('restartReadings').innerHTML =
+          figure(live ? String(snapshot.restarts1h) : '—', 'Last hour', live && snapshot.restarts1h > 0 ? ' data-tone="high"' : '') +
+          figure(live ? String(snapshot.restarts24h) : '—', '24 h') +
+          (snapshot?.grafana ? '<a class="restart-out" href="' + attrText(snapshot.grafana) + '" target="_blank" rel="noreferrer">All in Grafana</a>' : '');
+        const note = (text) => '<li class="restarts-empty">' + text + '</li>';
+        const markup = !snapshot ? ''
+          : !live ? note('Unavailable' + (snapshot.detail ? ': ' + escapeHtml(snapshot.detail) : '') + '.')
+          : !snapshot.entries.length ? note('Nothing restarted in the last 24 hours.')
+          : snapshot.entries.map((entry) => restartRow(entry, Date.now())).join('') + (snapshot.more ? note(snapshot.more + ' more in Grafana.') : '');
+        if (markup === restartUi.markup) return;
+        const held = document.activeElement?.closest?.('.restart')?.dataset.key;
+        restartUi.markup = markup;
+        restartsEl.innerHTML = markup;
+        if (held) restartsEl.querySelector('[data-key="' + CSS.escape(held) + '"] summary')?.focus({ preventScroll: true });
+        for (const pre of restartsEl.querySelectorAll('pre')) pre.scrollTop = pre.scrollHeight;
+      }
+
+      // The log of the run that stopped is read once a row opens, and again only
+      // after another restart.
+      async function loadRestartLog(key) {
+        const entry = restartEntry(key);
+        if (!entry) return;
+        const kept = restartUi.logs.get(key);
+        if (kept && kept.state !== 'error' && kept.stoppedAt === entry.stoppedAt) return;
+        restartUi.logs.delete(key);
+        let log;
+        try {
+          log = await request('/api/restarts/log?' + new URLSearchParams({ namespace: entry.namespace, pod: entry.pod, container: entry.container }), 'GET');
+        } catch (err) {
+          log = { state: 'error', detail: 'Log unavailable: ' + err.message };
+        }
+        restartUi.logs.set(key, { ...log, stoppedAt: entry.stoppedAt });
+        const shown = restartsEl.querySelector('[data-key="' + CSS.escape(key) + '"] .restart-log');
+        if (!shown) return;
+        shown.innerHTML = restartLog(key);
+        const pre = shown.querySelector('pre');
+        if (pre) pre.scrollTop = pre.scrollHeight;
+      }
+      restartsEl.addEventListener('toggle', (event) => {
+        const key = event.target.closest?.('.restart')?.dataset.key;
+        if (!key) return;
+        if (event.target.open) {
+          restartUi.open.add(key);
+          void loadRestartLog(key);
+        } else {
+          restartUi.open.delete(key);
+        }
+      }, true);
+
+      // Every way in lands on the list; a pod's mark also opens its row.
+      function showRestarts(match) {
+        const entry = match && (dashboardState.restarts?.entries || []).find(match);
+        const row = entry && restartsEl.querySelector('[data-key="' + CSS.escape(restartKey(entry)) + '"]');
+        const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+        (row || document.getElementById('pulseRestarts')).scrollIntoView({ block: row ? 'center' : 'start', behavior });
+        if (!row) return;
+        row.querySelector('details').open = true;
+        row.querySelector('summary').focus({ preventScroll: true });
+      }
+      pulseEl.addEventListener('click', (event) => {
+        if (!event.target.closest('a[href="#restarts"]')) return;
+        event.preventDefault();
+        showRestarts();
+      });
+
       // The two stacked drawings are laid out in pixels, so they follow their size.
       const ridgeSizes = new ResizeObserver(() => window.requestAnimationFrame(() => {
         for (const [entry, paint] of [[ridgePlot, paintRidge], [weekPlot, paintWeek]]) {
@@ -2941,8 +3097,11 @@
       function renderPulse() {
         paintRidge();
         paintMachines();
+        paintRestarts();
         paintPower();
         paintStorage();
+        if (restartsLanding && activePage === 'pulse') document.getElementById('pulseRestarts').scrollIntoView({ block: 'start', behavior: 'auto' });
+        restartsLanding = false;
         if (!pulseDrawn && activePage === 'pulse') fx.arrive(pulseEl);
         pulseDrawn = true;
       }
@@ -2951,7 +3110,7 @@
         if (pulseRequest) return pulseRequest;
         const status = document.getElementById('pulseStatus');
         pulseRequest = (async () => {
-          await Promise.all([loadVitals(true), ...pulseBatches.map(({ names, range }) => loadMetrics(names, range)), (async () => {
+          await Promise.all([loadVitals(true), loadRestarts(), ...pulseBatches.map(({ names, range }) => loadMetrics(names, range)), (async () => {
             try {
               dashboardState.monthlyPower = await request('/api/power-cost-ledger', 'GET');
             } catch {

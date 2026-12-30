@@ -26,6 +26,7 @@ function routing() {
     node.querySelector = () => node.heading;
     return [id, node];
   }));
+  nodes.pulseRestarts = element('pulseRestarts');
   const loads = [];
   const context = {
     document: { readyState: 'complete', documentElement: { dataset: {} }, getElementById: (id) => nodes[id] },
@@ -91,6 +92,18 @@ test('legacy deep links still reveal and scroll to audit or Transmission', () =>
   assert.equal(context.accessFootEl.scrolled, 4);
   context.setActivePage('#unknown');
   assert.equal(context.activePage, 'overview');
+});
+
+test('the restart figure opens Pulse at the list of what restarted', () => {
+  const { context, nodes, loads } = routing();
+  context.setActivePage('#restarts', { replace: true });
+  assert.equal(context.activePage, 'pulse');
+  assert.equal(nodes.pulse.hidden, false);
+  assert.equal(nodes.pulseRestarts.scrolled, 1);
+  assert.equal(context.window.location.hash, '#pulse');
+  assert.ok(loads.includes('pulse'));
+  context.setActivePage('#pulse');
+  assert.equal(nodes.pulseRestarts.scrolled, 1, 'Pulse itself opens at its top');
 });
 
 test('page navigation loads lazy inventories but reuses an existing snapshot', () => {
@@ -483,7 +496,7 @@ test('Overview and Pulse share pending metrics and drop readings on failure', as
   const context = {
     activePage: 'overview', document: { hidden: false }, hasLoadedDashboard: true,
     dashboardState: { metrics: {} }, renderVitals() {}, renderOverview() {},
-    window: { Pulse: { fetch: (names) => {
+    window: { Pulse: { last: require('./pulse').last, fetch: (names) => {
       requests.push(names);
       return new Promise((resolve) => { finish = resolve; });
     } } },
@@ -538,4 +551,46 @@ test('Overview Power leads with the month-to-date cost and keeps the live draw s
   assert.match(missing.value, /vital-money is-empty" data-roll="—">—</);
   assert.doesNotMatch(missing.value, /vital-aux/, 'no draw, no second dash');
   assert.match(missing.label, /cost unavailable/);
+});
+
+test('Overview names what restarted this hour and reads the list only when something did', async () => {
+  const Pulse = require('./pulse');
+  const calls = [];
+  const context = {
+    activePage: 'overview', document: { hidden: false }, hasLoadedDashboard: false,
+    dashboardState: { metrics: {} }, renderVitals() { calls.push('vitals'); }, renderOverview() {},
+    request: async (path) => {
+      calls.push(path);
+      return { state: 'live', entries: [
+        { namespace: 'default', pod: 'sonarr-7c9d8b6f5d-x2x9q', container: 'app', workload: 'sonarr', restarts1h: 2 },
+        { namespace: 'monitoring', pod: 'kube-prometheus-stack-grafana-6d9f8c7b5-abcde', container: 'grafana', workload: 'kube-prometheus-stack-grafana', restarts1h: 1 },
+        { namespace: 'kube-system', pod: 'kube-scheduler-talos-7nf-osf', container: 'kube-scheduler', workload: null, restarts1h: 1 },
+        { namespace: 'default', pod: 'sonarr-7c9d8b6f5d-x2x9q', container: 'exporter', workload: 'sonarr', restarts1h: 1 },
+        { namespace: 'flux-system', pod: 'external-dns-69d9c9d6f4-hjfwm', container: 'main', workload: 'external-dns', restarts1h: 0 },
+      ] };
+    },
+    window: { Pulse: { ...Pulse, fetch: async (names) => ({ metrics: Object.fromEntries(names.map((name) => [name, {
+      state: 'live', series: name === 'node_role' ? [{ labels: { node: 'talos-7nf-osf', role: 'control-plane' }, values: [[1, 1]] }]
+        : [{ labels: {}, values: [[1, name === 'restarts_1h' ? 0 : 1]] }],
+    }])) }) } },
+  };
+  vm.createContext(context);
+  vm.runInContext(between('      let vitalsAt =', '      function vitalSeries(') +
+    between('      const pulseMetric =', '      const pulseEl =') +
+    between('      async function loadMetrics(', '      function renderOverview()'), context);
+
+  await context.loadVitals(true);
+  assert.ok(!calls.some((call) => String(call).startsWith('/api/restarts')), 'a quiet hour reads no list');
+
+  const fetchQuiet = context.window.Pulse.fetch;
+  context.window.Pulse.fetch = async (names) => {
+    const snapshot = await fetchQuiet(names);
+    snapshot.metrics.restarts_1h.series[0].values = [[1, 5]];
+    return snapshot;
+  };
+  await context.loadVitals(true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls.filter((call) => call === '/api/restarts').length, 1);
+  assert.equal(calls.at(-1), 'vitals', 'the figure repaints once the names arrive');
+  assert.deepEqual([...vm.runInContext('recentRestarts()', context)], ['sonarr', 'grafana', 'kube-scheduler']);
 });

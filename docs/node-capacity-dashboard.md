@@ -66,6 +66,19 @@ The one-hour OOM count includes containers that restarted and whose latest
 termination reason was OOMKilled. Select a workload or pod name for the
 corresponding Kubernetes dashboard under Diagnostics.
 
+## Restarts
+
+The full-width restart table lists every container whose last run ended in the
+past 24 hours, newest first: when it stopped, namespace, pod, container, the
+last termination reason and exit code, and its restarts in 24 hours and in the
+last hour. Out of memory and any restart in the last hour are red. It follows
+the namespace and pod selections. Select a pod for its memory and CPU over the
+day; the panel link opens the control panel's
+[restart list](./controlpanel-pulse.md#restarts), which adds each run's present
+state and log. Its rows come from `kube_pod_container_status_last_terminated_*`
+and `kube_pod_container_status_restarts_total`. The control panel links here
+with `viewPanel=panel-14`, so keep that panel id.
+
 ## Flux and changes
 
 The exception table shows unready or suspended resources from

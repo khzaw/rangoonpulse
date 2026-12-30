@@ -405,8 +405,44 @@
     });
   }
 
+  // Restarts, in words. A span reads in its largest whole unit.
+  function span(ms) {
+    if (!numeric(ms) || ms < 0) return '';
+    const minutes = Math.floor(ms / 60000);
+    if (minutes < 1) return 'under a minute';
+    if (minutes < 60) return minutes + '\u00a0min';
+    const hours = Math.floor(minutes / 60);
+    return hours < 48 ? hours + '\u00a0h' : Math.floor(hours / 24) + '\u00a0d';
+  }
+  const words = (reason) => String(reason || '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/^./, (first) => first.toUpperCase());
+  // Exit codes above 128 are 128 plus the signal that ended the process.
+  const SIGNALLED = { 130: 'Interrupted', 134: 'Aborted', 137: 'Killed', 139: 'Crashed', 143: 'Stopped' };
+  function stopped(entry = {}) {
+    const code = Number.isInteger(entry.exitCode) ? entry.exitCode : null;
+    const ran = numeric(entry.startedAt) && numeric(entry.stoppedAt) ? 'ran ' + span(entry.stoppedAt - entry.startedAt) : '';
+    const exit = code === null ? '' : 'exit ' + code;
+    if (entry.reason === 'OOMKilled') {
+      return { why: 'Out of memory', detail: [numeric(entry.memoryLimit) ? 'limit ' + fmt.bytes(entry.memoryLimit) : '', ran].filter(Boolean).join(' · '), tone: 'high' };
+    }
+    const named = entry.reason && !/^(Error|Completed)$/.test(entry.reason) ? words(entry.reason) : '';
+    const why = named || (code === 0 ? 'Exited cleanly' : SIGNALLED[code] || (code === null ? 'Stopped' : 'Failed'));
+    return { why, detail: [exit, ran].filter(Boolean).join(' · '), tone: '' };
+  }
+  function standing(state = {}, at = Date.now()) {
+    if (state.state === 'running') {
+      const up = numeric(state.since) ? 'up ' + span(at - state.since) : '';
+      return state.ready === false ? { text: 'Not ready', detail: up, tone: 'high' } : { text: 'Running', detail: up, tone: '' };
+    }
+    if (state.state === 'waiting') {
+      return state.reason === 'CrashLoopBackOff' ? { text: 'Crash loop', detail: 'waiting to retry', tone: 'high' } : { text: words(state.reason) || 'Waiting', detail: '', tone: 'high' };
+    }
+    if (state.state === 'terminated') return { text: words(state.reason) || 'Stopped', detail: '', tone: '' };
+    if (state.state === 'gone') return { text: 'Replaced', detail: 'pod is gone', tone: '' };
+    return { text: '—', detail: '', tone: '' };
+  }
+
   const Pulse = {
-    numeric, esc, clamp, values, last, near, byLabel, fmt, number, alignSeries, workloadName, podName, claimName, workloads, centred, days, hourTicks, ridge, spectrum, machine, months, power, projectFull, joinPvcs, joinPods,
+    numeric, esc, clamp, values, last, near, byLabel, fmt, number, alignSeries, workloadName, podName, claimName, workloads, centred, days, hourTicks, ridge, spectrum, machine, months, power, projectFull, joinPvcs, joinPods, span, stopped, standing,
     async fetch(names, range = '24h') {
       const response = await root.fetch('/api/metrics?' + new URLSearchParams({ names: names.join(','), range }), { signal: AbortSignal.timeout(20000) });
       if (!response.ok) throw new Error('Metrics unavailable (' + response.status + ')');

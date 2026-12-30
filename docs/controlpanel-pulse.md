@@ -1,6 +1,6 @@
 ---
 title: Control Panel Pulse
-summary: Read-only CPU, node, power, storage, and pod telemetry in the operator cockpit.
+summary: Read-only CPU, node, restart, power, storage, and pod telemetry in the operator cockpit.
 status: active
 owner: homelab
 last_reviewed: 2026-12-31
@@ -171,12 +171,44 @@ Projections under 30 days are shown, in red. `pvc_util_7d` returns every volume 
 three-hour steps, rounded to four places, so that the whole inventory fits the
 response budget.
 
+## Restarts
+
+The Restarts section under Machines lists every container whose last run ended
+in the past 24 hours, newest first. Each row gives the time it stopped, the
+workload, namespace and container, how the run ended (out of memory with its
+limit, the exit code or a named reason, and how long it ran), the restarts in
+24 hours and in the last hour, and what the container is doing now. Red marks a
+restart in the last hour, an out-of-memory kill, a crash loop or a container that
+is not ready. Opening a row shows the termination message, the pod and node, and
+the last 80 lines logged by the run that stopped, with lines that report a
+failure in red. Every row links to Grafana's Kubernetes / Compute Resources / Pod
+dashboard, from three hours before the stop. The section's own link opens the
+[Workloads restart table](./node-capacity-dashboard.md#restarts).
+
+Overview's Restarts figure opens `#restarts`, which lands on this section, and
+names the workloads that restarted in the last hour. Pulse's restart reading
+scrolls to it, and selecting a pod with a restart mark opens that pod's row.
+
+`GET /api/restarts` takes no parameters. It joins six fixed instant queries over
+kube-state-metrics (last termination time, reason and exit code, restarts in 24
+hours and in one hour, and lifetime restarts) with one Kubernetes API read for
+each listed pod, at most 20, for its present state, owner, memory limit and the
+exact end of the last run. Without the Kubernetes API the list stands on
+Prometheus alone, and a pod that has gone reads as replaced. At most 40 rows
+are returned, and the result is cached for 30 seconds.
+
+`GET /api/restarts/log?namespace=&pod=&container=` returns the container's
+previous log, cleaned of control characters, for containers on that list only.
+It reads at most 80 lines and 32 KiB through the existing cluster-wide
+`pods/log` permission. A replaced pod, or a run whose log the kubelet no longer
+holds, reads as gone rather than failed.
+
 ## Pods
 
 Under each machine every pod is one upright line, as tall as the memory it uses,
 largest first. All machines share one scale, set by the largest pod. The part of a
 line above the pod's memory request is red, and a red dash under the baseline
-marks a restart within 24 hours. A dash at the baseline is a pod without a
+marks a restart within 24 hours; selecting that pod opens its restart row. A dash at the baseline is a pod without a
 reading. Completed pods with no matching phase series display an unknown phase
 rather than Running.
 
@@ -188,7 +220,8 @@ is up.
 
 ## Delivery and validation
 
-Models and drawings live in `apps/exposure-control/pulse.js`; pointer, touch and
+Models and drawings live in `apps/exposure-control/pulse.js`, and the restart
+list's server side in `restarts.js`; pointer, touch and
 key reading (`survey`) and figure transitions come from `fx.js`, and the page's
 look is block 2 of `looks.css`. All are registered in the Kustomize
 ConfigMap, server asset map/versioning, and deferred HTML scripts. There are no

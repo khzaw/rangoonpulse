@@ -523,6 +523,29 @@ test("metrics route rejects arbitrary queries, malformed ranges and duplicate pa
   assert.equal(panel.observations.length, 0);
 });
 
+test("restart routes take no free queries and read only containers on the list", async () => {
+  const listed = { namespace: "default", pod: "sonarr-7c9d8b6f5d-x2x9q", container: "app" };
+  const panel = await startMetricsPanel((url) => {
+    const query = url.searchParams.get("query");
+    const value = /last_terminated_timestamp/.test(query) ? String(Date.now() / 1000 - 600) : /reason/.test(query) ? "1" : /exitcode/.test(query) ? "137" : "1";
+    return prometheusPayload(url, [{ metric: { ...listed, ...(/reason/.test(query) ? { reason: "OOMKilled" } : {}) }, value: [1, value] }]);
+  }, { KUBERNETES_SERVICE_HOST: "" });
+  for (const pathname of ["/api/restarts?force=1", "/api/restarts/log", "/api/restarts/log?namespace=default&pod=p", "/api/restarts/log?namespace=default&pod=p&container=c&previous=false", "/api/restarts/log?namespace=default&namespace=x&pod=p&container=c"]) {
+    assert.equal((await panel.get(pathname)).status, 400, pathname);
+  }
+  assert.equal(panel.observations.length, 0);
+
+  const response = await panel.get("/api/restarts");
+  assert.equal(response.status, 200);
+  const snapshot = response.json();
+  assert.equal(snapshot.state, "live");
+  assert.deepEqual([snapshot.restarts1h, snapshot.restarts24h], [1, 1]);
+  assert.deepEqual(snapshot.entries.map((entry) => [entry.pod, entry.reason, entry.exitCode]), [[listed.pod, "OOMKilled", 137]]);
+  assert.match(snapshot.entries[0].grafana, /^https:\/\/grafana\.example\.test\/d\/6581e46e4e5c7ba40a07646395ef7b23\?var-namespace=default&var-pod=sonarr-7c9d8b6f5d-x2x9q&from=\d+&to=\d+$/);
+  assert.equal((await panel.get("/api/restarts/log?namespace=default&pod=other&container=app")).status, 404);
+  assert.equal((await panel.get("/api/restarts/log?namespace=default&pod=" + listed.pod + "&container=app")).status, 502, "no cluster, no log");
+});
+
 test("metrics ranges clamp, fixed history ignores requested range, and endpoints stay within the point cap", async () => {
   const panel = await startMetricsPanel((url) => {
     if (!url.pathname.endsWith("query_range")) return prometheusPayload(url);

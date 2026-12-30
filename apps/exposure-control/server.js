@@ -12,6 +12,7 @@ const { createExposureCore, ExposureError, normalizeAuthMode } = require("./expo
 const { createAccessVerifier, describeError, AccessTokenError } = require("./access-jwt.js");
 const { createJellyfin } = require("./jellyfin.js");
 const { createDnsUsage } = require("./dns-usage.js");
+const { createRestarts, RestartsError } = require("./restarts.js");
 
 const CONFIGURED_BASE_DOMAIN = String(
   process.env.PUBLIC_DOMAIN || process.env.BASE_DOMAIN || process.env.base_domain || "",
@@ -167,6 +168,9 @@ const TRANSMISSION_VPN_RUNTIME_CONFIGMAP_FALLBACK =
 const TRANSMISSION_VPN_WEBUI_URL = expandBaseDomainTokens(
   process.env.TRANSMISSION_VPN_WEBUI_URL || "https://torrent-vpn.${BASE_DOMAIN}",
 );
+const GRAFANA_URL = expandBaseDomainTokens(
+  process.env.GRAFANA_URL || "https://grafana.${BASE_DOMAIN}",
+).replace(/\/+$/, "");
 const RESOURCE_ADVISOR_UI_URL =
   process.env.RESOURCE_ADVISOR_UI_URL ||
   "http://resource-advisor-exporter.monitoring.svc.cluster.local:8081/api/ui.json";
@@ -2724,6 +2728,34 @@ function digestMatchesRemote(currentDigest, remoteManifest) {
   );
 }
 
+// One instant query for the restart list, labels kept; it shares the metrics slots.
+async function prometheusRows(expr) {
+  return withMetricsQuerySlot(async () => {
+    const url = new URL("/api/v1/query", PROMETHEUS_URL);
+    url.searchParams.set("query", expr);
+    const response = await requestUrl(url.toString(), {
+      headers: { accept: "application/json", "user-agent": "exposure-control/1.0" },
+      timeoutMs: METRICS_HTTP_TIMEOUT_MS,
+      totalTimeoutMs: METRICS_HTTP_TIMEOUT_MS,
+      maxBodyBytes: METRICS_MAX_UPSTREAM_BYTES,
+    });
+    if (response.statusCode !== 200) throw new Error("prometheus request failed (" + response.statusCode + ")");
+    const payload = JSON.parse(response.body);
+    if (payload.status !== "success" || payload.data?.resultType !== "vector" || !Array.isArray(payload.data.result)) {
+      throw new Error("invalid Prometheus response");
+    }
+    if (payload.data.result.length > 500) throw new Error("restart query exceeded series limit");
+    return payload.data.result;
+  });
+}
+
+const restarts = createRestarts({
+  query: prometheusRows,
+  kubeGetJson,
+  kubeRequest,
+  grafanaUrl: GRAFANA_URL,
+});
+
 function kubeApiAvailable() {
   return (
     Boolean(KUBE_SERVICE_HOST) &&
@@ -5206,6 +5238,24 @@ async function handleApi(req, res, parsedUrl) {
       return sendJson(res, 200, await getPowerLedgerSnapshot());
     } catch {
       return sendJson(res, 503, { state: "unavailable", months: [], recordedAt: null, error: "Saved monthly totals unavailable" });
+    }
+  }
+
+  if (req.method === "GET" && pathname === "/api/restarts") {
+    if ([...parsedUrl.searchParams.keys()].length) return sendJson(res, 400, { error: "unsupported parameter" });
+    return sendJson(res, 200, await restarts.snapshot());
+  }
+
+  if (req.method === "GET" && pathname === "/api/restarts/log") {
+    const params = parsedUrl.searchParams;
+    const names = ["namespace", "pod", "container"];
+    if ([...params.keys()].some((key) => !names.includes(key)) || names.some((key) => params.getAll(key).length !== 1)) {
+      return sendJson(res, 400, { error: "namespace, pod and container are required once each" });
+    }
+    try {
+      return sendJson(res, 200, await restarts.log(Object.fromEntries(names.map((key) => [key, params.get(key)]))));
+    } catch (err) {
+      return sendJson(res, err instanceof RestartsError ? err.status : 502, { error: String(err.message).slice(0, 160) });
     }
   }
 

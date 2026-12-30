@@ -260,3 +260,25 @@ test("fetch rejects malformed snapshots instead of displaying false live status"
     await assert.rejects(Pulse.fetch(["cluster_watts"]), /Invalid metrics response/);
   }
 });
+
+test("a restart reads as how the run ended, how long it ran and what the container does now", () => {
+  const hour = 3600_000;
+  const at = Date.parse("2026-12-31T06:00:00Z");
+  assert.deepEqual(Pulse.stopped({ reason: "OOMKilled", exitCode: 137, memoryLimit: 512 * 2 ** 20, startedAt: at - 5 * hour, stoppedAt: at }),
+    { why: "Out of memory", detail: "limit 512\u00a0Mi · ran 5\u00a0h", tone: "high" });
+  assert.deepEqual(Pulse.stopped({ reason: "Error", exitCode: 137 }), { why: "Killed", detail: "exit 137", tone: "" });
+  assert.deepEqual(Pulse.stopped({ reason: "Error", exitCode: 143 }), { why: "Stopped", detail: "exit 143", tone: "" });
+  assert.deepEqual(Pulse.stopped({ reason: "Error", exitCode: 1, startedAt: at - 3 * 24 * hour, stoppedAt: at }), { why: "Failed", detail: "exit 1 · ran 3\u00a0d", tone: "" });
+  assert.deepEqual(Pulse.stopped({ reason: "Completed", exitCode: 0 }), { why: "Exited cleanly", detail: "exit 0", tone: "" });
+  assert.deepEqual(Pulse.stopped({ reason: "ContainerCannotRun", exitCode: 128 }), { why: "Container cannot run", detail: "exit 128", tone: "" });
+  assert.deepEqual(Pulse.stopped({}), { why: "Stopped", detail: "", tone: "" });
+
+  assert.deepEqual(Pulse.standing({ state: "running", since: at - 40 * 60_000, ready: true }, at), { text: "Running", detail: "up 40\u00a0min", tone: "" });
+  assert.deepEqual(Pulse.standing({ state: "running", since: at - 30_000, ready: false }, at), { text: "Not ready", detail: "up under a minute", tone: "high" });
+  assert.deepEqual(Pulse.standing({ state: "waiting", reason: "CrashLoopBackOff" }, at), { text: "Crash loop", detail: "waiting to retry", tone: "high" });
+  assert.deepEqual(Pulse.standing({ state: "waiting", reason: "ImagePullBackOff" }, at), { text: "Image pull back off", detail: "", tone: "high" });
+  assert.deepEqual(Pulse.standing({ state: "gone" }, at), { text: "Replaced", detail: "pod is gone", tone: "" });
+  assert.deepEqual(Pulse.standing(undefined, at), { text: "—", detail: "", tone: "" });
+  assert.equal(Pulse.span(-1), "");
+  assert.equal(Pulse.span(47 * hour), "47\u00a0h");
+});

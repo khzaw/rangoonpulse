@@ -677,17 +677,88 @@ data:
           "options": {"showHeader": true, "cellHeight": "sm", "sortBy": []}
         },
         {
+          "id": 14,
+          "type": "table",
+          "title": "Restarts · containers whose last run ended in 24h",
+          "gridPos": {"x": 0, "y": 25, "w": 24, "h": 8},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "description": "Newest first. Select a pod for its memory and CPU around the restart. The control panel's Pulse page adds each run's end, present state and log.",
+          "links": [
+            {
+              "title": "Restarts with logs",
+              "type": "link",
+              "url": "https://controlpanel.${BASE_DOMAIN}/#restarts",
+              "keepTime": false,
+              "targetBlank": false
+            }
+          ],
+          "targets": [
+            {"refId": "A", "expr": "max by (namespace, pod, container) (kube_pod_container_status_last_terminated_timestamp{namespace=~\"$namespace\",pod=~\"$pod\"}) * 1000 > (time() - 86400) * 1000", "instant": true, "range": false, "format": "table"},
+            {"refId": "B", "expr": "round(sum by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total{namespace=~\"$namespace\",pod=~\"$pod\"}[24h]))) and on (namespace, pod, container) (max by (namespace, pod, container) (kube_pod_container_status_last_terminated_timestamp{namespace=~\"$namespace\",pod=~\"$pod\"}) > time() - 86400)", "instant": true, "range": false, "format": "table"},
+            {"refId": "C", "expr": "round(sum by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total{namespace=~\"$namespace\",pod=~\"$pod\"}[1h]))) and on (namespace, pod, container) (max by (namespace, pod, container) (kube_pod_container_status_last_terminated_timestamp{namespace=~\"$namespace\",pod=~\"$pod\"}) > time() - 86400)", "instant": true, "range": false, "format": "table"},
+            {"refId": "D", "expr": "max by (namespace, pod, container, reason) (kube_pod_container_status_last_terminated_reason{namespace=~\"$namespace\",pod=~\"$pod\"} == 1) and on (namespace, pod, container) (max by (namespace, pod, container) (kube_pod_container_status_last_terminated_timestamp{namespace=~\"$namespace\",pod=~\"$pod\"}) > time() - 86400)", "instant": true, "range": false, "format": "table"},
+            {"refId": "E", "expr": "max by (namespace, pod, container) (kube_pod_container_status_last_terminated_exitcode{namespace=~\"$namespace\",pod=~\"$pod\"}) and on (namespace, pod, container) (max by (namespace, pod, container) (kube_pod_container_status_last_terminated_timestamp{namespace=~\"$namespace\",pod=~\"$pod\"}) > time() - 86400)", "instant": true, "range": false, "format": "table"}
+          ],
+          "transformations": [
+            {"id": "merge", "options": {}},
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {"Time": true, "__name__": true, "Value #D": true},
+                "indexByName": {"Value #A": 0, "namespace": 1, "pod": 2, "container": 3, "reason": 4, "Value #E": 5, "Value #B": 6, "Value #C": 7},
+                "renameByName": {"Value #A": "Stopped", "namespace": "Namespace", "pod": "Pod", "container": "Container", "reason": "Reason", "Value #E": "Exit", "Value #B": "24 h", "Value #C": "Last hour"}
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {"unit": "none", "decimals": 0, "noValue": "0", "custom": {"minWidth": 62}},
+            "overrides": [
+              {"matcher": {"id": "byName", "options": "Stopped"}, "properties": [{"id": "unit", "value": "dateTimeFromNow"}, {"id": "custom.width", "value": 130}]},
+              {
+                "matcher": {"id": "byName", "options": "Reason"},
+                "properties": [
+                  {"id": "mappings", "value": [{"type": "value", "options": {"OOMKilled": {"text": "Out of memory", "color": "red", "index": 0}}}]},
+                  {"id": "custom.cellOptions", "value": {"type": "color-text"}}
+                ]
+              },
+              {
+                "matcher": {"id": "byName", "options": "Last hour"},
+                "properties": [
+                  {"id": "color", "value": {"mode": "thresholds"}},
+                  {"id": "thresholds", "value": {"mode": "absolute", "steps": [{"color": "text", "value": null}, {"color": "red", "value": 1}]}},
+                  {"id": "custom.cellOptions", "value": {"type": "color-text"}}
+                ]
+              },
+              {
+                "matcher": {"id": "byName", "options": "Pod"},
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "title": "Memory and CPU around the restart",
+                        "url": "/d/6581e46e4e5c7ba40a07646395ef7b23?from=now-24h&to=now&var-namespace=$${__data.fields[\"Namespace\"]}&var-pod=$${__data.fields[\"Pod\"]}"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {"showHeader": true, "cellHeight": "sm", "sortBy": [{"displayName": "Stopped", "desc": true}]}
+        },
+        {
           "id": 8,
           "type": "row",
           "title": "Pod placement, restarts and delivery",
           "collapsed": true,
-          "gridPos": {"x": 0, "y": 25, "w": 24, "h": 1},
+          "gridPos": {"x": 0, "y": 33, "w": 24, "h": 1},
           "panels": [
             {
               "id": 9,
               "type": "table",
               "title": "Pods · selected scope, restarts over 24h",
-              "gridPos": {"x": 0, "y": 26, "w": 24, "h": 10},
+              "gridPos": {"x": 0, "y": 34, "w": 24, "h": 10},
               "datasource": {"type": "prometheus", "uid": "prometheus"},
               "description": "Select a pod name for container CPU throttling, memory and I/O. Completed jobs may be unready.",
               "targets": [
@@ -821,7 +892,7 @@ data:
               "id": 10,
               "type": "timeseries",
               "title": "Flux reconcile errors · 15m",
-              "gridPos": {"x": 0, "y": 36, "w": 12, "h": 7},
+              "gridPos": {"x": 0, "y": 44, "w": 12, "h": 7},
               "datasource": {"type": "prometheus", "uid": "prometheus"},
               "links": [
                 {
@@ -860,7 +931,7 @@ data:
               "id": 11,
               "type": "timeseries",
               "title": "Flux reconciliation · p95 by kind",
-              "gridPos": {"x": 12, "y": 36, "w": 12, "h": 7},
+              "gridPos": {"x": 12, "y": 44, "w": 12, "h": 7},
               "datasource": {"type": "prometheus", "uid": "prometheus"},
               "links": [
                 {
@@ -899,7 +970,7 @@ data:
               "id": 12,
               "type": "stat",
               "title": "Node uptime",
-              "gridPos": {"x": 0, "y": 43, "w": 12, "h": 4},
+              "gridPos": {"x": 0, "y": 51, "w": 12, "h": 4},
               "datasource": {"type": "prometheus", "uid": "prometheus"},
               "description": "Compare restarts with boot time before attributing them to a workload.",
               "targets": [
@@ -934,7 +1005,7 @@ data:
               "id": 13,
               "type": "stat",
               "title": "Advisor report and apply · last success",
-              "gridPos": {"x": 12, "y": 43, "w": 12, "h": 4},
+              "gridPos": {"x": 12, "y": 51, "w": 12, "h": 4},
               "datasource": {"type": "prometheus", "uid": "prometheus"},
               "links": [
                 {
