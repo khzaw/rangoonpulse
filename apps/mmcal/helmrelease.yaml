@@ -35,7 +35,7 @@ spec:
           main:
             image:
               repository: ghcr.io/khzaw/mmcal
-              tag: 1798185342-5c335a810199eda706696e46e86bd8a97223adbf # {"$imagepolicy": "flux-system:mmcal:tag"}
+              tag: 1798612135-50f64903c80c7acadcb108c73dc6bde839e33877 # {"$imagepolicy": "flux-system:mmcal:tag"}
             probes:
               liveness:
                 enabled: true
