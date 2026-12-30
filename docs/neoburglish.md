@@ -3,7 +3,7 @@ title: neoburglish
 summary: Permanently public page for typing Burmese in Latin letters, its Tunnel route, image promotion, and resource limits.
 status: active
 owner: homelab
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-30
 ---
 
 # neoburglish
@@ -32,13 +32,13 @@ state.
 ## Delivery constraints
 
 - `sws.toml` in the source repository sends every file with
-  `Cache-Control: private, no-cache, no-transform`. File names stay the same between
-  versions, so browsers check for a newer one on each visit. Keep all three parts:
-  - `private`: Cloudflare replaces a plain `no-cache` with a four-hour browser lifetime on
-    the file types it stores, which can pair a new engine with an old model.
-  - `no-transform`: Cloudflare otherwise adds its Web Analytics script to the page. The
-    page's Content Security Policy allows scripts from its own origin only, so the browser
-    blocks it and logs an error.
+  `Cache-Control: private, no-cache`. Keep `private` because Cloudflare can otherwise
+  give files a four-hour browser lifetime and pair a new engine with an old model.
+- Only HTML omits `no-transform` so Cloudflare can add the zone's Web Analytics
+  beacon to the converter and typing guide. The service worker requests both pages
+  with `Accept: text/html` so returning visits get the same script. The Content
+  Security Policy permits the beacon from `static.cloudflareinsights.com` and
+  limits reporting to the site's own origin.
 - Cloudflare stores none of the files, so a new version needs no purge and every first
   visit loads about 1.9 MB from the cluster through the Tunnel. `model.bin.gz` is 1.6 MB
   of that. The CPU limit of the
@@ -104,6 +104,9 @@ Roll back by reverting the tag in Git, following
 
 ## Monitoring
 
+- In Cloudflare Web Analytics, filter the `khzaw.dev` site by hostname
+  `neoburglish.khzaw.dev` for visits, page views and performance. Browsers that
+  block the beacon can still use the converter.
 - Gatus: `neoburglish` in **Public sites** checks `https://neoburglish.khzaw.dev/` for
   HTTP 200 every two minutes, through Cloudflare and the Tunnel.
 - Dynacat: a Home bookmark under Services, Personal, and a Health monitor in the Apps
@@ -127,8 +130,11 @@ kubectl rollout status deployment/neoburglish -n default --timeout=180s
 kubectl get deployment neoburglish -n default -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
 dig @1.1.1.1 +short neoburglish.khzaw.dev
 curl -I --max-time 20 https://neoburglish.khzaw.dev/
+curl -fsS --max-time 20 https://neoburglish.khzaw.dev/robots.txt
+curl -fsS --max-time 20 https://neoburglish.khzaw.dev/sitemap.xml
 curl -sI --max-time 20 https://neoburglish.khzaw.dev/model.bin.gz | grep -iE '^(content-|cache-control)'
 ```
 
-Open the page and type `nay kaung lar`; the result is `နေကောင်းလား`. A 200 response does
-not prove that the engine and its model load.
+Type `nay kaung lar` and check that the result is `နေကောင်းလား`. In a browser that
+allows analytics, check the Network panel for a successful POST to `/cdn-cgi/rum`
+on a first visit and after reloading.
