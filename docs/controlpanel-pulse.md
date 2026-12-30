@@ -179,9 +179,13 @@ workload, namespace and container, how the run ended (out of memory with its
 limit, the exit code or a named reason, and how long it ran), the restarts in
 24 hours and in the last hour, and what the container is doing now. Red marks a
 restart in the last hour, an out-of-memory kill, a crash loop or a container that
-is not ready. Opening a row shows the termination message, the pod and node, and
-the last 80 lines logged by the run that stopped, with lines that report a
-failure in red. Every row links to Grafana's Kubernetes / Compute Resources / Pod
+is not ready. An out-of-memory row gives the run's peak memory against its
+limit. Opening a row shows the termination message, the pod and node, and the
+last 80 lines logged by the run that stopped, with lines that report a failure
+in red. An out-of-memory row also draws the container's memory over the three
+hours before the stop and ten minutes after it: the run that stopped and any
+earlier runs in ink, the run that replaced it quieter, the limit dashed and the
+stop as a red rule. Every row links to Grafana's Kubernetes / Compute Resources / Pod
 dashboard, from three hours before the stop. The section's own link opens the
 [Workloads restart table](./node-capacity-dashboard.md#restarts).
 
@@ -194,8 +198,14 @@ kube-state-metrics (last termination time, reason and exit code, restarts in 24
 hours and in one hour, and lifetime restarts) with one Kubernetes API read for
 each listed pod, at most 20, for its present state, owner, memory limit and the
 exact end of the last run. Without the Kubernetes API the list stands on
-Prometheus alone, and a pod that has gone reads as replaced. At most 40 rows
-are returned, and the result is cached for 30 seconds.
+Prometheus alone, and a pod that has gone reads as replaced. For at most six
+out-of-memory rows it adds one range query over cAdvisor's
+`container_memory_working_set_bytes`, at two-minute steps, each the most used in
+those two minutes, so a peak between scrapes is not lost. The query keeps each
+container instance (`id`) apart, so the peak is the stopped run's own and not
+the next run's start, which shares the stop's two minutes. A failed memory read
+leaves the row without it. At most 40 rows are returned, and the result is
+cached for 30 seconds.
 
 `GET /api/restarts/log?namespace=&pod=&container=` returns the container's
 previous log, cleaned of control characters, for containers on that list only.

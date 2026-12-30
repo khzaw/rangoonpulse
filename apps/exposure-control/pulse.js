@@ -422,12 +422,39 @@
     const ran = numeric(entry.startedAt) && numeric(entry.stoppedAt) ? 'ran ' + span(entry.stoppedAt - entry.startedAt) : '';
     const exit = code === null ? '' : 'exit ' + code;
     if (entry.reason === 'OOMKilled') {
-      return { why: 'Out of memory', detail: [numeric(entry.memoryLimit) ? 'limit ' + fmt.bytes(entry.memoryLimit) : '', ran].filter(Boolean).join(' · '), tone: 'high' };
+      const limit = numeric(entry.memoryLimit) ? fmt.bytes(entry.memoryLimit) : '';
+      const used = numeric(entry.memory?.peak) ? 'peaked ' + fmt.bytes(entry.memory.peak) + (limit ? ' of ' + limit : '') : limit ? 'limit ' + limit : '';
+      return { why: 'Out of memory', detail: [used, ran].filter(Boolean).join(' · '), tone: 'high' };
     }
     const named = entry.reason && !/^(Error|Completed)$/.test(entry.reason) ? words(entry.reason) : '';
     const why = named || (code === 0 ? 'Exited cleanly' : SIGNALLED[code] || (code === null ? 'Stopped' : 'Failed'));
     return { why, detail: [exit, ran].filter(Boolean).join(' · '), tone: '' };
   }
+  // Memory before an out-of-memory stop: one line for the run that stopped, a
+  // quieter one for the run after it, the limit dashed and the stop in red.
+  // `memory` is { from, step, values, after, peak, peakAt } in ms and bytes;
+  // `time` formats a moment for the labels under it.
+  function memoryTrace(memory, { limit, stoppedAt, time = (ms) => new Date(ms).toISOString().slice(11, 16) } = {}) {
+    const values = memory?.values || [];
+    const after = memory?.after || [];
+    const count = values.length;
+    if (count < 2 || !numeric(memory.peak)) return '';
+    const top = Math.max(numeric(limit) ? limit : 0, ...values.filter(numeric), ...after.filter(numeric)) * 1.08;
+    const x = (index) => round(index / (count - 1) * 100);
+    const y = (bytes) => round(100 - bytes / top * 100);
+    const path = (series) => series.map((value, index) => numeric(value) ? (numeric(series[index - 1]) ? 'L' : 'M') + x(index) + ' ' + y(value) : '').join('');
+    const at = (ms) => round(clamp((ms - memory.from) / memory.step / (count - 1)) * 100);
+    const stop = numeric(stoppedAt) ? at(stoppedAt) : null;
+    const peak = [at(memory.peakAt), round(memory.peak / top * 100)];
+    const label = 'Memory over the three hours before it stopped: peaked ' + fmt.bytes(memory.peak) + (numeric(limit) ? ' of a ' + fmt.bytes(limit) + ' limit' : '');
+    return '<div class="trace" role="img" aria-label="' + esc(label) + '">' +
+      '<svg class="trace-art" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="trace-after" d="' + path(after) + '"/><path class="trace-line" d="' + path(values) + '"/></svg>' +
+      (numeric(limit) ? '<i class="trace-limit" style="bottom:' + round(limit / top * 100) + '%"></i><span class="trace-mark" style="bottom:' + round(limit / top * 100) + '%">limit ' + fmt.bytes(limit) + '</span>' : '') +
+      (stop === null ? '' : '<i class="trace-stop" style="left:' + stop + '%"></i><span class="trace-time is-stop" style="left:' + stop + '%">' + esc(time(stoppedAt)) + '</span>') +
+      '<span class="trace-peak" style="left:' + peak[0] + '%;bottom:' + peak[1] + '%">' + fmt.bytes(memory.peak) + '</span>' +
+      '<span class="trace-time is-start">' + esc(time(memory.from)) + '</span></div>';
+  }
+
   function standing(state = {}, at = Date.now()) {
     if (state.state === 'running') {
       const up = numeric(state.since) ? 'up ' + span(at - state.since) : '';
@@ -442,7 +469,7 @@
   }
 
   const Pulse = {
-    numeric, esc, clamp, values, last, near, byLabel, fmt, number, alignSeries, workloadName, podName, claimName, workloads, centred, days, hourTicks, ridge, spectrum, machine, months, power, projectFull, joinPvcs, joinPods, span, stopped, standing,
+    numeric, esc, clamp, values, last, near, byLabel, fmt, number, alignSeries, workloadName, podName, claimName, workloads, centred, days, hourTicks, ridge, spectrum, machine, months, power, projectFull, joinPvcs, joinPods, span, stopped, standing, memoryTrace,
     async fetch(names, range = '24h') {
       const response = await root.fetch('/api/metrics?' + new URLSearchParams({ names: names.join(','), range }), { signal: AbortSignal.timeout(20000) });
       if (!response.ok) throw new Error('Metrics unavailable (' + response.status + ')');

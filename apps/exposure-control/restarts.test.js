@@ -216,3 +216,73 @@ test("memory quantities and owners read as Kubernetes writes them", () => {
   assert.equal(describeContainer(daemon, "calico-node").workload, "canal");
   assert.deepEqual(describeContainer(daemon, "calico-node").now, { state: "unknown" });
 });
+
+test("an out-of-memory row carries its memory before the stop, apart from the run that replaced it", async () => {
+  const stop = Date.parse("2026-12-31T05:40:03Z") / 1000;
+  const calls = [];
+  // Two runs as cAdvisor reports them: the one that stopped climbs to its limit,
+  // the next starts small after the stop. Prometheus aligns points to the step.
+  const queryRange = async (expr, start, end, step) => {
+    calls.push({ expr, start, end, step });
+    const grid = (from, to, value) => {
+      const points = [];
+      for (let time = start; time <= end; time += step) if (time >= from && time <= to) points.push([time, String(value(time))]);
+      return points;
+    };
+    return [
+      // Its last scrape falls in the two minutes that end after the stop.
+      { metric: { id: "/kubepods/pod1/old" }, values: grid(start, stop + 119, (time) => Math.round(200e6 + (time - start) / (stop - start) * 330e6)) },
+      { metric: { id: "/kubepods/pod1/new" }, values: grid(stop, end, () => 90e6) },
+    ];
+  };
+  const source = prometheus();
+  const service = createRestarts({
+    query: source.query, queryRange,
+    kubeGetJson: async (path) => path.endsWith(sonarr.pod) ? sonarrPod : null,
+    kubeRequest: async () => ({ statusCode: 404 }),
+    now: () => NOW,
+  });
+  const [oom, ...rest] = (await service.snapshot()).entries;
+  assert.equal(calls.length, 1, "only out-of-memory rows read memory");
+  assert.ok(rest.every((entry) => entry.memory === undefined));
+  assert.equal(calls[0].expr, 'max by(id)(max_over_time(container_memory_working_set_bytes{job="kubelet",metrics_path="/metrics/cadvisor",namespace="default",pod="' + sonarr.pod + '",container="app"}[120s]))');
+  assert.equal(calls[0].step, 120);
+  assert.equal(calls[0].start % 120, 0);
+  assert.ok(calls[0].start <= stop - 3 * 3600 && calls[0].start > stop - 3 * 3600 - 120);
+  assert.equal(calls[0].end, stop + 600, "the window ends ten minutes after the stop");
+
+  const { memory } = oom;
+  assert.equal(memory.step, 120_000);
+  assert.equal(memory.from, calls[0].start * 1000);
+  assert.equal(memory.values.length, memory.after.length);
+  const stopIndex = Math.ceil((stop - calls[0].start) / 120);
+  assert.equal(memory.values.findLastIndex((value) => value !== null), stopIndex);
+  assert.equal(memory.after.findIndex((value) => value !== null), stopIndex);
+  // The peak is the stopped run's, not the next run's start in the same two minutes.
+  assert.equal(memory.peak, Math.max(...memory.values.filter((value) => value !== null)));
+  assert.ok(memory.peak > 500e6);
+  assert.ok(memory.peakAt <= (stop + 120) * 1000);
+});
+
+test("a failed or empty memory read leaves the row without memory", async () => {
+  for (const queryRange of [async () => { throw new Error("prometheus request failed (503)"); }, async () => []]) {
+    const source = prometheus();
+    const service = createRestarts({ query: source.query, queryRange, kubeGetJson: async () => null, kubeRequest: async () => ({ statusCode: 404 }), now: () => NOW });
+    const snapshot = await service.snapshot();
+    assert.equal(snapshot.state, "live");
+    assert.equal(snapshot.entries[0].reason, "OOMKilled");
+    assert.equal(snapshot.entries[0].memory, undefined);
+  }
+});
+
+test("memory around a stop that has just happened ends at now", async () => {
+  const stoppedAt = NOW - 60_000;
+  let window;
+  const memory = await require("./restarts.js").memoryAround({ ...sonarr, stoppedAt }, NOW, async (expr, start, end, step) => {
+    window = { start, end, step };
+    return [{ metric: { id: "a" }, values: [[start, "1"], [Math.floor(stoppedAt / 1000 / step) * step, "5"]] }];
+  });
+  assert.equal(window.end, NOW / 1000);
+  assert.equal(memory.peak, 5);
+  assert.equal(memory.after, undefined, "no next run, no second line");
+});

@@ -2749,8 +2749,33 @@ async function prometheusRows(expr) {
   });
 }
 
+// The same, over a range: start and end in seconds, step in seconds.
+async function prometheusRangeRows(expr, start, end, step) {
+  return withMetricsQuerySlot(async () => {
+    const url = new URL("/api/v1/query_range", PROMETHEUS_URL);
+    url.searchParams.set("query", expr);
+    url.searchParams.set("start", String(start));
+    url.searchParams.set("end", String(end));
+    url.searchParams.set("step", String(step));
+    const response = await requestUrl(url.toString(), {
+      headers: { accept: "application/json", "user-agent": "exposure-control/1.0" },
+      timeoutMs: METRICS_HTTP_TIMEOUT_MS,
+      totalTimeoutMs: METRICS_HTTP_TIMEOUT_MS,
+      maxBodyBytes: METRICS_MAX_UPSTREAM_BYTES,
+    });
+    if (response.statusCode !== 200) throw new Error("prometheus request failed (" + response.statusCode + ")");
+    const payload = JSON.parse(response.body);
+    if (payload.status !== "success" || payload.data?.resultType !== "matrix" || !Array.isArray(payload.data.result) || payload.data.result.length > 50) {
+      throw new Error("invalid Prometheus response");
+    }
+    if (payload.data.result.some((row) => (row?.values?.length || 0) > METRICS_MAX_POINTS)) throw new Error("memory trace exceeded point limit");
+    return payload.data.result;
+  });
+}
+
 const restarts = createRestarts({
   query: prometheusRows,
+  queryRange: prometheusRangeRows,
   kubeGetJson,
   kubeRequest,
   grafanaUrl: GRAFANA_URL,

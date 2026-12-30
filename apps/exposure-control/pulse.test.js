@@ -282,3 +282,20 @@ test("a restart reads as how the run ended, how long it ran and what the contain
   assert.equal(Pulse.span(-1), "");
   assert.equal(Pulse.span(47 * hour), "47\u00a0h");
 });
+
+test("memory before an out-of-memory stop is drawn against its limit, with the peak and the stop marked", () => {
+  const mi = 2 ** 20;
+  const memory = { from: 0, step: 120_000, values: [200 * mi, 300 * mi, null, 500 * mi, 509 * mi, null], after: [null, null, null, null, 90 * mi, 92 * mi], peak: 509 * mi, peakAt: 480_000 };
+  const svg = Pulse.memoryTrace(memory, { limit: 512 * mi, stoppedAt: 470_000, time: (ms) => "t" + ms / 1000 });
+  assert.match(Pulse.stopped({ reason: "OOMKilled", memoryLimit: 512 * mi, memory }).detail, /^peaked 509\u00a0Mi of 512\u00a0Mi$/);
+  assert.match(svg, /aria-label="Memory over the three hours before it stopped: peaked 509\u00a0Mi of a 512\u00a0Mi limit"/);
+  // A gap breaks the line; the next run is its own quieter line.
+  assert.match(svg, /<path class="trace-line" d="M0 [\d.]+L20 [\d.]+M60 [\d.]+L80 [\d.]+"\/>/);
+  assert.match(svg, /<path class="trace-after" d="M80 [\d.]+L100 [\d.]+"\/>/);
+  assert.match(svg, /class="trace-limit" style="bottom:92.6%"/);
+  assert.match(svg, /class="trace-stop" style="left:78.3%"/);
+  assert.match(svg, /class="trace-time is-stop" style="left:78.3%">t470</);
+  assert.match(svg, /class="trace-peak" style="left:80%;bottom:92.1%">509\u00a0Mi</);
+  assert.equal(Pulse.memoryTrace({ from: 0, step: 1, values: [1], peak: 1 }), "");
+  assert.equal(Pulse.memoryTrace(undefined), "");
+});

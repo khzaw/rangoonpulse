@@ -256,6 +256,24 @@
 .restart-facts, .restart-note { color: var(--text-3); }
 .restart-log pre { max-height: min(52svh, 440px); margin-top: 8px; padding: 2px 0 2px 16px; overflow: auto; border-left: 1px solid var(--text-1); color: var(--text-2); font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; outline: 0; }
 .restart-log .is-bad { color: var(--red); }
+/* Memory before an out-of-memory stop: the run that stopped in ink, the next
+   run quieter, the limit dashed and the stop a red rule. */
+.trace { position: relative; isolation: isolate; height: clamp(110px, 11vw, 150px); margin: 14px 0 26px; }
+.trace-art { display: block; width: 100%; height: 100%; overflow: visible; }
+.trace-art path { fill: none; stroke-width: 1.3; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.trace-line { stroke: var(--text-1); }
+.trace-after { stroke: var(--quiet); }
+.trace-limit { position: absolute; z-index: -1; inset-inline: 0; border-top: 1px dashed var(--text-3); }
+.trace-stop { position: absolute; inset-block: 0; width: 1px; background: var(--red); }
+.trace :is(.trace-mark, .trace-peak, .trace-time) { position: absolute; color: var(--text-3); font-size: 12.5px; line-height: 1.2; white-space: nowrap; }
+.trace-mark { left: 0; padding-bottom: 3px; }
+.trace-peak { padding: 0 6px 4px; color: var(--text-1) !important; font-weight: 600; transform: translate(-100%, 0); }
+.trace-time { top: calc(100% + 7px); }
+.trace-time.is-start { left: 0; }
+.trace-time.is-stop { color: var(--red) !important; transform: translateX(-50%); }
+.trace.is-drawing .trace-art { animation: traceDraw 900ms cubic-bezier(.16, .8, .2, 1) both; }
+@keyframes traceDraw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@media (prefers-reduced-motion: reduce) { .trace.is-drawing .trace-art { animation: none; } }
 .keyboard .restart-log pre:focus-visible { box-shadow: 0 0 0 1px var(--text-1); }
 
 /* Upright windows put the readings under the hills. */
@@ -277,7 +295,7 @@
   .restart summary > time { grid-row: span 4; }
   .restart summary::after { grid-area: 1 / 3; }
   .restart summary > span { grid-column: 2; }
-  .restart summary > span:not(.restart-what) { display: flex; gap: 8px; align-items: baseline; }
+  .restart summary > span:not(.restart-what) { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; }
   .restart summary > span:not(.restart-what) b { flex: none; font-size: 14px; }
   .restart-body { padding-left: 0; }
 }

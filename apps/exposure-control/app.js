@@ -3007,6 +3007,8 @@
           '</summary><div class="restart-body">' +
           (entry.message ? '<p class="restart-message">' + escapeHtml(entry.message) + '</p>' : '') +
           '<p class="restart-facts">' + facts + '</p>' +
+          (entry.memory ? '<div class="restart-memory"><p class="restart-note">Memory in the three hours before it stopped</p>' +
+            P.memoryTrace(entry.memory, { limit: entry.memoryLimit, stoppedAt: entry.stoppedAt, time: (ms) => restartClock.format(new Date(ms)) }) + '</div>' : '') +
           '<div class="restart-log">' + restartLog(key) + '</div>' +
           (entry.grafana ? '<p><a class="restart-out" href="' + attrText(entry.grafana) + '" target="_blank" rel="noreferrer">Memory and CPU around the restart, in Grafana</a></p>' : '') +
           '</div></details></li>';
@@ -3057,6 +3059,7 @@
         const key = event.target.closest?.('.restart')?.dataset.key;
         if (!key) return;
         if (event.target.open) {
+          if (!restartUi.open.has(key)) event.target.querySelector('.trace')?.classList.add('is-drawing');
           restartUi.open.add(key);
           void loadRestartLog(key);
         } else {

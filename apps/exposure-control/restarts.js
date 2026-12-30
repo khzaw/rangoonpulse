@@ -10,6 +10,13 @@ const LOG_LINES = 80;
 const LOG_BYTES = 32 * 1024;
 const LOG_LINE_CHARS = 500;
 const MESSAGE_CHARS = 400;
+// Memory before an out-of-memory stop: three hours up to it and ten minutes
+// after, each point the most used in its two minutes, so a peak between
+// scrapes is not lost.
+const MEMORY_BEFORE_MS = 3 * 3600_000;
+const MEMORY_AFTER_MS = 10 * 60_000;
+const MEMORY_STEP_S = 120;
+const MAX_TRACES = 6;
 // kube-prometheus-stack's "Kubernetes / Compute Resources / Pod": memory against
 // its limit and CPU throttling, the two usual reasons for a restart.
 const POD_DASHBOARD = "6581e46e4e5c7ba40a07646395ef7b23";
@@ -117,7 +124,42 @@ function cleanLog(body) {
   return { lines: kept, cut: lines.length >= LOG_LINES };
 }
 
-function createRestarts({ query, kubeGetJson, kubeRequest, grafanaUrl = "", now = Date.now, ttlMs = 30_000 }) {
+// The container's working set around its stop, on a fixed grid: point i is the
+// most used in the two minutes before from + i * step. Each run of the container
+// is its own cAdvisor series, so the run that stopped and the one that took its
+// place stay apart: `values` holds runs that ended by the stop, `after` the runs
+// still going, and the peak is the stopped run's own. Names are already
+// validated, so they sit in the selector as they are.
+async function memoryAround(entry, at, queryRange) {
+  const start = Math.floor((entry.stoppedAt - MEMORY_BEFORE_MS) / 1000 / MEMORY_STEP_S) * MEMORY_STEP_S;
+  const end = Math.floor(Math.min(at, entry.stoppedAt + MEMORY_AFTER_MS) / 1000);
+  const length = Math.floor((end - start) / MEMORY_STEP_S) + 1;
+  const stop = Math.ceil((entry.stoppedAt / 1000 - start) / MEMORY_STEP_S);
+  const selector = 'container_memory_working_set_bytes{job="kubelet",metrics_path="/metrics/cadvisor",namespace="' + entry.namespace + '",pod="' + entry.pod + '",container="' + entry.container + '"}';
+  const rows = await queryRange("max by(id)(max_over_time(" + selector + "[" + MEMORY_STEP_S + "s]))", start, end, MEMORY_STEP_S);
+  const runs = rows.map((row) => {
+    const values = Array.from({ length }, () => null);
+    for (const [time, raw] of row.values || []) {
+      const index = Math.round((time - start) / MEMORY_STEP_S);
+      const value = Number(raw);
+      if (index >= 0 && index < length && Number.isFinite(value) && value >= 0) values[index] = Math.round(value);
+    }
+    return { values, last: values.findLastIndex((value) => value !== null) };
+  }).filter((run) => run.last >= 0);
+  const merge = (group) => Array.from({ length }, (_, index) => group.reduce((most, run) => run.values[index] !== null && (most === null || run.values[index] > most) ? run.values[index] : most, null));
+  const ended = runs.filter((run) => run.last <= stop);
+  const stopped = ended.reduce((latest, run) => !latest || run.last > latest.last ? run : latest, null);
+  if (!stopped) return null;
+  const peak = stopped.values.reduce((best, value, index) => value !== null && (best === -1 || value > stopped.values[best]) ? index : best, -1);
+  const after = merge(runs.filter((run) => run.last > stop));
+  return {
+    from: start * 1000, step: MEMORY_STEP_S * 1000,
+    values: merge(ended), ...(after.some((value) => value !== null) ? { after } : {}),
+    peak: stopped.values[peak], peakAt: (start + peak * MEMORY_STEP_S) * 1000,
+  };
+}
+
+function createRestarts({ query, queryRange, kubeGetJson, kubeRequest, grafanaUrl = "", now = Date.now, ttlMs = 30_000 }) {
   const grafana = String(grafanaUrl || "").replace(/\/+$/, "");
   let cached = null;
   let cachedAt = 0;
@@ -233,6 +275,16 @@ function createRestarts({ query, kubeGetJson, kubeRequest, grafanaUrl = "", now 
     const shown = entries.slice(0, MAX_ENTRIES);
     await detail(shown);
     for (const entry of shown) entry.grafana = podDashboard(entry, at);
+    if (queryRange) {
+      await Promise.all(shown.filter((entry) => entry.reason === "OOMKilled" && entry.stoppedAt).slice(0, MAX_TRACES).map(async (entry) => {
+        try {
+          const memory = await memoryAround(entry, at, queryRange);
+          if (memory) entry.memory = memory;
+        } catch {
+          // The row stands without its memory.
+        }
+      }));
+    }
     return {
       state: "live",
       at: new Date(at).toISOString(),
@@ -282,4 +334,4 @@ function createRestarts({ query, kubeGetJson, kubeRequest, grafanaUrl = "", now 
   return { snapshot, log };
 }
 
-module.exports = { createRestarts, RestartsError, QUERIES, quantity, cleanLog, describeContainer, POD_DASHBOARD, RESTARTS_PANEL };
+module.exports = { createRestarts, RestartsError, QUERIES, quantity, cleanLog, describeContainer, memoryAround, POD_DASHBOARD, RESTARTS_PANEL };
