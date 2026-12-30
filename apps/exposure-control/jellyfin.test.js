@@ -74,6 +74,56 @@ test("one Jellyfin socket pushes seeks, pauses and stops to all viewers, ahead o
   assert.equal(ws.readyState, 3);
 });
 
+test("Now Playing keeps each session in place across reordered snapshots and live updates", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: 100000 });
+  const stream = (id, user, position, paused) => ({
+    ...playing(position, paused), Id: id, UserName: user, Client: "Web",
+    NowPlayingItem: { Name: "Same movie", RunTimeTicks: item.RunTimeTicks },
+  });
+  const tv = stream("tv", "Sam", 100);
+  const tablet = stream("tablet", "Sam", 200);
+  const phone = stream("phone", "Alex", 300);
+  let snapshot = [tv, tablet];
+  const { api, sockets } = panel(async () => response(snapshot));
+  const updates = [];
+  t.after(api.subscribe((value) => updates.push(value)));
+  const positions = () => updates.at(-1).sessions.map((s) => s.position);
+  await flush();
+  assert.deepEqual(positions(), [100, 200]);
+
+  const ws = sockets[0];
+  await ws.push([tablet, tv]);
+  assert.deepEqual(positions(), [100, 200]);
+  await ws.push([phone, stream("tablet", "Sam", 25, true), stream("tv", "Sam", 101)]);
+  assert.deepEqual(positions(), [101, 25, 300]);
+  assert.equal(updates.at(-1).sessions[1].paused, true);
+  await ws.push([phone, tablet]);
+  assert.deepEqual(positions(), [200, 300]);
+
+  ws.close();
+  snapshot = [tv, phone, tablet];
+  t.mock.timers.tick(2000);
+  await flush();
+  assert.deepEqual(positions(), [200, 300, 100]);
+});
+
+test("missing session IDs fall back to device and media details without exposing identifiers", async (t) => {
+  const streams = [
+    { DeviceId: "private-tv", NowPlayingItem: { Name: "Film" }, PlayState: { PositionTicks: 10000000 } },
+    { DeviceId: "private-tablet", NowPlayingItem: { Name: "Film" }, PlayState: { PositionTicks: 20000000 } },
+    { NowPlayingItem: { Name: "Radio" } },
+    { NowPlayingItem: { Name: "Concert" } },
+  ];
+  const { api, sockets } = panel(async () => response(streams));
+  const updates = [];
+  t.after(api.subscribe((value) => updates.push(value)));
+  await flush();
+  await sockets[0].push(streams.toReversed());
+  assert.equal(updates[0].sessions.length, 4);
+  assert.deepEqual(updates[1], updates[0]);
+  assert.doesNotMatch(JSON.stringify(updates), /private-/);
+});
+
 test("artwork is restricted to current items, uses no key and preserves the JPEG bytes", async () => {
   const jpeg = Buffer.from([255, 216, 255, 217]);
   const { api } = panel(async (url, opts) => {

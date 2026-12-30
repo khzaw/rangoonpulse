@@ -3,7 +3,7 @@ title: Control Panel Pulse
 summary: Read-only CPU, node, power, storage, and pod telemetry in the operator cockpit.
 status: active
 owner: homelab
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-31
 ---
 
 # Control Panel Pulse
@@ -63,7 +63,10 @@ samples contribute no Iris watts or cost, without a CPU/idle fallback.
 ## Overview playback
 
 Playback is the fourth Overview column, beside updates, public access and
-tuning. Posters retain their original colors in both themes.
+tuning. Active streams keep their relative order as Jellyfin sends updates.
+New streams appear at the bottom, including additional devices on the same
+account. The server keeps session and device identifiers private.
+Posters retain their original colors in both themes.
 Episodes use the series poster and premiere year, with the episode title and
 season/episode number beneath. The elapsed clock advances once per second
 between live position reports and stops when paused. Hover for client and

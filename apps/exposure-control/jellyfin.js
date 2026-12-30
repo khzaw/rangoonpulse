@@ -5,6 +5,13 @@ const label = (value) => typeof value === "string" ? value.trim() : "";
 const seconds = (ticks) => Number.isFinite(ticks) && ticks >= 0 ? Math.floor(ticks / 10_000_000) : null;
 const part = (prefix, n) => Number.isInteger(n) ? prefix + n : "";
 
+function sessionKey(session) {
+  return label(session.Id) || label(session.DeviceId) || JSON.stringify([
+    label(session.UserName), label(session.Client), label(session.DeviceName),
+    label(session.NowPlayingItem.Id) || label(session.NowPlayingItem.Name),
+  ]);
+}
+
 function createJellyfin({ url, token, requestUrl, Socket = WebSocket }) {
   const headers = { authorization: 'MediaBrowser Token="' + token + '"' };
   const viewers = new Set();
@@ -62,19 +69,30 @@ function createJellyfin({ url, token, requestUrl, Socket = WebSocket }) {
     };
   }
 
-  async function normalize(sessions) {
+  async function updateSessions(sessions, current) {
     if (!Array.isArray(sessions)) throw new Error("Invalid Jellyfin sessions");
-    return { sessions: await Promise.all(sessions.filter((s) => s?.NowPlayingItem).map(row)) };
+    // Jellyfin can reorder sessions on each report. Keep returning streams in
+    // place and append newcomers in encounter order, even for the same viewer.
+    const active = sessions.filter((s) => s?.NowPlayingItem).map((session) => {
+      const key = sessionKey(session);
+      return { session, key, rank: latest?.order.get(key) ?? Number.MAX_SAFE_INTEGER };
+    });
+    active.sort((a, b) => a.rank - b.rank);
+    const value = { sessions: await Promise.all(active.map(({ session }) => row(session))) };
+    if (current === revision) {
+      const order = new Map(active.map(({ key }, index) => [key, index]));
+      latest = { value, order, at: Date.now() };
+    }
+    return value;
   }
 
   function snapshot() {
     if (latest?.at > Date.now() - 1000) return Promise.resolve(latest.value);
     if (pending) return pending;
     const start = revision;
-    pending = read("/Sessions?activeWithinSeconds=300").then(normalize).then((value) => {
-      if (start === revision) latest = { value, at: Date.now() };
-      return value;
-    }).finally(() => { pending = null; });
+    pending = read("/Sessions?activeWithinSeconds=300")
+      .then((sessions) => updateSessions(sessions, start))
+      .finally(() => { pending = null; });
     return pending;
   }
 
@@ -118,9 +136,8 @@ function createJellyfin({ url, token, requestUrl, Socket = WebSocket }) {
         lastMessage = Date.now();
         if (message.MessageType !== "Sessions") return;
         const current = ++revision;
-        const value = await normalize(message.Data);
+        const value = await updateSessions(message.Data, current);
         if (current !== revision) return;
-        latest = { at: Date.now(), value };
         publish(value);
       } catch {
         ws.close();
