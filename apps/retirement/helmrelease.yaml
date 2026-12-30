@@ -68,7 +68,7 @@ spec:
           main:
             image:
               repository: ghcr.io/khzaw/retirement
-              tag: 1798608664-8625c0c26991748e8023d55c8dfa212c9134009c # {"$imagepolicy": "flux-system:retirement:tag"}
+              tag: 1798616855-08b5dfb15068e39604994a4425989e68b46b8f1d # {"$imagepolicy": "flux-system:retirement:tag"}
             env:
               DATABASE_PATH: /data/longview.sqlite
               TZ: Asia/Singapore
