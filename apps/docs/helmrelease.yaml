@@ -39,7 +39,7 @@ spec:
           main:
             image:
               repository: ghcr.io/khzaw/rangoonpulse-docs
-              tag: 1798651305-020400fc25bebdfece6472da29c7e44469bf42eb # {"$imagepolicy": "flux-system:docs:tag"}
+              tag: 1798705728-38eac685149a10199bb13d13ac8d0ea9d21b967d # {"$imagepolicy": "flux-system:docs:tag"}
             probes:
               liveness:
                 enabled: true
