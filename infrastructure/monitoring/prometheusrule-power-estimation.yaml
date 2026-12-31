@@ -162,11 +162,13 @@ spec:
         - record: homelab:singapore_household_tariff_sgd_per_kwh
           expr: >
             ((vector(0.3478) and on() (vector(time()) >= 1782835200)) and on() (vector(time()) < 1790784000))
-            or (vector(0.3116) and on() (vector(time()) >= 1790784000))
+            or ((vector(0.3116) and on() (vector(time()) >= 1790784000)) and on() (vector(time()) < 1798732800))
+            or (vector(0.3344) and on() (vector(time()) >= 1798732800))
         - record: homelab:singapore_household_tariff_valid_until_seconds
           expr: >
             ((vector(1790784000) and on() (vector(time()) >= 1782835200)) and on() (vector(time()) < 1790784000))
-            or (vector(1798732800) and on() (vector(time()) >= 1790784000))
+            or ((vector(1798732800) and on() (vector(time()) >= 1790784000)) and on() (vector(time()) < 1798732800))
+            or (vector(1806508800) and on() (vector(time()) >= 1798732800))
         # END GENERATED TARIFFS
 
         # Same-group ordering records the tariff applicable at each evaluation.
